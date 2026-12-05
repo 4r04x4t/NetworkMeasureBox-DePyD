@@ -239,23 +239,6 @@ func waitStep(ctx context.Context, box, ph *netns.Node, c *Controller, far netip
 	return last
 }
 
-func dialAt(n *netns.Node, at netip.AddrPort) (string, error) {
-	var seen string
-	err := n.Do(func() error {
-		d := net.Dialer{Timeout: 2 * time.Second}
-		c, err := d.Dial("tcp", at.String())
-		if err != nil {
-			return err
-		}
-		defer func() { _ = c.Close() }()
-		b := make([]byte, 64)
-		k, _ := c.Read(b)
-		seen = string(b[:k])
-		return nil
-	})
-	return seen, err
-}
-
 func lanCheck(ctx context.Context, box, ph *netns.Node, c *Controller, set ovpn.Settings, boxTun netip.Addr) error {
 	if err := askDNS(ph, netip.AddrPortFrom(boxTun, 53)); err != nil {
 		return fmt.Errorf("box DNS through the tunnel: %w", err)

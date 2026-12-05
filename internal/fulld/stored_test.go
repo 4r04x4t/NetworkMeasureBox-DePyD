@@ -28,8 +28,10 @@ func TestStoredFiles(t *testing.T) {
 	if b, err := s.Read(backup.SlotName(1)); err != nil || string(b) != `{"x":1}` {
 		t.Fatalf("%q %v", b, err)
 	}
-	if s.Remove(backup.SlotName(1)) != nil || s.Remove(backup.SlotName(1)) != nil {
-		t.Fatal("remove")
+	for range 2 { // a second remove of a gone slot is no error
+		if s.Remove(backup.SlotName(1)) != nil {
+			t.Fatal("remove")
+		}
 	}
 }
 

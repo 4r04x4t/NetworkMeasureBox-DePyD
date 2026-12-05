@@ -38,7 +38,6 @@ type FailoverView struct {
 // health is one round of checks.
 type health struct {
 	primary, backup string
-	err             error
 }
 
 // failover is the loop's failover state; results is made in Run (one round at a time).
@@ -93,9 +92,6 @@ func (l *Loop) failoverTick(ctx context.Context, s *rtnl.Snapshot) {
 		f.results <- h // buffered for the one round in flight
 	}()
 }
-
-// failoverResults is the channel of finished rounds (nil before the first: never ready).
-func (l *Loop) failoverResults() <-chan health { return l.fo.results }
 
 // failoverResult runs the machine on one round and writes the route it asks for.
 func (l *Loop) failoverResult(ctx context.Context, h health, s *rtnl.Snapshot) {

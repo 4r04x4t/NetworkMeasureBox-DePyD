@@ -28,7 +28,7 @@ const Unknown = "--"
 // timeLayout is how a time is written; the help text names the zone (UTC).
 const timeLayout = "2006-01-02 15:04"
 
-// ErrLanguage: the language has no texts.
+// ErrLanguage means the language has no texts.
 var ErrLanguage = errors.New("chat: no texts for the language")
 
 // Texts are one language's texts with the box's name.

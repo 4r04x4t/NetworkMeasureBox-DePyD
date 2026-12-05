@@ -321,7 +321,7 @@ func unbound(bus string) []Device {
 	return out
 }
 
-// ModaliasOK: a modalias of printable characters without space, at most 256.
+// ModaliasOK checks the form: a modalias of printable characters without space, at most 256.
 func ModaliasOK(s string) bool {
 	if s == "" || len(s) > 256 {
 		return false

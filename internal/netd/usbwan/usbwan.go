@@ -74,7 +74,7 @@ func Driver(classNet, link string) string {
 	return drv
 }
 
-// Wireless: link's uevent says DEVTYPE=wlan.
+// Wireless reports whether link's uevent says DEVTYPE=wlan.
 func Wireless(classNet, link string) bool {
 	if classNet == "" || !netx.ValidLink(link) {
 		return false

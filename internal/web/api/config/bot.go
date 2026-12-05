@@ -72,7 +72,7 @@ type BotSettings interface {
 	Write(values map[string]string) error
 }
 
-// ErrBotStore: a settings file of nmbd cannot be read or written.
+// ErrBotStore means a settings file of nmbd cannot be read or written.
 var ErrBotStore = errors.New("web/api/config: the bot settings cannot be read or written")
 
 // The apply list's names: nmb-bot restarts itself; nmbd reads the speed keys and the report's

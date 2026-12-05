@@ -29,7 +29,7 @@ type RunEngineArgs struct {
 	Engine string `json:"engine,omitempty"`
 }
 
-// RefusedEngineMissing: the engine is not in this build's set.
+// RefusedEngineMissing means the engine is not in this build's set.
 const RefusedEngineMissing = "engine_missing"
 
 // maxEngineBytes bounds an engine word.

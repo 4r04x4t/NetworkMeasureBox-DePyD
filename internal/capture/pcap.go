@@ -22,7 +22,7 @@ const (
 	sllAddrBytes = 8
 )
 
-// ErrFull: the next packet would pass MaxBytes; the capture ends.
+// ErrFull means the next packet would pass MaxBytes; the capture ends.
 var ErrFull = errors.New("capture: size limit")
 
 // Meta is the link-layer part of a packet as the socket gives it.

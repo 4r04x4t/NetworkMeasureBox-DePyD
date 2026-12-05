@@ -49,7 +49,7 @@ type Settings struct {
 // Defaults are the keys' defaults.
 func Defaults() Settings { return Settings{IntervalMin: defInterval} }
 
-// ValidURL: https, a host, no user information, query or fragment, at most MaxURL bytes.
+// ValidURL checks the form: https, a host, no user information, query or fragment, at most MaxURL bytes.
 func ValidURL(s string) bool {
 	if s == "" || len(s) > MaxURL || !printable(s) {
 		return false
@@ -59,12 +59,12 @@ func ValidURL(s string) bool {
 		u.RawQuery == "" && u.Fragment == "" && !u.ForceQuery && u.Opaque == ""
 }
 
-// ValidToken: 1..MaxToken bytes of printable ASCII without space (the server's rule).
+// ValidToken checks the form: 1..MaxToken bytes of printable ASCII without space (the server's rule).
 func ValidToken(s string) bool {
 	return s != "" && len(s) <= MaxToken && printable(s) && !strings.Contains(s, " ")
 }
 
-// ValidCaseID: at most MaxCaseID bytes of printable text without control characters.
+// ValidCaseID checks the form: at most MaxCaseID bytes of printable text without control characters.
 func ValidCaseID(s string) bool {
 	if len(s) > MaxCaseID {
 		return false
@@ -88,7 +88,7 @@ func printable(s string) bool {
 	return true
 }
 
-// Ready: an upload can be sent (a valid address and a token, and no pin or a valid one: a
+// Ready reports whether an upload can be sent (a valid address and a token, and no pin or a valid one: a
 // broken pin stops the upload, it never turns the check off).
 func (s Settings) Ready() bool {
 	return ValidURL(s.URL) && ValidToken(s.Token) && (s.Fingerprint == "" || ValidFingerprint(s.Fingerprint))
@@ -97,7 +97,7 @@ func (s Settings) Ready() bool {
 // NormalFingerprint is the pin as 64 lowercase hex digits (colons dropped).
 func NormalFingerprint(s string) string { return strings.ToLower(strings.ReplaceAll(s, ":", "")) }
 
-// ValidFingerprint: at most MaxPin bytes; without colons, 64 hex digits; colons, when used,
+// ValidFingerprint checks the form: at most MaxPin bytes; without colons, 64 hex digits; colons, when used,
 // between every pair.
 func ValidFingerprint(s string) bool {
 	if len(s) > MaxPin || (strings.Contains(s, ":") && len(s) != MaxPin) {

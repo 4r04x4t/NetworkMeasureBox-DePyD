@@ -36,7 +36,7 @@ func (c crashFiles) rule() statefile.FileRule {
 
 func (c crashFiles) Read() ([]byte, error) {
 	var out []byte
-	err := storedFiles{c.p}.with(func(d *statefile.Dir) error {
+	err := storedFiles(c).with(func(d *statefile.Dir) error {
 		b, err := d.Read(crashListFile, c.rule())
 		if statefile.ReasonOf(err) == statefile.ReasonMissing {
 			return nil
@@ -48,10 +48,10 @@ func (c crashFiles) Read() ([]byte, error) {
 }
 
 func (c crashFiles) Write(b []byte) error {
-	return storedFiles{c.p}.with(func(d *statefile.Dir) error { return d.WriteAtomic(crashListFile, b, c.rule()) })
+	return storedFiles(c).with(func(d *statefile.Dir) error { return d.WriteAtomic(crashListFile, b, c.rule()) })
 }
 
-func (c crashFiles) Remove() error { return storedFiles{c.p}.Remove(crashListFile) }
+func (c crashFiles) Remove() error { return storedFiles(c).Remove(crashListFile) }
 
 // lastCrash is the run folder's kept trace; nothing when there is none or it cannot be read.
 func (p Places) lastCrash() []byte {

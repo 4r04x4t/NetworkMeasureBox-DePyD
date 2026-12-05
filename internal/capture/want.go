@@ -100,7 +100,7 @@ func IDOK(id string) bool {
 	return true
 }
 
-// IfnameOK: a plausible link name (letters, digits, '.', '_', '-'; 1..15). Whether it is one of
+// IfnameOK checks the form: a plausible link name (letters, digits, '.', '_', '-'; 1..15). Whether it is one of
 // the box's own links is checked against the kernel's list, by nmbd and by the helper.
 func IfnameOK(s string) bool {
 	if len(s) == 0 || len(s) > ifnameMax || s == "." || s == ".." {
@@ -147,5 +147,5 @@ func NewFilter(host string, port int, proto string) (Filter, error) {
 	return f, nil
 }
 
-// Empty: the filter takes every packet.
+// Empty reports whether the filter takes every packet.
 func (f Filter) Empty() bool { return f == Filter{} }

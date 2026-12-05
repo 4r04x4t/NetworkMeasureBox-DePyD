@@ -38,7 +38,7 @@ type HealStep struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Heal: Helper is ok, stale or missing (then nothing else is known); Checked the audit's time.
+// Heal is the self-heal state: Helper is ok, stale or missing (then nothing else is known); Checked the audit's time.
 type Heal struct {
 	Helper   string     `json:"helper"`
 	Checked  int64      `json:"checked,omitempty"`
@@ -60,7 +60,7 @@ type HealArgs struct {
 	Target string `json:"target,omitempty"`
 }
 
-// HealAnswer: the request's id (16 hex digits) once written.
+// HealAnswer carries the request's id (16 hex digits) once written.
 type HealAnswer struct {
 	ID string `json:"id"`
 }
@@ -128,7 +128,7 @@ func (a HealAnswer) Check() bool {
 	return true
 }
 
-// Valid: a known action with a target exactly when it needs one (the target's list is the
+// Valid checks the form: a known action with a target exactly when it needs one (the target's list is the
 // helper's; nmbd checks it).
 func (a HealArgs) Valid() bool {
 	switch a.Action {

@@ -210,7 +210,7 @@ const (
 	selPySpeed  = "SELECT count(*) FROM speedtest WHERE ts = ? AND engine = ? AND status = ? AND down_bps IS ? AND up_bps IS ? AND server_name IS ?"
 )
 
-// ErrImported: the Python database was imported before.
+// ErrImported means the Python database was imported before.
 var ErrImported = errors.New("store/sqlite: the Python database was imported already")
 
 // PythonFloor is the time below which Python rows are imported: the floor the file history's

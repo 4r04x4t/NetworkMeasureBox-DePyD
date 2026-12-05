@@ -50,7 +50,6 @@ type target struct {
 	errors    []string
 	bytesDown uint64
 	bytesUp   uint64
-	streams   [2]int
 }
 
 func (t *target) addError(code string) {

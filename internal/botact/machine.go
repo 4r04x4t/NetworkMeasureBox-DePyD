@@ -102,9 +102,13 @@ func (m Machine) show(prop string) string {
 	return clean(strings.TrimSpace(string(b)), 32)
 }
 
-// Start, Stop and Restart act on nmb-bot.service only.
-func (m Machine) Start() error   { return m.ctl("start") }
-func (m Machine) Stop() error    { return m.ctl("stop") }
+// Start starts nmb-bot.service (and nothing else).
+func (m Machine) Start() error { return m.ctl("start") }
+
+// Stop stops nmb-bot.service (and nothing else).
+func (m Machine) Stop() error { return m.ctl("stop") }
+
+// Restart restarts nmb-bot.service (and nothing else).
 func (m Machine) Restart() error { return m.ctl("restart") }
 
 func (m Machine) ctl(verb string) error {

@@ -38,7 +38,7 @@ func CrashUnits() []string {
 		"nmb-ooni.service", "nmb-collector.service", "nmb-capture.service"}
 }
 
-// CrashUnitAllowed: u is in CrashUnits.
+// CrashUnitAllowed reports whether u is in CrashUnits.
 func CrashUnitAllowed(u string) bool { return slices.Contains(CrashUnits(), u) }
 
 // CrashImportName is the hand-over file of unit u in nmbd's folder.

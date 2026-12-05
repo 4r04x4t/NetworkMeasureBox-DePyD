@@ -90,8 +90,10 @@ func TestNoteCrash(t *testing.T) {
 	}
 	f := crashFiles{p}
 	tr := crashes.Trace{Program: crashProgram, Found: 7, Text: p.lastCrash()}
-	if noteCrash(f, tr) != nil || noteCrash(f, tr) != nil {
-		t.Fatal("note")
+	for range 2 { // the same trace twice: noted once
+		if noteCrash(f, tr) != nil {
+			t.Fatal("note")
+		}
 	}
 	b, _ := f.Read()
 	l, err := crashes.Parse(b)

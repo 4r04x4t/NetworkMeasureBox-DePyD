@@ -38,7 +38,7 @@ type RTRTerms struct {
 	URL     string `json:"url"`
 }
 
-// ErrTermsChanged: RTR's current terms are not the version the owner was shown.
+// ErrTermsChanged means RTR's current terms are not the version the owner was shown.
 var ErrTermsChanged = errors.New("terms: RTR's terms changed")
 
 // RTRDeps are the RTR card's parts; the zero value is a build without the RTR card.

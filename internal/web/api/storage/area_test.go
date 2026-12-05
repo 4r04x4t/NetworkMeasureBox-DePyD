@@ -36,7 +36,6 @@ type bed struct {
 	cleans int
 	synced bool
 	fail   bool
-	noDB   bool
 	peer   string
 	audits []string
 	cookie string
@@ -114,21 +113,6 @@ func errCode(w *httptest.ResponseRecorder) string {
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &m)
 	return m.Error.Code
-}
-
-func issueCode(w *httptest.ResponseRecorder) string {
-	var m struct {
-		Error struct {
-			Issues []struct {
-				Code string `json:"code"`
-			} `json:"issues"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	if len(m.Error.Issues) == 0 {
-		return ""
-	}
-	return m.Error.Issues[0].Code
 }
 
 const yes = `{"confirm":"YES"}`

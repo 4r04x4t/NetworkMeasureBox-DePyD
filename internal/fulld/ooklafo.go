@@ -79,7 +79,7 @@ func newFailover(st StateOpener, lg *log.Logger) *ooklaFO {
 	return &ooklaFO{st: st, clk: clock.New(nil, nil), lg: lg}
 }
 
-// ValidFoConf: at most 5 ids, each 1..2^31-1, none twice.
+// ValidFoConf checks the form: at most 5 ids, each 1..2^31-1, none twice.
 func ValidFoConf(c FoConf) bool {
 	if len(c.IDs) > ookla.MaxFallback {
 		return false

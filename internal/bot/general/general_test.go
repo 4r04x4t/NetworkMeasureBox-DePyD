@@ -303,16 +303,6 @@ func slept(t *testing.T, r tg.Result) time.Duration {
 	return clk.asked[0]
 }
 
-func countOf(list []string, s string) int {
-	n := 0
-	for _, v := range list {
-		if v == s {
-			n++
-		}
-	}
-	return n
-}
-
 // The credential: read from the folder systemd makes; every unsafe form is refused with a code.
 func TestReadCredential(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits

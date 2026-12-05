@@ -87,7 +87,7 @@ func uuid(t string) bool {
 	return true
 }
 
-// ValidDomain: for DuckDNS one label (a trailing ".duckdns.org" allowed), for dynv6 a DNS name of
+// ValidDomain checks the form: for DuckDNS one label (a trailing ".duckdns.org" allowed), for dynv6 a DNS name of
 // at least two labels; lower-case letters, digits and "-" only.
 func ValidDomain(provider, d string) bool {
 	switch provider {

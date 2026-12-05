@@ -54,7 +54,7 @@ func (s Settings) Check() bool {
 	return !s.Enabled || (s.User != "" && s.Hash != "")
 }
 
-// DefaultSettings: off, port 8443, 443 only.
+// DefaultSettings returns the defaults: off, port 8443, 443 only.
 func DefaultSettings() Settings {
 	return Settings{Port: DefaultPort, Ports: slices.Clone(DefaultPorts)}
 }
@@ -256,7 +256,7 @@ func BindTo(ctx context.Context, sg Segment, port uint16) (net.Listener, error) 
 	return lc.Listen(ctx, "tcp", netip.AddrPortFrom(sg.Addr, port).String())
 }
 
-// The control socket's request and reply.
+// CtlRequest is the control socket's request (CtlReply its reply).
 type CtlRequest struct {
 	Verb     string    `json:"verb"` // status, settings.set
 	Settings *Settings `json:"settings,omitempty"`

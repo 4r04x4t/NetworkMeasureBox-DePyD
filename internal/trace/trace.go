@@ -41,7 +41,7 @@ const (
 	maxLabelBytes  = 63
 )
 
-// Reply kinds a probe can end with.
+// Kind is the reply kind a probe can end with.
 type Kind uint8
 
 const (

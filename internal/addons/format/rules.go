@@ -81,7 +81,7 @@ func Text45(a, b RGB) bool { hi, lo := order(a, b); return 2*hi >= 9*lo }
 // Line3 is the 3:1 test, equality passes.
 func Line3(a, b RGB) bool { hi, lo := order(a, b); return hi >= 3*lo }
 
-// DarkScheme: bg contrasts with white at least as well as with black (P-09 4.4 color-scheme).
+// DarkScheme reports whether bg contrasts with white at least as well as with black (P-09 4.4 color-scheme).
 func DarkScheme(bg RGB) bool {
 	y := luminance(bg) + lumOffset
 	return (lumK+lumOffset)*lumOffset >= y*y

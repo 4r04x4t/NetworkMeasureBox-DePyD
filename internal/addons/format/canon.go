@@ -72,7 +72,7 @@ func SignedMessage(kind Kind, file []byte) []byte {
 	return append(msg, file...)
 }
 
-// VerifySignature: sig is a valid signature of file as kind under one of keys. Pure crypto over
+// VerifySignature reports whether sig is a valid signature of file as kind under one of keys. Pure crypto over
 // bytes; nothing is parsed.
 func VerifySignature(keys []ed25519.PublicKey, kind Kind, file, sig []byte) bool {
 	if len(sig) != SigSize {

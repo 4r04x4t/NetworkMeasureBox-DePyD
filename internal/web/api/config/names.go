@@ -36,16 +36,6 @@ type names struct {
 	forbidden map[string]string // API name or alias of a key the web may not write -> its key
 }
 
-// byName is the web entry of a member name or alias, or nil.
-func (n *names) byName(name string) *entry {
-	for i := range n.web {
-		if n.web[i].api == name || (n.web[i].alias != "" && n.web[i].alias == name) {
-			return &n.web[i]
-		}
-	}
-	return nil
-}
-
 // allow drops key from the forbidden names: a group writes it.
 func (n names) allow(key string) {
 	for name, k := range n.forbidden {

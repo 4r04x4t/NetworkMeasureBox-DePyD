@@ -135,10 +135,10 @@ func ServeSystem(stderr io.Writer) int {
 }
 
 // wifiReader reads the Wi-Fi status with this station's state filled in.
-func (sc *stationCtl) wifiReader() func(context.Context) WifiStatus {
+func (c *stationCtl) wifiReader() func(context.Context) WifiStatus {
 	return func(ctx context.Context) WifiStatus {
 		st := ReadWifi(ctx)
-		s := sc.st.Refresh(ctx)
+		s := c.st.Refresh(ctx)
 		st.Station = &s
 		return st
 	}

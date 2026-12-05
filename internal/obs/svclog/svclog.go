@@ -28,7 +28,7 @@ const (
 	EventDebug   = "debug_message"
 )
 
-// Limits of a run-time level (brief C-03c 3.3): minutes 1..TTLMinMax, and never over the
+// TTLMinMax limits a run-time level (brief C-03c 3.3): minutes 1..TTLMinMax, and never over the
 // [logging] debug_ttl_min the caller passes.
 const TTLMinMax = 1440
 

@@ -24,7 +24,7 @@ func argv(iface string, serverID uint32) []string {
 	return a
 }
 
-// ValidIface: a Linux interface name (1..15 bytes, no '/', no space, no control, not "." or "..").
+// ValidIface checks the form: a Linux interface name (1..15 bytes, no '/', no space, no control, not "." or "..").
 func ValidIface(s string) bool {
 	if s == "" || len(s) > 15 || s == "." || s == ".." {
 		return false

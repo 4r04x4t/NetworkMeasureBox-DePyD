@@ -44,7 +44,7 @@ type Answer struct {
 // never shown: the transport's error text may name the address.
 type Poster func(ctx context.Context, endpoint, token, pin string, body []byte) (Answer, error)
 
-// ErrPin: the collector showed a certificate other than the pinned one. Nothing was sent.
+// ErrPin means the collector showed a certificate other than the pinned one. Nothing was sent.
 var ErrPin = errors.New("collector: the certificate does not match the pinned fingerprint")
 
 // NewHTTPS is the Poster over HTTPS: TLS 1.2 or newer, the chain and the name verified against

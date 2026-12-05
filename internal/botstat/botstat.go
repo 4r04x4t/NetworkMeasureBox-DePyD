@@ -20,7 +20,7 @@ func Verbs() []string { return []string{VerbWifi, VerbVPN, VerbAdblock, VerbDynd
 // Unavailable is the state of a part whose service did not answer.
 const Unavailable = "unavailable"
 
-// Wifi: State is netd's (ok, none, failed, or Unavailable), Radios the wireless interfaces,
+// Wifi is the wireless state: State is netd's (ok, none, failed, or Unavailable), Radios the wireless interfaces,
 // Station netd's own station state ("" when none is wired) and FreqMHz its channel's frequency.
 type Wifi struct {
 	State   string `json:"state"`
@@ -43,13 +43,13 @@ type VPN struct {
 	OpenVPN   Server `json:"openvpn"`
 }
 
-// Adblock: State is the blocker's (on, off, paused, …, or Unavailable); Lists the lists on.
+// Adblock is the blocker state: State is the blocker's (on, off, paused, …, or Unavailable); Lists the lists on.
 type Adblock struct {
 	State string `json:"state"`
 	Lists int    `json:"lists"`
 }
 
-// Dyndns: whether it is on, the provider's code, the last attempt's result code and its time
+// Dyndns holds whether it is on, the provider's code, the last attempt's result code and its time
 // (wall seconds; 0: none yet).
 type Dyndns struct {
 	Enabled  bool   `json:"enabled"`
@@ -58,7 +58,7 @@ type Dyndns struct {
 	LastTS   int64  `json:"last_ts,omitempty"`
 }
 
-// Drivers: Known says whether the maintenance helper's report could be read; the counts of
+// Drivers is the driver state: Known says whether the maintenance helper's report could be read; the counts of
 // firmware files the kernel did not find and of devices no driver took.
 type Drivers struct {
 	Known           bool `json:"known"`

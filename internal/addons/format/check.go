@@ -10,7 +10,7 @@ type Result struct {
 	Theme  Theme
 }
 
-// Accepted: no issue.
+// Accepted reports whether there is no issue.
 func (r *Result) Accepted() bool { return len(r.Issues) == 0 }
 
 type walker struct {

@@ -18,7 +18,7 @@ import (
 // ProgramName is the program's file in the service's home.
 const ProgramName = "miniooni"
 
-// ErrHash: the file is not the pinned program.
+// ErrHash means the file is not the pinned program.
 var ErrHash = errors.New("ooni: the program's SHA-256 is not the pinned one")
 
 // Getter fetches a URL (an http.Client with verified TLS in the service).

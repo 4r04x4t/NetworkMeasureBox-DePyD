@@ -33,7 +33,7 @@ const (
 // shippedName is the closed grammar of a shipped file's name: an add-on id and the suffix.
 var shippedName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}\.(json|nmbtheme)$`)
 
-// ValidShippedName: name is a possible shipped theme file's name (no path, no dot file).
+// ValidShippedName reports whether name is a possible shipped theme file's name (no path, no dot file).
 func ValidShippedName(name string) bool { return shippedName.MatchString(name) }
 
 // ShippedRoot is the shipped folder of this machine; exists reports a path.

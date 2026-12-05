@@ -56,7 +56,7 @@ type User struct {
 	LanguageCode string `json:"language_code"`
 }
 
-// Relayed: the message came on behalf of a chat, through a bot, or as a forward.
+// Relayed reports whether the message came on behalf of a chat, through a bot, or as a forward.
 func (m *Message) Relayed() bool {
 	return len(m.SenderChat) > 0 || len(m.ViaBot) > 0 || len(m.ForwardOrigin) > 0 || m.AutomaticForwad
 }

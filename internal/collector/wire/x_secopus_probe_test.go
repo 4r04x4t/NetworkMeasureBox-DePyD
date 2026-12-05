@@ -119,5 +119,4 @@ func TestXMarkdownMutatedBody(t *testing.T) {
 	}
 	m := in.Markdown(nil)
 	t.Logf("markdown after mutation: %d bytes", len(m))
-	b = b[:0]
 }

@@ -1,6 +1,6 @@
 package foreignabi
 
-// Available: this architecture has a foreign entry (int $0x80).
+// Available means this architecture has a foreign entry (int $0x80).
 const Available = true
 
 // Int80 makes the i386 call nr with no arguments through "int $0x80" and gives the kernel's

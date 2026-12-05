@@ -47,7 +47,6 @@ type bed struct {
 	erased    int
 	ownLogin  int
 	root      [][]string
-	failFiles bool
 }
 
 func newBed(t *testing.T) *bed {

@@ -22,7 +22,7 @@ const (
 
 var allowedHosts = map[string]bool{"github.com": true, "objects.githubusercontent.com": true}
 
-// ErrRedirect: the release host sent the client elsewhere.
+// ErrRedirect means the release host sent the client elsewhere.
 var ErrRedirect = errors.New("redirect to a host that is not allowed")
 
 // Getter fetches one URL's body, at most max bytes (more is an error). The real one is HTTPGetter;

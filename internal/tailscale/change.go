@@ -238,7 +238,7 @@ const (
 // ErrBadAuthKey refuses a text that is not a Tailscale auth key.
 var ErrBadAuthKey = errors.New("tailscale: auth_key: not a Tailscale auth key")
 
-// ValidAuthKey: tskey-..., letters, digits and '-', 16..200 bytes.
+// ValidAuthKey checks the form: tskey-..., letters, digits and '-', 16..200 bytes.
 func ValidAuthKey(k string) bool {
 	if len(k) < authKeyMin || len(k) > authKeyMax || !strings.HasPrefix(k, "tskey-") {
 		return false

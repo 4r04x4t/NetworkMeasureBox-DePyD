@@ -121,7 +121,7 @@ func Units() []string {
 		"nmb-addon-check.socket"}
 }
 
-// UnitAllowed: u is in Units.
+// UnitAllowed reports whether u is in Units.
 func UnitAllowed(u string) bool {
 	for _, x := range Units() {
 		if x == u {

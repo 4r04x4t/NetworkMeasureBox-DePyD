@@ -85,12 +85,6 @@ func usageError(stderr io.Writer) int {
 	return exitUsage
 }
 
-// notInBuild is the answer for an option the build does not have.
-func notInBuild(option string, stderr io.Writer) int {
-	_, _ = fmt.Fprintf(stderr, "nmb-bot: %s is not available in this build\n", option)
-	return exitUsage
-}
-
 func printVersion(stdout, stderr io.Writer, read buildinfo.ReadFunc) int {
 	fields, err := buildinfo.Read(read)
 	if err != nil {
