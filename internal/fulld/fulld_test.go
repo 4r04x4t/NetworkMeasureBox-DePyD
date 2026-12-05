@@ -37,7 +37,7 @@ func madeUp() Places {
 // it off, so they never read the machine's links).
 func madeUpSystem() Places {
 	p := madeUp()
-	p.Links = true
+	p.Links, p.ServiceSockets = true, true
 	return p
 }
 

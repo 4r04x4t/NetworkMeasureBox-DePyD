@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"nmb/internal/ipc/peercred"
 	"os"
 	"slices"
 	"syscall"
@@ -64,7 +65,7 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
 	uid, ok := peerUID(c)
 	if !ok || !slices.Contains(s.PeerUIDs, uid) {
-		s.Svc.log("ovpn_peer_refused")
+		s.Svc.log(peercred.Refusal("ovpn_peer_refused", c, peercred.ProcComm))
 		return
 	}
 	_ = c.SetDeadline(s.Svc.Clock.Wall().Add(ioBound))

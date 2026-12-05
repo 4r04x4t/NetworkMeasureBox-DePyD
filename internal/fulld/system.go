@@ -80,7 +80,7 @@ func System() Places { return systemOn(realMachine()) }
 // systemOn is System on the given machine.
 func systemOn(m machine) Places {
 	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID,
-		TailscaleSocket: tailscale.Socket, Links: true}
+		TailscaleSocket: tailscale.Socket, Links: true, ServiceSockets: true}
 	if m.addonsRoot != nil {
 		p.AddonsRoot = m.addonsRoot()
 	}

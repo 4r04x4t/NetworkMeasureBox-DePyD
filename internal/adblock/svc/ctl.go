@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"nmb/internal/ipc/peercred"
 	"os"
 	"slices"
 	"syscall"
@@ -64,7 +65,7 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) handle(c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
 	if uid, ok := peerUID(c); !ok || !slices.Contains(s.PeerUIDs, uid) {
-		s.Svc.log("adblock_peer_refused")
+		s.Svc.log(peercred.Refusal("adblock_peer_refused", c, peercred.ProcComm))
 		return
 	}
 	clk := s.Clock
