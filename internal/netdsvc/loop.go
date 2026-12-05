@@ -192,6 +192,7 @@ func (l *Loop) Run(ctx context.Context) {
 	defer confirm.Stop()
 	l.loadForwards()
 	l.fo.results = make(chan health, 1)
+	notices := l.Kernel.Notices() // once, before the first Current: a change in between is not lost
 	var calls chan modeCall
 	if l.Mode != nil && l.Firewall != nil {
 		calls = l.Mode.calls
@@ -202,18 +203,18 @@ func (l *Loop) Run(ctx context.Context) {
 			l.step(ctx, s)
 		}
 		l.modeStatus()
-		if !l.wait(ctx, tick, confirm, calls) {
+		if !l.wait(ctx, notices, tick, confirm, calls) {
 			return
 		}
 	}
 }
 
 // wait handles one event: a kernel notice, a timer, or a call; false when ctx ended.
-func (l *Loop) wait(ctx context.Context, tick, confirm clock.Ticker, calls chan modeCall) bool {
+func (l *Loop) wait(ctx context.Context, notices <-chan struct{}, tick, confirm clock.Ticker, calls chan modeCall) bool {
 	select {
 	case <-ctx.Done():
 		return false
-	case <-l.Kernel.Notices():
+	case <-notices:
 	case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
 	case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
 	case c := <-l.vpnCalls():

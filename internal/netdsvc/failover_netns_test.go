@@ -37,8 +37,8 @@ func TestFailoverInNamespace(t *testing.T) {
 			Targets: []netip.Addr{target}}
 		l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Memory: tune.MemoryLow,
 			Uplinks: func() (uplink.Config, error) { return cfg, nil }, Echo: echoIn(a)}
+		go passNotices(ctx, w.Notices(), k) // subscribed before the watcher's first publish
 		go func() { _ = w.Run(ctx) }()
-		go passNotices(ctx, w, k)
 		go l.Run(ctx)
 		for l.Status().Uplinks == nil && ctx.Err() == nil { // the loop's tickers exist after its first step
 			time.Sleep(10 * time.Millisecond)
@@ -96,10 +96,10 @@ func echoIn(a *netns.Node) func(string, netip.Addr, time.Duration) error {
 }
 
 // passNotices passes every kernel event of w on to the loop until ctx ends.
-func passNotices(ctx context.Context, w *rtnl.Watcher, k *tee) {
+func passNotices(ctx context.Context, notices <-chan struct{}, k *tee) {
 	for {
 		select {
-		case <-w.Notices():
+		case <-notices:
 			k.loop <- struct{}{}
 		case <-ctx.Done():
 			return

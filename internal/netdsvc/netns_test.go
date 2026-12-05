@@ -49,20 +49,20 @@ func TestLoopInNamespace(t *testing.T) {
 		clk := clock.New(time.Unix(1700000000, 0), time.UTC)
 		k := &tee{Backend: be, Watcher: w, loop: make(chan struct{})}
 		l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Memory: tune.MemoryLow}
+		step := stepper(t, ctx, w, k) // subscribed before the watcher's first publish
 		go func() { _ = w.Run(ctx) }()
 		go l.Run(ctx)
-		step := stepper(t, ctx, w, k)
-		step()
+		step(func(*rtnl.Snapshot) bool { return true })
 		if st := l.Status(); st.Measuring.Link != "v0" || st.Tune.LinkdownFallback { // Basic keys of the init namespace fail here
 			t.Fatalf("status %+v", st)
 		}
 		if err := be.AddrDel(ctx, idx, netip.PrefixFrom(wan(1), 24)); err != nil {
 			t.Fatal(err)
 		}
-		step()
+		step(func(s *rtnl.Snapshot) bool { return !snapHasAddr(s, netip.PrefixFrom(wan(1), 24)) })
 		clk.Advance(10 * time.Second)
 		b.Addr(a, "lo", netip.PrefixFrom(wan(77), 32)) // any event
-		step()
+		step(func(s *rtnl.Snapshot) bool { return snapHasAddr(s, netip.PrefixFrom(wan(77), 32)) })
 		snap, err := be.Snapshot(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -103,13 +103,29 @@ func open3(t *testing.T, b *netns.Bed) (*netns.Node, *rtnl.Backend, *rtnl.Watche
 	return a, be, w, sys
 }
 
-// stepper hands one watcher notice to the loop and returns when the loop's step is done.
-func stepper(t *testing.T, ctx context.Context, w *rtnl.Watcher, k *tee) func() {
-	return func() {
-		select {
-		case <-w.Notices():
-		case <-ctx.Done():
-			t.Fatal("no event")
+func snapHasAddr(s *rtnl.Snapshot, p netip.Prefix) bool {
+	for _, a := range s.Addrs {
+		if a.Prefix == p {
+			return true
+		}
+	}
+	return false
+}
+
+// stepper hands one watcher notice to the loop, once the snapshot shows the change the step
+// waits for, and returns when the loop's step is done. It subscribes once, when it is made: a
+// subscription per step missed a change published before the step began, and the step then
+// waited for an event that had already come. A notice left from an earlier change is passed
+// over until the snapshot has the awaited one.
+func stepper(t *testing.T, ctx context.Context, w *rtnl.Watcher, k *tee) func(ready func(*rtnl.Snapshot) bool) {
+	notices := w.Notices()
+	return func(ready func(*rtnl.Snapshot) bool) {
+		for s := w.Current(); s == nil || !ready(s); s = w.Current() {
+			select {
+			case <-notices:
+			case <-ctx.Done():
+				t.Fatal("no event")
+			}
 		}
 		select {
 		case k.loop <- struct{}{}:
