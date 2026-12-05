@@ -17,9 +17,10 @@ import (
 // nmbd's side of the other services' crash traces (package LEFTOVERS-1 item 1): nmb-maint-apply
 // reads the journal of maint.CrashUnits after a crash and leaves each trace, masked, as
 // maint.CrashImportName(unit) in nmbd's folder; nmbd adds it to the crash list (masked again)
-// under the service's name and removes the file, at start and once a minute.
+// under the service's name and removes the file, at start and every crashImportEvery (package
+// GAPS-LAST: with nmb-crashscan.timer's 30 s a crash is in the list within a minute).
 
-const crashImportEvery = time.Minute
+const crashImportEvery = 10 * time.Second
 
 // crashImport takes the handed-over traces of dir into files.
 type crashImport struct {

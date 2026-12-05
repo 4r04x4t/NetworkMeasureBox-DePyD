@@ -1,9 +1,10 @@
 //go:build !router
 
 // Command nmb-maint-apply is the root helper of the box's maintenance (package G6).
-// nmb-maint.path starts it when nmbd's request file changes. It takes no argument, reads nmbd's
-// request as untrusted input (internal/maint), acts only on allow-listed units and kernel keys,
-// runs the audit and publishes the status.
+// nmb-maint.path starts it when nmbd's request file changes. Without an argument it reads
+// nmbd's request as untrusted input (internal/maint), acts only on allow-listed units and kernel
+// keys, runs the audit and publishes the status. With --crashes alone (nmb-crashscan.timer) it
+// only hands the listed units' new crash traces to nmbd.
 package main
 
 import (
@@ -19,26 +20,39 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 1 {
-		fmt.Fprintln(os.Stderr, "nmb-maint-apply: takes no argument")
+	crashesOnly := len(os.Args) == 2 && os.Args[1] == argCrashes
+	if len(os.Args) != 1 && !crashesOnly {
+		fmt.Fprintln(os.Stderr, "nmb-maint-apply: takes no argument, or "+argCrashes+" alone")
 		os.Exit(2)
 	}
 	if os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, "nmb-maint-apply: must run as root")
 		os.Exit(1)
 	}
+	crash := &maint.CrashScanner{Sys: maint.Machine{}, Scrub: crashScrub(), Lock: maint.Machine{}.CrashLock}
+	if crashesOnly {
+		crash.Run()
+		printCrashes(crash)
+		return
+	}
 	store := maint.FileStore{Dir: maint.StateDir}
 	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
 	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Names: maint.BootConfNames(), Check: bootCheck(schema.Load())}
-	crash := &maint.CrashScanner{Sys: maint.Machine{}, Scrub: crashScrub()}
 	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot, Crash: crash}
 	st := a.Run(maint.ReadWant())
 	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
 	if boot.Done != nil {
 		fmt.Println(bootAudit(boot.Done))
 	}
-	if len(crash.Found) > 0 {
-		fmt.Printf("nmb-maint-apply: crash_trace units=%s\n", strings.Join(crash.Found, ","))
+	printCrashes(crash)
+}
+
+// argCrashes runs the crash scan alone.
+const argCrashes = "--crashes"
+
+func printCrashes(c *maint.CrashScanner) {
+	if len(c.Found) > 0 {
+		fmt.Printf("nmb-maint-apply: crash_trace units=%s\n", strings.Join(c.Found, ","))
 	}
 }
 

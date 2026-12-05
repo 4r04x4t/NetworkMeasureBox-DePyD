@@ -424,12 +424,16 @@ ranges (runtime only, nothing under `/etc`; the values before the first change a
 values back), and read kernel messages and `/sys` for missing firmware and devices without a
 driver (nothing is downloaded). It publishes `/var/lib/nmb-maint/status.json`. `nmbd --selftest`
 prints the read-only checks of the daemon and of this audit (exit 1 when one fails).
+`nmb-crashscan.timer` runs the same helper as `nmb-maint-apply --crashes` every 30 s
+(`nmb-crashscan.service`, fewer rights than `nmb-maint.service`: no network, only `/var/lib/nmbd`
+writable): it only reads the listed NMB units' journal for new crash traces, so a crash is on the
+Crashes page within a minute even where `OnFailure=` of a restarting unit does not fire.
 Install steps, as root, after nmbd:
 
 1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/maint` (nmbd's filter refuses mkdir)
 2. `install -m 0755 nmb-maint-apply /usr/lib/nmbd/`
-3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer /etc/systemd/system/`
-4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer`
+3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer systemd/nmb-crashscan.service systemd/nmb-crashscan.timer /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer nmb-crashscan.timer`
 
 ## Traceroute (general build, package G3a)
 

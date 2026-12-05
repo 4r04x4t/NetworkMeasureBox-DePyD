@@ -4,8 +4,27 @@ package maint
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"syscall"
 )
+
+// crashLockName is the lock file of the crash scan in the helper's state folder.
+const crashLockName = "crash.lock"
+
+// CrashLock takes the crash scan's lock (flock on a file of the state folder, no link
+// followed); it waits for the other scan to end.
+func (Machine) CrashLock() (func(), error) {
+	f, err := os.OpenFile(filepath.Join(StateDir, crashLockName), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil { // #nosec G115 -- a descriptor fits
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
+}
 
 // errCrashUnit is a unit outside CrashUnits.
 var errCrashUnit = errors.New("maint: not a unit of the crash list")
