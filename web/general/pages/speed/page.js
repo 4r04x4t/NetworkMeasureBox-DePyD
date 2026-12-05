@@ -96,7 +96,7 @@ function fillRow(tr, r) {
   c.bind(cells[3], c.known(r.down_bps, c.fmt.mbit(r.down_bps)));
   c.bind(cells[4], c.known(r.up_bps, c.fmt.mbit(r.up_bps)));
   c.bind(cells[5], c.known(r.ping_us, c.fmt.ms(r.ping_us)));
-  c.bind(cells[6], joined(r.server_name, r.server_ip, fallback(r.server_fallback)));
+  c.bind(cells[6], joined(r.server_name, r.server_location, r.server_host, r.server_ip, fallback(r.server_fallback)));
   c.bind(cells[7], word(r.engine) ? c.code('engine', r.engine) : '');
   c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
   c.bind(cells[9], joined(r.client_ip, r.client_ipv6));

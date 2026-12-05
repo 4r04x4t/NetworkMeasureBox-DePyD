@@ -88,6 +88,7 @@ func writeSpeed(_ context.Context, in *input) ([]string, error) {
 		"- **Engine**: " + code(r.Engine) + " | **Trigger**: " + code(r.Trigger),
 		"- **Bound Interface & Source IP**: " + code(orDefault(str(r.BoundIface), "not recorded")+" ("+orDefault(str(r.BoundIP), "not recorded")+")"),
 		"- **Target Server**: " + cell(str(r.ServerName)) + " (" + cell(str(r.ServerHost)) + ")",
+		"- **Server Location**: " + cell(str(r.ServerLocation)),
 		"- **Download Speed**: " + bold(mbps(r.DownBps, 2)) + pctOf(r.DownBps, cd),
 		"- **Upload Speed**: " + bold(mbps(r.UpBps, 2)) + pctOf(r.UpBps, cu),
 		bufferbloatLine(r), cpuLine(r),

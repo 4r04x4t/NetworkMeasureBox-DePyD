@@ -54,13 +54,16 @@ type RowSummary struct {
 	ID         int64  `json:"id,omitempty"`
 	Engine     string `json:"engine"`
 	ServerHost string `json:"server_host,omitempty"`
-	Status     string `json:"status"`
-	ReasonCode string `json:"reason_code,omitempty"`
-	DownBps    *int64 `json:"down_bps,omitempty"`
-	UpBps      *int64 `json:"up_bps,omitempty"`
-	Stored     bool   `json:"stored"`
-	CPULimited *bool  `json:"cpu_limited,omitempty"`
-	BytesUsed  *int64 `json:"counted_bytes,omitempty"`
+	// ServerName and ServerLocation are the row's cleaned server columns (package SRVLOC).
+	ServerName     string `json:"server_name,omitempty"`
+	ServerLocation string `json:"server_location,omitempty"`
+	Status         string `json:"status"`
+	ReasonCode     string `json:"reason_code,omitempty"`
+	DownBps        *int64 `json:"down_bps,omitempty"`
+	UpBps          *int64 `json:"up_bps,omitempty"`
+	Stored         bool   `json:"stored"`
+	CPULimited     *bool  `json:"cpu_limited,omitempty"`
+	BytesUsed      *int64 `json:"counted_bytes,omitempty"`
 }
 
 // job is one run of the servers.

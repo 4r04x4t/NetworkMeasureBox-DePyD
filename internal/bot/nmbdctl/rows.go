@@ -15,6 +15,9 @@ type SpeedRow struct {
 	PingUs   *int64   `json:"ping_us"`
 	JitterUs *int64   `json:"jitter_us"`
 	LossPct  *float64 `json:"loss_pct"`
+	// ServerName and ServerLoc are the row's server columns (package SRVLOC).
+	ServerName string `json:"server_name"`
+	ServerLoc  string `json:"server_location"`
 }
 
 type resultPage struct {
@@ -113,6 +116,8 @@ type JobRow struct {
 	ReasonCode string `json:"reason_code"`
 	DownBps    *int64 `json:"down_bps"`
 	UpBps      *int64 `json:"up_bps"`
+	ServerName string `json:"server_name"`
+	ServerLoc  string `json:"server_location"`
 }
 
 // maxJobRows bounds the rows of one job the bot reads.

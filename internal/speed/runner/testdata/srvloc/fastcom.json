@@ -1,0 +1,9 @@
+{
+ "engine": "fastcom",
+ "server_name": "Fast.com (Netflix): ipv4-c001-bud001-digi-isp",
+ "server_host": "ipv4-c001-bud001-digi-isp.1.oca.nflxvideo.net",
+ "server_location": "Budapest, HU · 5 servers",
+ "colo": "BUD",
+ "ping_us": 27590,
+ "client_ip": "203.0.113.7"
+}

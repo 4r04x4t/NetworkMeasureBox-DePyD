@@ -1,0 +1,8 @@
+{
+ "engine": "rtr-native",
+ "server_name": "RTR https 100G AT #2 (Vienna)",
+ "server_host": "vie2-httpv4.netztest.at:443",
+ "ping_us": 10995,
+ "jitter_us": 269,
+ "client_ip": "203.0.113.7"
+}

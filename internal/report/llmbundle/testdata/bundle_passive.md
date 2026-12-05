@@ -98,6 +98,7 @@ options edns0
 - **Engine**: `ookla` | **Trigger**: `manual`
 - **Bound Interface & Source IP**: `not recorded (not recorded)`
 - **Target Server**: Example ISP (speed.example.test:8080)
+- **Server Location**: Budapest, HU
 - **Download Speed**: **500.00 Mbps** (**100.0%** of ISP offered 500 Mbps)
 - **Upload Speed**: **50.00 Mbps** (**100.0%** of ISP offered 50 Mbps)
 - **Loaded Latency (Bufferbloat)**: **+22.50 ms** (Grade B) | Idle RTT: 8.00 ms (Download Loaded: 30.50 ms, Upload Loaded: --)

@@ -80,7 +80,8 @@ func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
 	}
 	l.budgetAfter = budgetAfterWindow(res.RawJSON)
 	sum := RowSummary{Engine: r.codeOf(j), ServerHost: b.host, Status: status, ReasonCode: string(reason),
-		DownBps: row.DownBps, UpBps: row.UpBps, CPULimited: l.cpuLimited}
+		DownBps: row.DownBps, UpBps: row.UpBps, CPULimited: l.cpuLimited, ServerName: deref(row.ServerName),
+		ServerLocation: deref(row.ServerLocation)}
 	if u != nil {
 		n := int64(min(u.counted, math.MaxInt64)) // #nosec G115 -- bounded
 		sum.BytesUsed = &n
@@ -217,6 +218,14 @@ func finite(v *float64) *float64 {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// deref is *p, "" for nil.
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
 
 // budgetAfterWindow reads the engine record's budget_exceeded_after_window (M-09a N-2).
 func budgetAfterWindow(raw []byte) bool {
