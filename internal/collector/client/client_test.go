@@ -183,27 +183,25 @@ func (b *bed) round(forced bool) Status { return b.w.Round(context.Background(),
 // request has the path, the bearer token, the agent and Content-Length; the cursor moves on ok.
 func TestRoundBasics(t *testing.T) {
 	b := newBed(t, 3)
-	b.s.Enabled = false
-	if st := b.round(true); st.State != StateOff || b.col.count() != 0 {
-		t.Fatalf("off: %+v", st)
-	}
-	b.s.Enabled, b.s.Token = true, ""
-	if st := b.round(true); st.State != StateNotConfigured || b.col.count() != 0 {
-		t.Fatalf("no token: %+v", st)
-	}
-	b.s.Token, b.uid = token, ""
-	if st := b.round(true); st.State != StateNoBoxID || b.col.count() != 0 {
-		t.Fatalf("no id: %+v", st)
+	for _, c := range []struct {
+		name string
+		set  func()
+		want string
+	}{
+		{"off", func() { b.s.Enabled = false }, StateOff},
+		{"no token", func() { b.s.Enabled, b.s.Token = true, "" }, StateNotConfigured},
+		{"no id", func() { b.s.Token, b.uid = token, "" }, StateNoBoxID},
+	} {
+		c.set()
+		if st := b.round(true); st.State != c.want || b.col.count() != 0 {
+			t.Fatalf("%s: %+v", c.name, st)
+		}
 	}
 	b.uid = boxUID
 	if st := b.round(false); st.State != StateOK || st.Sent != 3 || b.cur.c.SpeedID != 3 || b.cur.c.Key != b.s.Key() {
 		t.Fatalf("ok: %+v %+v", st, b.cur.c)
 	}
-	r := b.col.reqs[0]
-	if r.URL.Path != "/api/ingest" || r.Header.Get("Authorization") != "Bearer "+token || r.ContentLength <= 0 ||
-		len(r.TransferEncoding) != 0 || !strings.HasPrefix(r.UserAgent(), "NetworkMeasureBox/test") {
-		t.Fatalf("%v %v %v", r.URL, r.Header, r.TransferEncoding)
-	}
+	checkIngestRequest(t, b.col.reqs[0])
 	if st := b.round(false); st.Sent != 0 || b.col.count() != 2 {
 		t.Fatalf("heartbeat: %+v", st)
 	}
@@ -217,6 +215,15 @@ func TestRoundBasics(t *testing.T) {
 	b.s.URL = b.col.srv.URL + "/other"
 	if st := b.round(false); st.Sent != 3 {
 		t.Fatalf("a new collector starts from the beginning: %+v", st)
+	}
+}
+
+// checkIngestRequest: the path, the bearer token, the agent and a Content-Length.
+func checkIngestRequest(t *testing.T, r *http.Request) {
+	t.Helper()
+	if r.URL.Path != "/api/ingest" || r.Header.Get("Authorization") != "Bearer "+token || r.ContentLength <= 0 ||
+		len(r.TransferEncoding) != 0 || !strings.HasPrefix(r.UserAgent(), "NetworkMeasureBox/test") {
+		t.Fatalf("%v %v %v", r.URL, r.Header, r.TransferEncoding)
 	}
 }
 
