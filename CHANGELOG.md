@@ -14,8 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - Collector command page: its form is the pages' only POST. Besides the owner's login it needs exactly one `Origin` header naming this server (a missing or foreign origin is 403: Basic credentials would ride on another site's form), a body of at most 4 KiB, a kind and engine of the fixed list, a server id of 1..7 digits, a box with remote control on, and at most 20 commands waiting per box (409). Test `TestCommandPage`.
-
-### Security
 - Ad blocker query log anonymised (owner 2026-12-05, package GAPS-LAST): the blocker's in-memory ring keeps a client only as the anonymous code the statistics card shows (HMAC under a key made at start), never its address, so the API, the page and the control socket's `querylog` export cannot name a device. The page's client filter takes that code; an address is refused (400). Tests `TestQueryLogAnonymousClients`, `TestOrderAndQueryLog`, the query log API test and the page test.
 - Boot-partition import limited to `/boot/firmware` (owner 2026-12-05): nmb-maint.service no longer may write `/boot`, which holds the kernels on a Pi; a card without `/boot/firmware` is not imported.
 - golang.org/x/net v0.57.0 -> v0.62.0 (govulncheck: GO-2026-6866, GO-2026-6860, GO-2026-6617, GO-2026-6612, GO-2026-6611, GO-2026-6610, GO-2026-6603). The router build does not link x/net and is byte-identical (package RELGATE).
