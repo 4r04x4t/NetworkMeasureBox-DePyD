@@ -25,7 +25,7 @@ import (
 //go:embed speedlog.html.tmpl
 var speedLogText string
 
-var speedLogPage = template.Must(template.New("speedlog").Parse(strings.Replace(speedLogText, `{{template "css"}}`, cssText, 1)))
+var speedLogPage = &lazyPage{name: "speedlog", text: func() string { return withCSS(speedLogText) }}
 
 // The log's bounds.
 const (
@@ -105,7 +105,7 @@ func RenderSpeedLog(ctx context.Context, c Catalogue, lang string, d *Data) ([]b
 		v.Unsigned = r.t("report.signed", "key", d.KeyFingerprint)
 	}
 	var b bytes.Buffer
-	if err := speedLogPage.Execute(&b, v); err != nil {
+	if err := speedLogPage.get().Execute(&b, v); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
