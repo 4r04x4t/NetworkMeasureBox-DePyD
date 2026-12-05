@@ -73,7 +73,7 @@ func (t *tsCmd) handle(ctx context.Context, j job) bool {
 		return true
 	}
 	lang := t.langOf(m.Chat.ID)
-	ask, cancel := context.WithTimeout(ctx, tsAsk)
+	ask, cancel := t.d.Clock.WithTimeout(ctx, tsAsk)
 	st, err := t.d.Tailscale(ask, t.d.Clock.Wall())
 	cancel()
 	text := tsAnswer(qualityTextsOf(lang), st, err)

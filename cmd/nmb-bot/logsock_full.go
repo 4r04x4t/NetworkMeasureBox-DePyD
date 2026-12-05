@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"nmb/internal/clock"
 	obslog "nmb/internal/obs/log"
 	"nmb/internal/obs/logsock"
 	"nmb/internal/obs/svclog"
@@ -31,7 +32,7 @@ const (
 // openLogSocket opens the ring and the socket; it must run before the seccomp filter (chmod).
 // On any failure the bot runs without it (the page lists the bot as unavailable) and stdout is
 // the only log.
-func openLogSocket(stdout io.Writer, nmbd uint32, runDir, sock string) (io.Writer, func(context.Context)) {
+func openLogSocket(stdout io.Writer, clk clock.Clock, nmbd uint32, runDir, sock string) (io.Writer, func(context.Context)) {
 	lg, err := svclog.Open(obslog.CompBot(), svclog.Options{RunDir: runDir})
 	if err != nil {
 		return stdout, func(context.Context) {}
@@ -41,7 +42,7 @@ func openLogSocket(stdout io.Writer, nmbd uint32, runDir, sock string) (io.Write
 		lg.Close()
 		return stdout, func(context.Context) {}
 	}
-	s := &logsock.Server{Listener: ln, PeerUID: nmbd, Log: lg, Now: time.Now}
+	s := &logsock.Server{Listener: ln, PeerUID: nmbd, Log: lg, Now: clk.Wall}
 	return io.MultiWriter(stdout, mirror{l: lg.Logger()}), func(ctx context.Context) { _ = s.Serve(ctx) }
 }
 

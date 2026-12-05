@@ -90,7 +90,7 @@ func startDaemon(stdout, stderr io.Writer) int {
 	if !ok {
 		return startFailed(log, &set, "no_user_nmbd")
 	}
-	logOut, serveLog := openLogSocket(stdout, nmbd, botRunDir, botLogSocket)
+	logOut, serveLog := openLogSocket(stdout, clk, nmbd, botRunDir, botLogSocket)
 	log = bot.NewLogger(logOut, clk, os.Getpid())
 	if lock() != nil {
 		return startFailed(log, &set, "no_seccomp_filter")
@@ -203,16 +203,16 @@ func rootCommand(stdout, stderr io.Writer) general.Command {
 			}
 			return secret.Read(secretPath, secret.Owner{UID: rootUID, GID: rootUID})
 		},
-		Lock: lock,
-		API:  func(t secret.Token) general.CommandAPI { return tgapi.New(clk, t, userAgent) },
-		Now:  clk.Wall, Stdout: stdout, Stderr: stderr,
+		Lock:  lock,
+		API:   func(t secret.Token) general.CommandAPI { return tgapi.New(clk, t, userAgent) },
+		Clock: clk, Stdout: stdout, Stderr: stderr,
 	}
 }
 
 // botSettings asks nmbd once for the bot's settings set from the web page or the CLI (package
 // BOTCONF); without an answer (nmbd not up yet) none: the watch applies them when nmbd answers.
 func botSettings(link nmbdctl.Link, log *bot.Logger) map[string]string {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := link.Clock.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	vals, err := link.BotSettings(ctx)
 	if err != nil {
