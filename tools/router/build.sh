@@ -76,7 +76,8 @@ set -euo pipefail
 # M-02a re-set the xz budget: measured 2026-11-26 (c057a88): 5,111,999 B stripped, 1,265,176 B
 # xz -9e; budget: plus about 5 %, rounded up to 64 KiB. An early warning; the hard limit is the
 # image size rule above (about 1 MB of room; the TLS engines need the owner's decision first).
-readonly BUDGET_STRIPPED=5701632
+# RTIMG (2026-12-05, int/5 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
+readonly BUDGET_STRIPPED=6029312
 readonly BUDGET_XZ=1507328
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's

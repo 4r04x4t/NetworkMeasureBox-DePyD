@@ -135,6 +135,7 @@ net/url
 nmb/cmd/nmbd
 nmb/internal/buildinfo
 nmb/internal/clock
+nmb/internal/clock/bootfile
 nmb/internal/config/schema
 nmb/internal/config/speedconf
 nmb/internal/ipc
