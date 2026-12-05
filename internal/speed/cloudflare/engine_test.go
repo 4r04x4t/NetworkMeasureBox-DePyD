@@ -23,7 +23,26 @@ func TestFullRun(t *testing.T) {
 	if m["engine"] != "cloudflare" || m["engine_version"] != EngineVersion {
 		t.Fatalf("engine %v", m["engine"])
 	}
-	// the size sequence of Cloudflare's own test, none above 25 MB, the last one repeated
+	checkDownSizes(t, b)
+	if ups := paths(b.edge.requests(), "/__up"); len(ups) < streams || ups[0].Method != "POST" {
+		t.Fatalf("upload requests %d", len(ups))
+	}
+	if *res.Streams != 4 || m["tls"].(map[string]any)["version"] == "" {
+		t.Fatalf("streams %v tls %v", *res.Streams, m["tls"])
+	}
+	checkMethod(t, m)
+	if res.Usage.BytesDown == 0 || res.Usage.BytesUp == 0 {
+		t.Fatalf("usage %+v", res.Usage)
+	}
+	if res.ServerIP != "192.0.2.1" || res.ServerPort != 443 || *res.IPVersion != 4 {
+		t.Fatalf("server %s:%d v%d", res.ServerIP, res.ServerPort, *res.IPVersion)
+	}
+}
+
+// checkDownSizes: the size sequence of Cloudflare's own test, none above 25 MB, the last one
+// repeated on keep-alive connections.
+func checkDownSizes(t *testing.T, b *bed) {
+	t.Helper()
 	seq := downSizes(b.edge.requests())
 	counts := map[string]int{}
 	for _, s := range seq {
@@ -32,18 +51,15 @@ func TestFullRun(t *testing.T) {
 	if counts["100000"] != streams || counts["1000000"] != streams || counts["10000000"] != streams || counts["25000000"] < streams || len(counts) != 4 {
 		t.Fatalf("download sizes %v", counts)
 	}
-	downs := seq
-	if len(downs) <= streams {
-		t.Fatalf("download requests %d: no keep-alive repeat", len(downs))
+	if len(seq) <= streams {
+		t.Fatalf("download requests %d: no keep-alive repeat", len(seq))
 	}
-	if ups := paths(b.edge.requests(), "/__up"); len(ups) < streams || ups[0].Method != "POST" {
-		t.Fatalf("upload requests %d", len(ups))
-	}
-	if *res.Streams != 4 || m["tls"].(map[string]any)["version"] == "" {
-		t.Fatalf("streams %v tls %v", *res.Streams, m["tls"])
-	}
-	// T-M06-08: on Linux the upload is counted from TCP's acknowledged bytes, the caps from
-	// TCP_INFO (loopback sockets are real TCP sockets).
+}
+
+// checkMethod (T-M06-08): on Linux the upload is counted from TCP's acknowledged bytes, the caps
+// from TCP_INFO (loopback sockets are real TCP sockets).
+func checkMethod(t *testing.T, m map[string]any) {
+	t.Helper()
 	meth := m["method"].(map[string]any)
 	if sz, _ := meth["request_sizes"].([]any); len(sz) != 4 || sz[3] != float64(maxRequest) {
 		t.Fatalf("size sequence not recorded: %v", meth["request_sizes"])
@@ -52,12 +68,6 @@ func TestFullRun(t *testing.T) {
 		t.Logf("TCP_INFO not readable here (QEMU user mode, linux/386): fallback %v", meth)
 	} else if meth["upload_count"] != "tcp_acked" || meth["byte_count"] != "tcp_info" || meth["unit"] != "http_body" {
 		t.Fatalf("method %v", meth)
-	}
-	if res.Usage.BytesDown == 0 || res.Usage.BytesUp == 0 {
-		t.Fatalf("usage %+v", res.Usage)
-	}
-	if res.ServerIP != "192.0.2.1" || res.ServerPort != 443 || *res.IPVersion != 4 {
-		t.Fatalf("server %s:%d v%d", res.ServerIP, res.ServerPort, *res.IPVersion)
 	}
 }
 

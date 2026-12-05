@@ -56,20 +56,30 @@ func TestRateLarge(t *testing.T) {
 
 // T-08-25 (brief 3.4 #7, #8, #12): thread tables, the ≤ 4 chunk rule, the chunk size rule.
 func TestPretestRules(t *testing.T) {
-	if DownThreads(500e6, 4, 9) != 1 || DownThreads(500e6, 20, 9) != 5 || DownThreads(50e6, 20, 9) != 3 ||
-		DownThreads(0.5e6, 20, 9) != 1 || DownThreads(500e6, 20, 3) != 3 {
-		t.Fatal("download threads")
-	}
-	if UpThreads(200e6, 20, 9) != 5 || UpThreads(100e6, 20, 9) != 3 || UpThreads(50e6, 20, 9) != 2 ||
-		UpThreads(10e6, 20, 9) != 1 || UpThreads(200e6, 3, 9) != 1 {
-		t.Fatal("upload threads")
-	}
-	if ChunkSize(8e6, 4096, 4<<20) != 19456 || ChunkSize(1e3, 4096, 4<<20) != 4096 ||
-		ChunkSize(10e9, 4096, 1<<20) != 1<<20 || ChunkSize(math.NaN(), 8192, 4<<20) != 8192 {
-		t.Fatal("chunk size")
-	}
-	if Median([]int64{3, 1, 2}) != 2 || Median([]int64{4, 1, 3, 2}) != 2 {
-		t.Fatal("median")
+	for _, c := range []struct {
+		name      string
+		got, want int64
+	}{
+		{"down 500M 4 chunks 9 max", int64(DownThreads(500e6, 4, 9)), 1},
+		{"down 500M 20 chunks 9 max", int64(DownThreads(500e6, 20, 9)), 5},
+		{"down 50M", int64(DownThreads(50e6, 20, 9)), 3},
+		{"down 0.5M", int64(DownThreads(0.5e6, 20, 9)), 1},
+		{"down 500M 3 max", int64(DownThreads(500e6, 20, 3)), 3},
+		{"up 200M", int64(UpThreads(200e6, 20, 9)), 5},
+		{"up 100M", int64(UpThreads(100e6, 20, 9)), 3},
+		{"up 50M", int64(UpThreads(50e6, 20, 9)), 2},
+		{"up 10M", int64(UpThreads(10e6, 20, 9)), 1},
+		{"up 200M 3 chunks", int64(UpThreads(200e6, 3, 9)), 1},
+		{"chunk 8M", int64(ChunkSize(8e6, 4096, 4<<20)), 19456},
+		{"chunk 1k", int64(ChunkSize(1e3, 4096, 4<<20)), 4096},
+		{"chunk 10G", int64(ChunkSize(10e9, 4096, 1<<20)), 1 << 20},
+		{"chunk NaN", int64(ChunkSize(math.NaN(), 8192, 4<<20)), 8192},
+		{"median odd", Median([]int64{3, 1, 2}), 2},
+		{"median even", Median([]int64{4, 1, 3, 2}), 2},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, c.got, c.want)
+		}
 	}
 }
 

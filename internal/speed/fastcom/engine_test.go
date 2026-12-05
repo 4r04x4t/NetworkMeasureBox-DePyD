@@ -78,12 +78,27 @@ func TestFullRun(t *testing.T) {
 	e, _ := newEngine(t, f)
 	clk := nmbclock.New(nil, nil)
 	res, rec := runOnce(t, e, request(f, clk))
+	checkMeasured(t, e, res, rec)
+	checkServers(t, rec)
+	checkStreamsAndClient(t, res, rec)
+	checkLoadedAndUsage(t, res, rec)
+	checkHeaders(t, f)
+}
+
+// checkMeasured: both directions measured, and the record's identity.
+func checkMeasured(t *testing.T, e *Engine, res speed.Result, rec record) {
+	t.Helper()
 	if res.Reason != "" || res.DownBps == nil || res.UpBps == nil || *res.DownBps <= 0 || *res.UpBps <= 0 {
 		t.Fatalf("not measured: reason %q down %v up %v", res.Reason, res.DownBps, res.UpBps)
 	}
 	if e.Code() != "fastcom" || rec.Engine != "fastcom" || rec.Schema != 2 || rec.Transport != "https" {
 		t.Fatalf("code/record: %q %+v", e.Code(), rec)
 	}
+}
+
+// checkServers: five servers, each with its timed latency samples.
+func checkServers(t *testing.T, rec record) {
+	t.Helper()
 	if len(rec.Servers) != 5 || rec.PingUs == nil || rec.JitterUs == nil || rec.TokenSource != "page" {
 		t.Fatalf("servers %d ping %v jitter %v token %q", len(rec.Servers), rec.PingUs, rec.JitterUs, rec.TokenSource)
 	}
@@ -92,6 +107,11 @@ func TestFullRun(t *testing.T) {
 			t.Fatalf("server %+v", s)
 		}
 	}
+}
+
+// checkStreamsAndClient: the stream counts, the client and the server columns.
+func checkStreamsAndClient(t *testing.T, res speed.Result, rec record) {
+	t.Helper()
 	if rec.Download.StreamsEff != streamCount || rec.Upload.StreamsEff != streamCount || *res.Streams != 16 {
 		t.Fatalf("streams %d %d", rec.Download.StreamsEff, rec.Upload.StreamsEff)
 	}
@@ -101,6 +121,11 @@ func TestFullRun(t *testing.T) {
 	if !strings.HasPrefix(rec.ServerName, "Fast.com (Netflix): ") || rec.ServerLocation == nil {
 		t.Fatalf("server columns %q %v", rec.ServerName, rec.ServerLocation)
 	}
+}
+
+// checkLoadedAndUsage: loaded latency, usage and server fields; no token in raw_json.
+func checkLoadedAndUsage(t *testing.T, res speed.Result, rec record) {
+	t.Helper()
 	if rec.Download.LoadedMs == nil || res.UpLoadedMs == nil || rec.BloatDeltaMs == nil {
 		t.Fatalf("loaded latency missing")
 	}
@@ -110,7 +135,6 @@ func TestFullRun(t *testing.T) {
 	if strings.Contains(string(res.RawJSON), fakeToken) || strings.Contains(string(res.RawJSON), "SIGNED") {
 		t.Fatal("token or signed query in raw_json")
 	}
-	checkHeaders(t, f)
 }
 
 // T-M07-11: own agent, no Origin, Referer or other browser header (D1, D5).
