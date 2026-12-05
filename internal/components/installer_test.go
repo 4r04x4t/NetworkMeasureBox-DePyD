@@ -4,6 +4,7 @@ package components
 
 import (
 	"bytes"
+	"nmb/internal/testbed/tier"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,7 +41,7 @@ type kitRun struct {
 func newKitTree(t *testing.T, osRelease string, bins ...string) *kitRun {
 	t.Helper()
 	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("no bash")
+		tier.NotRun(t, tier.TierUnit, "", tier.ReasonHostToolMissing, "no bash on PATH")
 	}
 	d := t.TempDir()
 	r := &kitRun{root: filepath.Join(d, "root"), bins: filepath.Join(d, "bin"), log: filepath.Join(d, "stub.log")}

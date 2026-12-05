@@ -145,7 +145,7 @@ func AllowedFiles() []FilePlace {
 			"TestNTPHotplugMarker sources a copy of the package's /etc/hotplug.d/ntp/90-nmbd with sh, as hotplug-call does, its marker moved into t.TempDir; PATH is passed on so sh finds rm and mv (FIX-clock)"},
 		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
 			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
-	}, slices.Concat(rootHelperFiles(), realTierFiles())...)
+	}, slices.Concat(rootHelperFiles(), realTierFiles(), realThingFiles())...)
 }
 
 // rootHelperFiles are the real program runners of the root helpers and services (GATE-5): each is
@@ -379,5 +379,23 @@ func realTierFiles() []FilePlace {
 		{"internal/oonisvc/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.Sleep"}, why},
 		{"internal/ovpn/svc/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
 		{"platform/linux/nft/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+	}
+}
+
+// realThingFiles are tests whose subject is a real thing no fake stands for: a real program the
+// test runs, a certificate's validity, a wildcard socket inside the netns bed (GATE-6). Each entry
+// relaxes only the calls the file makes.
+func realThingFiles() []FilePlace {
+	return []FilePlace{
+		{"internal/collector/server/interop_test.go", []string{RuleRealClock + ":time.Now"},
+			"the self-signed certificate is checked by crypto/tls against the real time: its validity must start at the real now"},
+		{"internal/netdsvc/mdns_netns_test.go", []string{RuleDial},
+			"the mDNS answerer's peer joins 224.0.0.251 on 0.0.0.0:5353 inside the netns bed's own network namespace (a multicast group takes the wildcard); nothing leaves the bed"},
+		{"internal/netd/firewall/ovpn_netns_test.go", []string{RuleExec, RuleGetenv + ":os.Getenv"},
+			"T-NS-OVPN runs the host's real openvpn, named by absolute path in NMB_OPENVPN_BIN, in the bed's nodes for as long as the tunnel test lasts (Node.Exec waits for its end); not run without it"},
+		{"internal/components/installer_test.go", []string{RuleExec, RuleGetenv + ":os.Getenv"},
+			"the kit's install scripts are the code under test: bash runs them in a fake root, PATH puts the test's stubs before the system's"},
+		{"internal/fulld/seccomp_tailscale_linux_test.go", []string{RuleGetenv + ":os.Getenv"},
+			"the re-executed child under the seccomp filter reads the socket path its parent gave it with host.WithEnv"},
 	}
 }

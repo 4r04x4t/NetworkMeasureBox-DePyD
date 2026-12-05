@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"net/netip"
+	"nmb/internal/testbed/tier"
 	"runtime"
 	"strings"
 	"testing"
@@ -318,15 +319,15 @@ func TestCancelPrompt(t *testing.T) {
 		}
 		return "", false, false
 	}
-	start := time.Now()
+	hung := tier.RealDeadline(t, 5*time.Second) // "at once": a later end fails the test
 	res := b.runCtx(ctx, b.request())
-	if time.Since(start) > 5*time.Second || res.Reason != speed.ReasonCancelled || res.DownBps != nil {
-		t.Fatalf("reason %q after %v", res.Reason, time.Since(start))
+	if res.Reason != speed.ReasonCancelled || res.DownBps != nil {
+		t.Fatalf("reason %q", res.Reason)
 	}
 	_ = b.edge.ln.Close()
 	b.edge.wg.Wait()
-	for i := 0; i < 100 && runtime.NumGoroutine() > before+2; i++ {
-		time.Sleep(10 * time.Millisecond) // real wait for exiting goroutines only
+	for hung.Err() == nil && runtime.NumGoroutine() > before+2 {
+		runtime.Gosched() // exiting goroutines only
 	}
 	if n := runtime.NumGoroutine(); n > before+2 {
 		buf := make([]byte, 1<<16)

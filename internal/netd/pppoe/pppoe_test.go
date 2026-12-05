@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"nmb/internal/testbed/tier"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -219,14 +221,15 @@ func TestClientRun(t *testing.T) {
 
 func wait(t *testing.T, m *mem, c *Client, ups int) {
 	t.Helper()
-	for range 2000 {
+	hung := tier.RealDeadline(t, 20*time.Second) // only fails a hung test; decides nothing
+	for hung.Err() == nil {
 		if s := c.Status(); s.State == "up" && s.Ups >= ups {
 			return
 		}
-		if s := c.Status(); s.State == "waiting" {
+		if s := c.Status(); s.State == "waiting" && m.clk.BlockUntilPending(1, 0) == nil {
 			m.clk.Advance(time.Second) // the retry wait; the session itself moves the clock when idle
 		}
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
 	}
 	t.Fatalf("not up %d: %+v %v", ups, c.Status(), m.ac.seen())
 }

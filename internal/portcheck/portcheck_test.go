@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"nmb/internal/testbed/tier"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -104,11 +106,10 @@ func waitEnd(t *testing.T, s *Service) Snapshot {
 
 func waitResults(t *testing.T, s *Service, n int) {
 	t.Helper()
-	for i := 0; i < 5000; i++ {
+	for hung := tier.RealDeadline(t, 10*time.Second); hung.Err() == nil; runtime.Gosched() {
 		if v, _ := s.Latest(); len(v.Results) >= n {
 			return
 		}
-		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("no %d results", n)
 }

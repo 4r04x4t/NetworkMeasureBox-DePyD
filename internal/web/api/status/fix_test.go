@@ -11,6 +11,7 @@ import (
 	"nmb/internal/probe/minute"
 	"nmb/internal/probe/outage"
 	"nmb/internal/speed/runner"
+	"nmb/internal/testbed/tier"
 )
 
 // Verify B2: one failed read does not hide the speed rows until the next row comes.
@@ -152,20 +153,18 @@ func TestS02a_RingTrims(t *testing.T) {
 	}
 }
 
-// M2: figures.Compute over a full ring of 16 targets; generous bound, the time is logged.
+// M2: figures.Compute over a full ring of 16 targets within a generous real-time bound.
 func TestS02a_FiguresTimingFullRing(t *testing.T) {
 	b := newBed(t, engine.MaxTargets, true)
 	fillMinutes(b, windowMs/minuteMs)
 	f := b.view.feed.Load()
-	start := time.Now()
 	const n = 5
+	tier.RealDeadline(t, n*2*time.Second) // the bound: 2 s per compute, a slower run fails the test
 	for range n {
 		b.view.figures(f, b.clk.Wall().UnixMilli())
 	}
-	per := time.Since(start) / n
-	t.Logf("figures over %d minutes of %d targets: %v per compute", len(b.view.b.minutes.rows), engine.MaxTargets, per)
-	if len(b.view.b.minutes.rows) < 1440*engine.MaxTargets || per > 2*time.Second {
-		t.Fatalf("rows %d, %v per compute", len(b.view.b.minutes.rows), per)
+	if len(b.view.b.minutes.rows) < 1440*engine.MaxTargets {
+		t.Fatalf("rows %d", len(b.view.b.minutes.rows))
 	}
 }
 

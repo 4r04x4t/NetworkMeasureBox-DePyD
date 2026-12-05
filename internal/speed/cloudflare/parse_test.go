@@ -4,6 +4,7 @@ package cloudflare
 
 import (
 	"bufio"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -114,7 +115,7 @@ func TestUploadAckedMapping(t *testing.T) {
 // T-M06-27 (REQ-PP-0084): no allocation per upload write's body generation and count.
 func TestNoAllocsHotPath(t *testing.T) {
 	if raceBuild {
-		t.Skip("the race detector allocates; checked in the normal build")
+		tier.NotRun(t, tier.TierUnit, "", tier.ReasonNotProductBuild, "race detector: it allocates; checked in the normal build")
 	}
 	r := &run{}
 	r.e = &Engine{d: Deps{Random: seeded(1)}}

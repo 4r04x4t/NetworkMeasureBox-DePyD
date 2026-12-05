@@ -45,10 +45,12 @@ func TestWifiSamplerRun(t *testing.T) {
 	var mu sync.Mutex
 	var got []sqlite.WifiSample
 	fail := true
+	reads := make(chan struct{}, 2)
 	w := wifiSampler{clk: clk,
 		read: func(context.Context) (netdsvc.WifiStatus, error) {
 			mu.Lock()
 			defer mu.Unlock()
+			reads <- struct{}{}
 			if fail {
 				fail = false
 				return netdsvc.WifiStatus{}, errors.New("unreachable")
@@ -65,14 +67,16 @@ func TestWifiSamplerRun(t *testing.T) {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go w.run(stop, func() { close(done) })
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
-		mu.Lock()
-		n := len(got)
-		mu.Unlock()
-		if n > 0 {
-			break
+	// Sync points: the ticker exists before time moves, and each tick's read happened before the
+	// next one; the failed first read stores nothing, the second stores the row.
+	if err := clk.BlockUntilPending(1, 0); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		clk.Advance(wifiEvery)
+		if clk.Bound(reads, 0) {
+			t.Fatal("no read after a tick")
 		}
-		clk.Advance(wifiEvery) // the ticker may not exist yet: advance until a row came
 	}
 	close(stop)
 	<-done

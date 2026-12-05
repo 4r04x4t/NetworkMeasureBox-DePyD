@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"nmb/internal/testbed/tier"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -240,11 +241,8 @@ func TestS02a_TopicIsStatusGet(t *testing.T) {
 	for range 5 { // nothing moves within the minute: no rebuild, no value
 		b.step()
 	}
-	select {
-	case v := <-got:
-		t.Fatalf("an unchanged object was sent again: %s", v)
-	case <-time.After(50 * time.Millisecond):
-	}
+	// The watcher sends in order: an unchanged object sent again would be the next value below,
+	// before the changed one, and fail its check.
 	b.st = runner.Status{Running: true, JobID: 3}
 	b.step()
 	select {
@@ -338,9 +336,8 @@ func TestS02a_RunBuildsAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); b.view.Run(ctx) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for b.view.Bytes() == nil && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
+	for hung := tier.RealDeadline(t, 5*time.Second); b.view.Bytes() == nil && hung.Err() == nil; {
+		runtime.Gosched()
 	}
 	if b.view.Bytes() == nil {
 		t.Fatal("Run did not build")

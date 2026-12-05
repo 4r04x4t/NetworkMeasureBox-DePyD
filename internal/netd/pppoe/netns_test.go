@@ -170,13 +170,13 @@ func pppMissing(err error) tier.Reason {
 // opened (a test run without root on a host without the modules).
 func TestKernelSessionInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
-	if f, err := os.OpenFile(DevPPP, os.O_RDWR, 0); err != nil {
-		tier.NotRun(t, tier.TierNetns, "ppp", pppMissing(err), err.Error())
-		return
-	} else {
-		_ = f.Close()
-	}
 	netns.Run(t, func(b *netns.Bed) {
+		if f, err := os.OpenFile(DevPPP, os.O_RDWR, 0); err != nil {
+			tier.NotRun(b.T(), tier.TierNetns, "ppp", pppMissing(err), err.Error())
+			return
+		} else {
+			_ = f.Close()
+		}
 		box, isp := b.Node("box"), b.Node("isp")
 		b.Cable(box, "wan0", isp, "i0")
 		ctx, stop := context.WithCancel(tier.RealDeadline(t, 60*time.Second))

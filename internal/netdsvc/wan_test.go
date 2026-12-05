@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"nmb/internal/testbed/tier"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -80,11 +82,10 @@ func TestWANPPPoE(t *testing.T) {
 		},
 		wanPPP: &PPPoEParts{Disc: func(string) (pppoe.DiscConn, error) { return nil, errors.New("no socket") }}}
 	a.startWAN(context.Background(), s, "wan0")
-	for range 200 {
+	for hung := tier.RealDeadline(t, 10*time.Second); hung.Err() == nil; runtime.Gosched() {
 		if st := a.wanStatus(); st.PPPoE != nil && st.PPPoE.State == "waiting" {
 			break
 		}
-		time.Sleep(5 * time.Millisecond)
 	}
 	st := a.wanStatus()
 	b, _ := json.Marshal(st)

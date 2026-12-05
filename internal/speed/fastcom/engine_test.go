@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"math/rand/v2"
 	"net/netip"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -305,14 +306,12 @@ func TestCancel(t *testing.T) {
 	e, _ := newEngine(t, f)
 	e.tm.window = 10 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(700*time.Millisecond, cancel)
-	start := time.Now()
+	var once sync.Once
+	f.oca = func(fakeReq) int { once.Do(cancel); return 0 } // the cancel comes with the first transfer
+	tier.RealDeadline(t, 3*time.Second)                     // "quickly": a later return fails the test
 	res, err := e.Run(ctx, request(f, nmbclock.New(nil, nil)))
 	if err != nil || res.Reason != speed.ReasonCancelled || res.DownBps != nil {
 		t.Fatalf("reason %q err %v", res.Reason, err)
-	}
-	if d := time.Since(start); d > 3*time.Second {
-		t.Fatalf("returned after %v", d)
 	}
 }
 

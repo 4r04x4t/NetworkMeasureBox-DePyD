@@ -46,6 +46,12 @@ func TestDial(t *testing.T) {
 	_, _ = http.Get("http://isp.example.test:8080/x")
 	var d net.Dialer
 	_, _ = d.DialContext(context.TODO(), "tcp", ":80") // want:dial
+	var seam struct {
+		Dial func(context.Context, string, string) (net.Conn, error)
+	}
+	_, _ = seam.Dial(context.TODO(), "tcp", "192.0.2.20:443")
+	_, _ = seam.Dial(context.TODO(), "tcp", "10.1.2.3:443") // want:dial,literal
+	_, _ = http.NewRequest("GET", "/api/status", nil)
 	_ = exec.Command("ip")
 }
 

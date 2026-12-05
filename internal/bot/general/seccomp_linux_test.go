@@ -1,8 +1,8 @@
-//go:build (amd64 || arm64 || arm) && !race && !cgo && !router
+//go:build (amd64 || arm64 || arm) && !router
 
-// Not under -race (the race detector's own system calls are not the product's) and not with
-// cgo (a C thread of the cgo resolver starts with glibc's rseq and writev, which the filter
-// refuses; the product is built with CGO_ENABLED=0, tools/lib.sh).
+// Under -race (the race detector's own system calls are not the product's) and with cgo (a C
+// thread of the cgo resolver starts with glibc's rseq and writev, which the filter refuses; the
+// product is built with CGO_ENABLED=0, tools/lib.sh) the test reports not-product-build.
 
 package general
 
@@ -41,6 +41,7 @@ const noFilterLine = "bot child: no seccomp here"
 // sendMessage), nmbd's control socket (status.get, speed.results), and a stop. A call the
 // filter refuses fails the child.
 func TestSeccompBot(t *testing.T) {
+	needProductBuild(t)
 	res := host.ReExec(t, "bot-filter", botChild)
 	if host.InChild() {
 		return

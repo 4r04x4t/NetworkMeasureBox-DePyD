@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +35,7 @@ type fakeNet struct {
 	nak    bool
 	lease  time.Duration
 	closed bool
+	inRecv atomic.Bool // the client's reader is blocked in Recv: it handed on every answer before
 }
 
 func (f *fakeNet) Send(b []byte, to netip.Addr) error {
@@ -67,7 +70,9 @@ func (f *fakeNet) Send(b []byte, to netip.Addr) error {
 }
 
 func (f *fakeNet) Recv() ([]byte, error) {
+	f.inRecv.Store(true)
 	b, ok := <-f.in
+	f.inRecv.Store(false)
 	if !ok {
 		return nil, errors.New("closed")
 	}
@@ -126,13 +131,27 @@ func start(t *testing.T, lease time.Duration, opts ...func(*Client, *fakeNet)) (
 	return c, n, h, clk, func() { cancel(); <-done }
 }
 
+// settle is the sync point before time moves: every queued answer has been taken by the
+// client's loop, and the loop had the processor once more to act on the last one.
+func settle(c *Client) {
+	n, ok := c.Conn.(*fakeNet)
+	for quiet := 0; ok && quiet < 8; {
+		if len(n.in) == 0 && n.inRecv.Load() && len(c.in) == 0 {
+			quiet++
+		} else {
+			quiet = 0
+		}
+		runtime.Gosched()
+	}
+}
+
 func until(t *testing.T, clk *tclock.FakeClock, c *Client, state string, bounds int) {
 	t.Helper()
 	for range 1000 {
 		if s := c.Status(); s.State == state && s.Bounds >= bounds {
 			return
 		}
-		time.Sleep(2 * time.Millisecond) // the client handles what came in before time moves
+		settle(c) // the client takes what came in before time moves
 		if clk.BlockUntilPending(1, 20*time.Millisecond) == nil {
 			clk.Advance(time.Second)
 		}

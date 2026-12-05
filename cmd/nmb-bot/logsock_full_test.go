@@ -37,17 +37,12 @@ func TestBotLogSocket(t *testing.T) {
 	if !strings.Contains(out.String(), `"event":"bot_refused_no_secret"`) {
 		t.Fatalf("stdout %q", out.String())
 	}
+	// The mirror writes the ring before Emit returns: one call finds the line. No socket
+	// deadline (zero time): the server answers or closes, and go test's -timeout bounds a hang.
 	var pg obslog.Page
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbTail, Level: "warn"}, time.Now().Add(2*time.Second))
-		if err != nil || !rep.OK || json.Unmarshal(rep.Tail, &pg) != nil {
-			t.Fatalf("%v %+v", err, rep)
-		}
-		if len(pg.Records) > 0 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbTail, Level: "warn"}, time.Time{})
+	if err != nil || !rep.OK || json.Unmarshal(rep.Tail, &pg) != nil {
+		t.Fatalf("%v %+v", err, rep)
 	}
 	if len(pg.Records) != 1 || !strings.Contains(string(pg.Records[0]), `"level":"warn"`) ||
 		!strings.Contains(string(pg.Records[0]), `"reason":"no_chat"`) || !strings.Contains(string(pg.Records[0]), `"tries":3`) {
@@ -66,7 +61,7 @@ func TestBotLogSocketStranger(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go serve(ctx)
-	if rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbGet}, time.Now().Add(2*time.Second)); err == nil {
+	if rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbGet}, time.Time{}); err == nil {
 		t.Fatalf("answered %+v", rep)
 	}
 }
@@ -87,7 +82,7 @@ func TestHarnessBotLogSocketLocked(t *testing.T) {
 	defer cancel()
 	go serve(ctx)
 	bot.NewLogger(w, clock.New(nil, nil), 1).Emit(bot.LevelInfo, bot.EventStart)
-	rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbGet}, time.Now().Add(2*time.Second))
+	rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbGet}, time.Time{})
 	if err != nil || !rep.OK {
 		t.Fatalf("%v %+v", err, rep)
 	}

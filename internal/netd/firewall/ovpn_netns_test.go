@@ -155,11 +155,12 @@ func askDNS(n *netns.Node, at netip.AddrPort) error {
 // are cleared.
 func TestOVPNTunnelInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
-	bin := os.Getenv(EnvOpenVPN)
-	if !filepath.IsAbs(bin) {
-		tier.NotRun(t, tier.TierNetns, "box", tier.ReasonHostToolMissing, EnvOpenVPN+" unset or not absolute (the openvpn program)")
-	}
 	netns.Run(t, func(b *netns.Bed) {
+		bin := os.Getenv(EnvOpenVPN)
+		if !filepath.IsAbs(bin) {
+			tier.NotRun(b.T(), tier.TierNetns, "box", tier.ReasonHostToolMissing, EnvOpenVPN+" unset or not absolute (the openvpn program)")
+			return
+		}
 		b.NeedKind("tap") // the tun module
 		box, ph, up := b.Node("box"), b.Node("phone"), b.Node("up")
 		b.Cable(box, "ph0", ph, "p0")

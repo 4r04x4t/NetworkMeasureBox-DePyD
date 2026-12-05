@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/clock"
 	obslog "nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
 	fake "nmb/internal/testbed/clock"
@@ -72,10 +73,10 @@ func TestServeOwnerOnly(t *testing.T) {
 			t.Fatalf("mode %v", fi.Mode())
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		s := &Server{Listener: ln, PeerUID: tc.uid, Log: lg, Now: time.Now}
+		s := &Server{Listener: ln, PeerUID: tc.uid, Log: lg, Now: clock.New(nil, nil).Wall} // the socket deadline is wall time
 		done := make(chan error, 1)
 		go func() { done <- s.Serve(ctx) }()
-		rep, err := Call(ctx, path, Request{Verb: svclog.VerbTail}, time.Now().Add(2*time.Second))
+		rep, err := Call(ctx, path, Request{Verb: svclog.VerbTail}, time.Time{}) // no deadline: the server answers or closes
 		cancel()
 		<-done
 		if !tc.answer {

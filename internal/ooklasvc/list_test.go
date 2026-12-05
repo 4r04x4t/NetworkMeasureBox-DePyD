@@ -4,6 +4,7 @@ package ooklasvc
 
 import (
 	"context"
+	nmbclock "nmb/internal/clock"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ const listOut = `{"type":"serverList","timestamp":"2026-12-04T08:46:25Z","server
 // AUTO follow-up: the list is one program run at most a minute, a good list is kept an hour,
 // a list never runs beside a test, and a run's request may not carry list members.
 func TestServerList(t *testing.T) {
-	clk := tclock.New(time.Now(), time.UTC) // the socket deadlines are wall times
+	clk := tclock.New(nmbclock.New(nil, nil).Wall(), time.UTC) // the socket deadlines are wall times: start at the real one
 	var runs atomic.Int32
 	var out atomic.Value
 	out.Store(ookla.Output{Exit: 1})

@@ -1,6 +1,7 @@
 package routerd
 
 import (
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ import (
 // so the stick's file is the only parse a request can be made to pay for.
 func TestVerifyR3HostileOverrideAllocation(t *testing.T) {
 	if raceEnabled {
-		t.Skip("the race detector changes what is allocated")
+		tier.NotRun(t, tier.TierUnit, "", tier.ReasonNotProductBuild, "race detector: it changes what is allocated")
 	}
 	b := newActBed(t, actRootConf)
 	b.read()

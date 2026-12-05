@@ -9,10 +9,12 @@ import (
 	"errors"
 	nmbclock "nmb/internal/clock"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
 )
 
@@ -91,7 +93,7 @@ func TestProbeBoundsAndBest(t *testing.T) {
 			<-ctx.Done() // never answers
 			return 0, ctx.Err()
 		}
-		time.Sleep(time.Millisecond)
+		runtime.Gosched() // hold the slot while the others start
 		return d, nil
 	}}
 	rs := p.Probe(context.Background(), servers(5))
@@ -111,12 +113,18 @@ func TestProbeBoundsAndBest(t *testing.T) {
 
 // MISC-A4: the round's total bound ends a probe of servers that never answer.
 func TestProbeTotalBound(t *testing.T) {
-	p := Prober{Clock: nmbclock.New(nil, nil), Parallel: 1, Timeout: time.Hour, Total: 30 * time.Millisecond,
+	clk := fake.New(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), nil)
+	p := Prober{Clock: clk, Parallel: 1, Timeout: time.Hour, Total: 30 * time.Millisecond,
 		Connect: func(ctx context.Context, _ string) (time.Duration, error) { <-ctx.Done(); return 0, ctx.Err() }}
-	start := time.Now()
-	rs := p.Probe(context.Background(), servers(10))
-	if time.Since(start) > 2*time.Second || len(rs) != 10 || rs[9].Host != "sj.example" || rs[0].Reachable {
-		t.Fatalf("took %v: %+v", time.Since(start), rs)
+	got := make(chan []Result, 1)
+	go func() { got <- p.Probe(context.Background(), servers(10)) }()
+	if err := clk.BlockUntilPending(2, 0); err != nil { // the round's bound and the first connect's
+		t.Fatal(err)
+	}
+	clk.Advance(30 * time.Millisecond)
+	rs := <-got
+	if len(rs) != 10 || rs[9].Host != "sj.example" || rs[0].Reachable {
+		t.Fatalf("%+v", rs)
 	}
 }
 

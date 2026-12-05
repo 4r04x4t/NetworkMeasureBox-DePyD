@@ -148,7 +148,7 @@ func TestHealthFromTheRecord(t *testing.T) {
 // Close ends the status view's loop: its goroutine is gone when Close returns.
 func TestCloseEndsTheViewLoop(t *testing.T) {
 	if os.Getuid() == 0 {
-		t.Skip("the web server is never made as root")
+		tier.NotRun(t, tier.TierUnit, "", tier.ReasonBoxScope, "run as root: the web server is never made as root")
 	}
 	u, err := gui.Load()
 	if err != nil {

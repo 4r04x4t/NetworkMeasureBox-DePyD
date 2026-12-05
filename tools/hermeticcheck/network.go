@@ -51,12 +51,27 @@ func checkDial(r reporter, c *ast.CallExpr) {
 	if !ok && p == "" {
 		idx, ok = dialMethods()[s.Sel.Name]
 	}
+	if ok && idx < len(c.Args) && isNetworkName(c.Args[idx]) && idx+1 < len(c.Args) {
+		idx++ // a method Dial(ctx, network, address) of a seam: the address follows the network
+	}
 	switch {
 	case ok && idx < len(c.Args):
 		checkAddressArg(r, c.Args[idx], false)
 	case p == "" && slices.Contains(urlMethods(), s.Sel.Name) && len(c.Args) > 0:
 		checkAddressArg(r, c.Args[0], true)
 	}
+}
+
+// isNetworkName reports a literal network name of the net package ("tcp", "udp6", "unix"): it is
+// never an address, so a call whose checked argument is one carries the address in the next.
+func isNetworkName(a ast.Expr) bool {
+	lit, ok := a.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	v, err := strconv.Unquote(lit.Value)
+	return err == nil && slices.Contains([]string{"tcp", "tcp4", "tcp6", "udp", "udp4", "udp6",
+		"ip", "ip4", "ip6", "unix", "unixgram", "unixpacket"}, v)
 }
 
 func checkAddressArg(r reporter, a ast.Expr, urlOnly bool) {
@@ -78,6 +93,9 @@ func checkAddressArg(r reporter, a ast.Expr, urlOnly bool) {
 // or a name that can never resolve to a public address. The documentation domains example.com,
 // .net and .org are refused here: IANA serves them.
 func addressAllowed(v string) bool {
+	if strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") {
+		return true // a request path with no host (a handler's test request) dials nothing
+	}
 	host := v
 	if u, err := url.Parse(v); err == nil && u.Host != "" {
 		host = u.Hostname()

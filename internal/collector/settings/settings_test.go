@@ -133,7 +133,7 @@ func TestUpdateWritesPrivateFileAtomically(t *testing.T) {
 func TestLoadRefusesLink(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Symlink("/etc/passwd", filepath.Join(dir, FileName)); err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	if _, err := Load(dir); !errors.Is(err, ErrNotRegular) {
 		t.Errorf("Load through a link = %v, want ErrNotRegular", err)
