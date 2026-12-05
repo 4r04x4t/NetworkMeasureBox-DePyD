@@ -94,6 +94,7 @@ type running struct {
 	done   chan struct{} // closed when the view's Run returned
 	traces *trace.Service
 	ports  *portcheck.Service
+	clk    clock.Clock // bounds Close's wait
 }
 
 // viewStopWait bounds Close's wait for the view's loop.
@@ -104,11 +105,11 @@ func (r running) Close() {
 	r.Server.Close()
 	r.traces.Close()
 	r.ports.Close()
-	t := time.NewTimer(viewStopWait)
+	t := r.clk.NewTimer(viewStopWait)
 	defer t.Stop()
 	select {
 	case <-r.done:
-	case <-t.C:
+	case <-t.C():
 	}
 }
 
@@ -157,7 +158,7 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports}
+	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports, clk: p.Clock}
 	go func() {
 		defer close(r.done)
 		view.Run(ctx)

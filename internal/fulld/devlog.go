@@ -74,7 +74,7 @@ func (p Places) devlogArea(clk clock.Clock) area {
 				}
 				return *a.Tail, nil
 			}})
-		sources = append(sources, p.moreSources(bound)...)
+		sources = append(sources, p.moreSources(clk, bound)...)
 		src := p.speedconfSource()
 		a, err := devlog.New(devlog.Deps{Sources: sources, Audit: gp.Audit, Now: clk.Wall,
 			Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(gp.Clock), MD: p.mdParts(gp.Store),

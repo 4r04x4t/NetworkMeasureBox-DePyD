@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,12 +43,12 @@ func TailscaleKeySystem(stdout, stderr io.Writer) int {
 		return 1
 	}
 	c := tailscale.New(System().TailscaleSocket)
-	return tsKeyLogin(tsKeyFiles(), c.LoginAuthKey, stdout, stderr)
+	return tsKeyLogin(tsKeyFiles(), c.LoginAuthKey, clock.New(nil, nil), stdout, stderr)
 }
 
 // tsKeyLogin uses the first key file found in files. Exit 0: handed to tailscaled, or no file; 1: refused
 // or failed (the file is removed); 2: tailscaled is not running (the file is kept).
-func tsKeyLogin(files []string, login func(context.Context, string) error, stdout, stderr io.Writer) int {
+func tsKeyLogin(files []string, login func(context.Context, string) error, clk clock.Clock, stdout, stderr io.Writer) int {
 	for _, f := range files {
 		key, err := readKeyFile(f)
 		if errors.Is(err, os.ErrNotExist) {
@@ -58,7 +59,7 @@ func tsKeyLogin(files []string, login func(context.Context, string) error, stdou
 			_, _ = fmt.Fprintf(stderr, "nmbd: tailscale key %s: %v; removed\n", f, err)
 			return 1
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), tsKeyWait)
+		ctx, cancel := clk.WithTimeout(context.Background(), tsKeyWait)
 		err = login(ctx, key)
 		cancel()
 		if errors.Is(err, tailscale.ErrNotRunning) {

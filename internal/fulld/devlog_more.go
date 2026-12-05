@@ -5,6 +5,7 @@ package fulld
 import (
 	"context"
 	"encoding/json"
+	"nmb/internal/clock"
 	"path/filepath"
 	"time"
 
@@ -24,10 +25,10 @@ import (
 const BotLogSocket = botRunDir + "/log.sock"
 
 // ooklaLogCall sends a log verb to nmb-ookla's socket.
-func ooklaLogCall(dial ooklasvc.Dial, deadline func() time.Time) sockCall {
+func ooklaLogCall(dial ooklasvc.Dial, clk clock.Clock, deadline func() time.Time) sockCall {
 	call := ooklasvc.LogCall(dial)
 	return func(ctx context.Context, verb, l, q string, m, max, n int) (json.RawMessage, json.RawMessage, error) {
-		ctx, cancel := context.WithDeadline(ctx, deadline())
+		ctx, cancel := clk.WithTimeout(ctx, deadline().Sub(clk.Wall()))
 		defer cancel()
 		return call(ctx, ooklasvc.Request{Op: verb, Level: l, Minutes: m, MaxMinutes: max, By: "owner", Q: q, Limit: n})
 	}
@@ -62,9 +63,9 @@ func updateSource(dir string) devlog.Source {
 }
 
 // moreSources are the services' sources over their sockets and the update ring.
-func (p Places) moreSources(bound func() time.Time) []devlog.Source {
+func (p Places) moreSources(clk clock.Clock, bound func() time.Time) []devlog.Source {
 	return []devlog.Source{socketSource("adblock", adblockLogCall(bound)), socketSource("wg", wgLogCall(bound)),
 		socketSource("bot", botLogCall(BotLogSocket, bound)),
-		socketSource("ookla", ooklaLogCall(ooklaDial, bound)),
+		socketSource("ookla", ooklaLogCall(ooklaDial, clk, bound)),
 		updateSource(filepath.Join(p.StateRoot, folderName, updateFolder))}
 }
