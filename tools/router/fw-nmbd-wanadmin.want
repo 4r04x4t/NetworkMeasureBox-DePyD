@@ -1,0 +1,97 @@
+ruleset: loaded
+in br-lan tcp/22 from public-v4: open
+in br-lan tcp/22 from 10/8: open
+in br-lan tcp/22 from 172.16/12: open
+in br-lan tcp/22 from 192.168/16: open
+in br-lan tcp/22 from 169.254/16: open
+in br-lan tcp/22 from public-v6: open
+in br-lan tcp/22 from unique-local-v6: open
+in br-lan tcp/22 from link-local-v6: open
+in br-lan tcp/8080 from public-v4: open
+in br-lan tcp/8080 from 10/8: open
+in br-lan tcp/8080 from 172.16/12: open
+in br-lan tcp/8080 from 192.168/16: open
+in br-lan tcp/8080 from 169.254/16: open
+in br-lan tcp/8080 from public-v6: open
+in br-lan tcp/8080 from unique-local-v6: open
+in br-lan tcp/8080 from link-local-v6: open
+in br-lan ping v4: answered
+in br-lan ping v6: answered
+in eth0.2 tcp/22 from public-v4: closed
+in eth0.2 tcp/22 from 10/8: closed
+in eth0.2 tcp/22 from 172.16/12: closed
+in eth0.2 tcp/22 from 192.168/16: open
+in eth0.2 tcp/22 from 169.254/16: closed
+in eth0.2 tcp/22 from public-v6: closed
+in eth0.2 tcp/22 from unique-local-v6: closed
+in eth0.2 tcp/22 from link-local-v6: closed
+in eth0.2 tcp/8080 from public-v4: closed
+in eth0.2 tcp/8080 from 10/8: closed
+in eth0.2 tcp/8080 from 172.16/12: closed
+in eth0.2 tcp/8080 from 192.168/16: open
+in eth0.2 tcp/8080 from 169.254/16: closed
+in eth0.2 tcp/8080 from public-v6: closed
+in eth0.2 tcp/8080 from unique-local-v6: closed
+in eth0.2 tcp/8080 from link-local-v6: closed
+in eth0.2 ping v4: answered
+in eth0.2 ping v6: answered
+in wlan0 tcp/22 from public-v4: closed
+in wlan0 tcp/22 from 10/8: open
+in wlan0 tcp/22 from 172.16/12: open
+in wlan0 tcp/22 from 192.168/16: open
+in wlan0 tcp/22 from 169.254/16: open
+in wlan0 tcp/22 from public-v6: closed
+in wlan0 tcp/22 from unique-local-v6: open
+in wlan0 tcp/22 from link-local-v6: open
+in wlan0 tcp/8080 from public-v4: closed
+in wlan0 tcp/8080 from 10/8: closed
+in wlan0 tcp/8080 from 172.16/12: closed
+in wlan0 tcp/8080 from 192.168/16: closed
+in wlan0 tcp/8080 from 169.254/16: closed
+in wlan0 tcp/8080 from public-v6: closed
+in wlan0 tcp/8080 from unique-local-v6: closed
+in wlan0 tcp/8080 from link-local-v6: closed
+in wlan0 ping v4: answered
+in wlan0 ping v6: answered
+in mob0 tcp/22 from public-v4: closed
+in mob0 tcp/22 from 10/8: closed
+in mob0 tcp/22 from 172.16/12: closed
+in mob0 tcp/22 from 192.168/16: closed
+in mob0 tcp/22 from 169.254/16: closed
+in mob0 tcp/22 from public-v6: closed
+in mob0 tcp/22 from unique-local-v6: closed
+in mob0 tcp/22 from link-local-v6: closed
+in mob0 tcp/8080 from public-v4: closed
+in mob0 tcp/8080 from 10/8: closed
+in mob0 tcp/8080 from 172.16/12: closed
+in mob0 tcp/8080 from 192.168/16: closed
+in mob0 tcp/8080 from 169.254/16: closed
+in mob0 tcp/8080 from public-v6: closed
+in mob0 tcp/8080 from unique-local-v6: closed
+in mob0 tcp/8080 from link-local-v6: closed
+in mob0 ping v4: answered
+in mob0 ping v6: answered
+forward br-lan to eth0.2 ping v4: none
+forward br-lan to eth0.2 ping v6: none
+forward br-lan to wlan0 ping v4: none
+forward br-lan to wlan0 ping v6: none
+forward br-lan to mob0 ping v4: none
+forward br-lan to mob0 ping v6: none
+forward eth0.2 to br-lan ping v4: none
+forward eth0.2 to br-lan ping v6: none
+forward eth0.2 to wlan0 ping v4: none
+forward eth0.2 to wlan0 ping v6: none
+forward eth0.2 to mob0 ping v4: none
+forward eth0.2 to mob0 ping v6: none
+forward wlan0 to br-lan ping v4: none
+forward wlan0 to br-lan ping v6: none
+forward wlan0 to eth0.2 ping v4: none
+forward wlan0 to eth0.2 ping v6: none
+forward wlan0 to mob0 ping v4: none
+forward wlan0 to mob0 ping v6: none
+forward mob0 to br-lan ping v4: none
+forward mob0 to br-lan ping v6: none
+forward mob0 to eth0.2 ping v4: none
+forward mob0 to eth0.2 ping v6: none
+forward mob0 to wlan0 ping v4: none
+forward mob0 to wlan0 ping v6: none

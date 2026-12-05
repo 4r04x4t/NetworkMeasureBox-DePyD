@@ -33,9 +33,9 @@ nmb_wan_want() {
 	network_get_subnet nmb_sub wan || return 0
 	nmb_ip=${nmb_sub%/*}
 	nmb_pfx=${nmb_sub#*/}
-	eval "$(/bin/ipcalc.sh "$nmb_ip" "$nmb_pfx")" 2>/dev/null || return 0
-	case "$NETWORK" in '' | *[!0-9.]*) return 0 ;; esac
-	nmb_wan_private "$NETWORK/$nmb_pfx" && nmb_net="$NETWORK/$nmb_pfx"
+	nmb_nw=$(/bin/ipcalc.sh "$nmb_ip" "$nmb_pfx" 2>/dev/null | sed -n 's/^NETWORK=//p')
+	case "$nmb_nw" in '' | *[!0-9.]*) return 0 ;; esac
+	nmb_wan_private "$nmb_nw/$nmb_pfx" && nmb_net="$nmb_nw/$nmb_pfx"
 }
 
 nmb_wan_apply() {

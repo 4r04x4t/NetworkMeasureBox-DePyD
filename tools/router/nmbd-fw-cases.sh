@@ -114,6 +114,22 @@ for fx in image stock; do
 	render "$fx-guard-last"
 done
 
+# RTIMG: the image with the WAN admin rule of /etc/hotplug.d/iface/60-nmb-wan-admin (lease 192.168/16)
+fixture image
+boot_run
+uci -q batch <<'NMB' && uci -q commit firewall
+set firewall.nmb_wan_admin=rule
+set firewall.nmb_wan_admin.name='NMB-wan-admin'
+set firewall.nmb_wan_admin.src='wan'
+set firewall.nmb_wan_admin.family='ipv4'
+set firewall.nmb_wan_admin.proto='tcp'
+set firewall.nmb_wan_admin.dest_port='22 8080'
+set firewall.nmb_wan_admin.src_ip='192.168.0.0/16'
+set firewall.nmb_wan_admin.target='ACCEPT'
+set firewall.nmb_wan_admin.enabled='1'
+NMB
+render image-wanadmin
+
 # B5-R10: prerm on a live system removes only the section and reloads; an upgrade keeps it
 fixture image
 before=$(others)
