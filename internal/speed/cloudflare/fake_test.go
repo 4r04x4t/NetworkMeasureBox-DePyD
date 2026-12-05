@@ -52,6 +52,9 @@ type fakeEdge struct {
 	// stall, when it says so, sends 64 KiB of the answer and then nothing until the client
 	// closes the connection (a stalled stream).
 	stall func(conn, req int) bool
+	// silent, when it says so, sends nothing at all, not even the head, until the client closes
+	// (the Pi's ISP edge with a 3rd and 4th connection, live 2026-12-05).
+	silent func(conn, req int) bool
 	// slowUp, when > 0, reads an upload body at most that many bytes per progress tick.
 	mu      sync.Mutex
 	reqs    []fakeReq
@@ -246,6 +249,11 @@ func (s *fakeEdge) respond(w *bufio.Writer, rq fakeReq, connNo, reqNo int) bool 
 }
 
 func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
+	if s.silent != nil && n > 0 && s.silent(connNo, reqNo) {
+		s.exempt(connNo)
+		<-s.done
+		return false
+	}
 	meta := ""
 	if n == 0 {
 		meta = s.meta

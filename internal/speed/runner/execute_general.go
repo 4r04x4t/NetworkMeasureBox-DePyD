@@ -182,7 +182,7 @@ func (r *Runner) runHTTP(j *job, m EngineMaker, conf speedconf.Settings) bool {
 	}
 	switch r.held(j, m, conf) {
 	case ReasonEnginePaused:
-		r.skipRow(j, "", ReasonEnginePaused)
+		r.pausedRow(j)
 		return false
 	case ReasonEngineInterval:
 		r.noRow(j, ReasonEngineInterval, "")

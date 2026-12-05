@@ -106,13 +106,23 @@ func (r *Runner) abortRow(j *job, host string, ts int64, m0 clock.Mono, reason s
 // skipRow stores the row of a run that did not start (M-04 3.6.2): skipped, the reason, the
 // facts only. host "" is a job-wide skip (busy).
 func (r *Runner) skipRow(j *job, host string, reason speed.Reason) {
+	r.skipRowAs(j, host, reason, statusSkipped)
+}
+
+// skipRowAs is skipRow with the status the summary shows.
+func (r *Runner) skipRowAs(j *job, host string, reason speed.Reason, shown string) {
 	ts := r.o.Clock.Wall().UnixMilli()
 	row := r.baseRow(j, rowBase{host: host, ts: ts}, statusSkipped, reason)
 	row.DurationMs = nil
-	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
+	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: shown, ReasonCode: string(reason)}
 	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, nil, false))
-	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusSkipped, reason: reason})
+	r.addRow(j, sum, lastResult{known: true, ts: ts, status: shown, reason: reason})
 }
+
+// pausedRow stores the skipped row of an engine in its refusal pause (M-10 D-09) but says
+// not_run in the job's summary, the status and the log (LOGFIX): the engine was held back, the
+// line was not busy.
+func (r *Runner) pausedRow(j *job) { r.skipRowAs(j, "", ReasonEnginePaused, statusNotRun) }
 
 // errorRow stores the row of an engine that could not start for a reason of the box's own
 // configuration: error, the reason, the facts only.
