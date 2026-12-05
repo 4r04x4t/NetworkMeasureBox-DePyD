@@ -79,7 +79,7 @@ var reviewedUnit = map[string]string{
 	"Service/RuntimeDirectory":         folderName + " " + historyFolder, // the history database's live file in RAM (S-02x)
 	"Service/RuntimeDirectoryMode":     fmt.Sprintf("%04o", runMode),
 	"Service/RuntimeDirectoryPreserve": "restart",                        // the crash file of a failed run must reach the next start (P-10a verify B1)
-	"Service/StateDirectory":           folderName + " " + historyFolder, // its persistent copy
+	"Service/StateDirectory":           folderName + " " + folderName + "/" + auditFolder + " " + historyFolder, // its persistent copy; the audit chain's folder (nmbd's filter has no mkdirat)
 	"Service/StateDirectoryMode":       fmt.Sprintf("%04o", stateMode),
 	"Service/UMask":                    "0077",
 	// brief 2.4, 8: no privilege and no capability
