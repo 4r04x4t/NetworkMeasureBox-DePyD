@@ -81,6 +81,13 @@ func TestAutoRouterAndBack(t *testing.T) {
 	if st := b.ctl.sw.Status(b.clk.Mono()); st.Pending != nil || st.Last.Reason != mode.ReasonAuto {
 		t.Fatalf("status %+v", st)
 	}
+	checkOfferEndsRouter(t, b, w)
+}
+
+// checkOfferEndsRouter: one DHCP answer on the WAN port is standalone at once, the LAN's DHCP
+// server, forwarding and NAT stopped.
+func checkOfferEndsRouter(t *testing.T, b *bed, w *fakeWAN) {
+	t.Helper()
 	w.offer = true
 	b.clk.Advance(automode.ProbeEvery)
 	if v := b.observe(t); v.Reason != automode.ReasonOffer || b.ctl.sw.Active() != link.ModeStandalone {

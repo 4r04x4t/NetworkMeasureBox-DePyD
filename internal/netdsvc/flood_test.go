@@ -37,6 +37,13 @@ func TestFloodSettings(t *testing.T) {
 	default:
 		t.Error("the loop was not nudged")
 	}
+	checkPageFloodSet(t, file, conf)
+	checkBadFloodFiles(t, file, conf)
+}
+
+// checkPageFloodSet: the page's set is used over nmb.conf and kept in an owner-only file.
+func checkPageFloodSet(t *testing.T, file string, conf func() speedconf.Flood) {
+	t.Helper()
 	got := floodSettings(file, conf)
 	if got.Router || !got.HostFilter || got.SynPerSource != 50 || got.SynTotal != 500 || got.EchoRate != 5 || got.ConnsPerSource != 40 {
 		t.Fatalf("the page's set: %+v", got)
@@ -44,6 +51,12 @@ func TestFloodSettings(t *testing.T) {
 	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("file mode: %v %v", fi, err)
 	}
+}
+
+// checkBadFloodFiles: a file with a foreign member, a value out of range or not an object is not
+// used.
+func checkBadFloodFiles(t *testing.T, file string, conf func() speedconf.Flood) {
+	t.Helper()
 	for _, body := range []string{`{"flood_protect":true,"extra":1}`, `{"syn_per_source":1}`, `[]`} {
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			t.Fatal(err)

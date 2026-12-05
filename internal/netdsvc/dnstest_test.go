@@ -45,6 +45,21 @@ func TestDNSTest(t *testing.T) {
 		}}
 	tester.Ask = serial(tester.Ask)
 	r := tester.Run(context.Background())
+	checkDNSChecks(t, r, asked)
+	if ms := r.DNS[0].Ms; ms == nil || *ms != 12.5 || r.DNS[0].Answer != "203.0.113.7" {
+		t.Fatalf("first: %+v", r.DNS[0])
+	}
+	// custom servers replace the line's
+	tester.Plan = func() (DNSPlan, error) { return DNSPlan{Upstreams: addrs("198.51.100.9")}, nil }
+	if r := tester.Run(context.Background()); len(r.DNS) != 1 || r.DNS[0].Server != "198.51.100.9" {
+		t.Fatalf("custom: %+v", r.DNS)
+	}
+}
+
+// checkDNSChecks: one check per server in order, each with its role and outcome; an answer has a
+// time and an address, a failure neither.
+func checkDNSChecks(t *testing.T, r NetReply, asked []string) {
+	t.Helper()
 	want := []struct{ server, role, err string }{{"192.0.2.53", DNSConfigured, ""}, {"192.0.2.54", DNSConfigured, DNSTimeout},
 		{"198.51.100.1", DNSFallback, DNSRefused}, {"198.51.100.2", DNSFallback, DNSNoAnswer}, {"198.51.100.3", DNSFallback, DNSFailed},
 		{"2001:db8::53", DNSFallback, ""}}
@@ -56,14 +71,6 @@ func TestDNSTest(t *testing.T) {
 		if c.Server != w.server || c.Role != w.role || c.Error != w.err || c.OK != (w.err == "") || (c.Ms != nil) != c.OK || (c.Answer != "") != c.OK {
 			t.Errorf("%d: %+v, want %+v", i, c, w)
 		}
-	}
-	if ms := r.DNS[0].Ms; ms == nil || *ms != 12.5 || r.DNS[0].Answer != "203.0.113.7" {
-		t.Fatalf("first: %+v", r.DNS[0])
-	}
-	// custom servers replace the line's
-	tester.Plan = func() (DNSPlan, error) { return DNSPlan{Upstreams: addrs("198.51.100.9")}, nil }
-	if r := tester.Run(context.Background()); len(r.DNS) != 1 || r.DNS[0].Server != "198.51.100.9" {
-		t.Fatalf("custom: %+v", r.DNS)
 	}
 }
 
