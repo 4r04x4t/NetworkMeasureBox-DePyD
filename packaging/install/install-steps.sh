@@ -185,7 +185,23 @@ install_nmbd() {
 	if [ "$DRY" = 0 ]; then chmod 0700 "$ROOT/var/lib/nmbd"; fi
 	ping_range_step
 	write_conf
+	completion_step
 	unit_in "$PKG_DIR/systemd/$UNIT" "$UNIT"
+}
+
+# completion_step: nmb-cli's bash completion (fixed words only; package CLI-2). A file there
+# that is not this kit's is left as it is.
+completion_step() {
+	local src=$PKG_DIR/completion/nmb-cli.bash dst=$ROOT$COMPLETION
+	if [ ! -r "$src" ]; then
+		say "bash completion: not in the kit"
+		return 0
+	fi
+	if [ -e "$dst" ] && ! grep -q '^# bash completion for nmb-cli (package CLI-2' "$dst"; then
+		say "$COMPLETION exists and is not nmb-cli's: left as it is"
+		return 0
+	fi
+	act install -D -m 0644 -- "$src" "$dst"
 }
 
 ping_range_step() {

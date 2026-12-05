@@ -24,6 +24,7 @@ type fakeBox struct {
 	asked      []string
 	loggedOut  bool
 	mustChange bool
+	answers    map[string]string // more answers by path
 }
 
 func (b *fakeBox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +46,10 @@ func (b *fakeBox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		if c, err := r.Cookie(cookieName); err != nil || c.Value != "sid1" {
 			http.Error(w, "{}", http.StatusUnauthorized)
+			return
+		}
+		if a, ok := b.answers[r.URL.Path]; ok {
+			_, _ = io.WriteString(w, a)
 			return
 		}
 		_, _ = io.WriteString(w, map[string]string{"/api/config": `{"speedtest_interval":30,"web_port":8080}`,
@@ -69,6 +74,7 @@ func runCLI(t *testing.T, root bool, stdin string, box http.Handler, args ...str
 			Results: func(o bool, _, _ io.Writer) int { return rec(fmt.Sprint("results ", o)) },
 			Speed:   func(c bool, _, _ io.Writer) int { return rec(fmt.Sprint("speed ", c)) },
 			Config:  func(op ConfigOp, a string, _, _ io.Writer) int { return rec(fmt.Sprint("config ", op, " ", a)) },
+			Update:  func(apply bool, _, _ io.Writer) int { return rec(fmt.Sprint("update ", apply)) },
 		}}
 	if box != nil {
 		srv := httptest.NewServer(box)
@@ -149,7 +155,7 @@ func TestWebRefusals(t *testing.T) {
 		{testPW, "speed results", 1, "bad_answer"},
 		{testPW, "frobnicate", 2, "unknown command"},
 		{testPW, "status --bogus", 2, "unknown option"},
-		{testPW, "outages --json", 2, "--json is not taken"},
+		{testPW, "speed run --json", 2, "--json is not taken"},
 		{testPW, "config get", 2, "wrong number"},
 	}
 	for _, c := range cases {
@@ -170,7 +176,7 @@ func TestWebRefusals(t *testing.T) {
 }
 
 func TestHelpAndVersion(t *testing.T) {
-	if r := runCLI(t, false, "", nil, "--help"); r.code != 0 || r.out != usage {
+	if r := runCLI(t, false, "", nil, "--help"); r.code != 0 || r.out != usage() {
 		t.Fatalf("%+v", r)
 	}
 	if r := runCLI(t, false, "", nil, "version"); r.code != 0 || r.out != "nmb-cli v1\n" {
@@ -184,7 +190,7 @@ func TestHelpAndVersion(t *testing.T) {
 // Every command of the table is in the usage text.
 func TestUsageListsEveryCommand(t *testing.T) {
 	for _, c := range commands() {
-		if !strings.Contains(usage, "  "+c.name) {
+		if !strings.Contains(usage(), "  "+c.name) {
 			t.Errorf("%s is not in the usage", c.name)
 		}
 	}
@@ -193,7 +199,7 @@ func TestUsageListsEveryCommand(t *testing.T) {
 // The status answer is shown as it came, without colour codes in JSON.
 func TestShowKeepsJSON(t *testing.T) {
 	var out bytes.Buffer
-	if show(Deps{Stdout: &out, Stderr: io.Discard}, call{name: "outages"}, []byte(`{"rows":[]}`)) != 0 || out.String() != "{\"rows\":[]}\n" {
+	if showOne(Deps{Stdout: &out, Stderr: io.Discard}, call{name: "outages"}, [][]byte{[]byte(`{"rows":[]}`)}) != 0 || out.String() != "{\"rows\":[]}\n" {
 		t.Fatal(out.String())
 	}
 }
@@ -207,10 +213,10 @@ func TestHelpMatchesReference(t *testing.T) {
 	begin, end := "<!-- nmb-cli-help-begin -->\n```text\n", "```\n<!-- nmb-cli-help-end -->"
 	text := string(doc)
 	i, j := strings.Index(text, begin), strings.Index(text, end)
-	if i < 0 || j < i || text[i+len(begin):j] != usage {
+	if i < 0 || j < i || text[i+len(begin):j] != usage() {
 		t.Fatal("docs/cli/nmb-cli.md differs from --help")
 	}
-	for _, l := range strings.Split(usage, "\n") {
+	for _, l := range strings.Split(usage(), "\n") {
 		if len(l) > 79 {
 			t.Errorf("long usage line %q", l)
 		}

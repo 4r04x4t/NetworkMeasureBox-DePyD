@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -35,6 +36,7 @@ func main() {
 		Socket:        socket(state),
 		Web:           webAPI(),
 		Version:       version(),
+		ReadSecret:    readSecret,
 	}
 	os.Exit(nmbcli.Main(d, os.Args[1:]))
 }
@@ -62,6 +64,19 @@ func socket(state sandbox.Outcome) nmbcli.Socket {
 		Config: func(op nmbcli.ConfigOp, arg string, o, e io.Writer) int {
 			return guard(e, func(sandbox.Proof) int { return fulld.ConfigSystem(fulld.ConfigOp(op), arg, o, e) })
 		},
+		Update: func(apply bool, o, e io.Writer) int {
+			op := map[bool]fulld.UpdateOp{false: fulld.UpdateCheck, true: fulld.UpdateApply}[apply]
+			// --yes: nmb-cli asked for it already (update --apply --yes, run update.apply --yes).
+			return guard(e, func(sandbox.Proof) int { return fulld.UpdateSystem(op, true, rootCall(), nil, o, e) })
+		},
+	}
+}
+
+// rootCall asks the daemon one verb as root's CLI over the control socket (as nmbd's).
+func rootCall() func(ctx context.Context, verb string, out any) error {
+	clk, folder := clock.New(nil, nil), fulld.System().Folder()
+	return func(ctx context.Context, verb string, out any) error {
+		return routerd.CallRoot(ctx, clk, folder, verb, struct{}{}, out)
 	}
 }
 
