@@ -15,7 +15,7 @@ import (
 // The mail settings are kept in the state folder, the password in its own file: nil keeps it,
 // empty clears it; a line the checks refuse is not read back.
 func TestMailConf(t *testing.T) {
-	m := mailConf{tempPlaces(t)}
+	m := mailConf{boxPlaces(t)}
 	c := mailweb.Config{Host: "smtp.example.test", Port: 465, From: "box@example.test", To: []string{"a@example.test", "b@example.test"}, User: "u"}
 	if err := m.save(c, []byte("s3cret")); err != nil {
 		t.Fatal(err)
