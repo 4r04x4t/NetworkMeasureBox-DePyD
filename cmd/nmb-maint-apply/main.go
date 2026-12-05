@@ -29,7 +29,7 @@ func main() {
 	}
 	store := maint.FileStore{Dir: maint.StateDir}
 	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
-	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Check: bootCheck(schema.Load())}
+	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Names: maint.BootConfNames(), Check: bootCheck(schema.Load())}
 	crash := &maint.CrashScanner{Sys: maint.Machine{}, Scrub: crashScrub()}
 	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot, Crash: crash}
 	st := a.Run(maint.ReadWant())
