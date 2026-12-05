@@ -15,6 +15,7 @@ const (
 	lastName   = "last_id"
 	resultName = "result.json"
 	statusName = "status.json"
+	pendName   = "pending" // root's, 0600: holds a chat id
 )
 
 // FileStore keeps the helper's files in its folder.
@@ -44,6 +45,24 @@ func (s FileStore) put(name string, v any) error {
 	}
 	return writeAtomic(filepath.Join(s.Dir, name), b, 0o644)
 }
+
+// Pending reads the chat waiting for the owner's confirmation.
+func (s FileStore) Pending() (Pending, bool) {
+	var p Pending
+	return p, readJSON(filepath.Join(s.Dir, pendName), &p) == nil && p.ID > 0
+}
+
+// SetPending keeps it (0600).
+func (s FileStore) SetPending(p Pending) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(s.Dir, pendName), b, 0o600)
+}
+
+// DropPending deletes it; a missing one is fine.
+func (s FileStore) DropPending() { _ = os.Remove(filepath.Join(s.Dir, pendName)) }
 
 // ReadResult reads the published result (nmbd's side).
 func ReadResult(dir string) (Result, error) {

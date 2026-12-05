@@ -272,3 +272,49 @@ func TestStageFailureUnstages(t *testing.T) {
 		t.Fatalf("%d unstaged %d wrote %v", w.Code, b.unstaged, b.wrote)
 	}
 }
+
+// BOT-LIVE: pairing makes the owner's one-time code (shown in the answer, handed to the helper,
+// valid 10 minutes); confirming needs the password; removing names the place and last digits.
+func TestPairCodeConfirmRemove(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	w := b.do("POST", "/api/telegram/pair", `{}`, true)
+	var ans struct {
+		ID    string `json:"id"`
+		Code  string `json:"code"`
+		Until int64  `json:"until"`
+	}
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &ans) != nil || ans.Code != "TTTTTTTT" || ans.Until != b.clk.Wall().Unix()+botact.CodeLife {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	got, err := botact.ParseWant([]byte(b.wrote[0]))
+	if err != nil || got.Action != botact.ActPair || got.Code != ans.Code {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if w := b.do("POST", "/api/telegram/confirm", `{"current_password":"wrong"}`, true); w.Code == 202 || len(b.wrote) != 1 {
+		t.Fatalf("confirm with a wrong password: %d", w.Code)
+	}
+	if w := b.do("POST", "/api/telegram/confirm", `{"current_password":"`+password+`"}`, true); w.Code != 202 {
+		t.Fatalf("confirm: %d %s", w.Code, w.Body)
+	}
+	if got, _ := botact.ParseWant([]byte(b.wrote[1])); got.Action != botact.ActConfirm {
+		t.Fatalf("%s", b.wrote[1])
+	}
+	checkRemove(t, b)
+}
+
+// checkRemove: a remove names a place 0..3 and 4 digits; anything else is refused unwritten.
+func checkRemove(t *testing.T, b *bed) {
+	t.Helper()
+	for _, body := range []string{`{"slot":4,"tail":"0007"}`, `{"slot":0,"tail":"7"}`, `{"slot":0,"tail":"abcd"}`} {
+		if w := b.do("POST", "/api/telegram/remove", body, true); w.Code == 202 {
+			t.Fatalf("%s taken", body)
+		}
+	}
+	if w := b.do("POST", "/api/telegram/remove", `{"slot":1,"tail":"4542"}`, true); w.Code != 202 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	if got, _ := botact.ParseWant([]byte(b.wrote[2])); got.Action != botact.ActRemove || got.Slot != 1 || got.Tail != "4542" {
+		t.Fatalf("%s", b.wrote[2])
+	}
+}

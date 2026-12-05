@@ -23,6 +23,7 @@ const (
 	keyOnLatency    = "telegram.alert_on_latency"
 	keyLossPct      = "telegram.alert_loss_threshold_pct"
 	keyLatencyMs    = "telegram.alert_latency_threshold_ms"
+	keyJitterMs     = "telegram.alert_jitter_threshold_ms"
 	qualityEvery    = 20 * time.Second
 	qualityAskLimit = 10 * time.Second
 	// EventQuality is the log event of a loss or latency message (kind and change, no value).
@@ -33,7 +34,7 @@ const (
 func DefaultQuality() Quality {
 	q := Quality{OnFailover: true}
 	keys := schema.Load()
-	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyOnFlood} {
+	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyJitterMs, keyOnFlood} {
 		if k, ok := keys.Lookup(name); ok {
 			if def, ok := k.Effective(); ok {
 				applyQualityKey(&q, name, def)
@@ -45,7 +46,7 @@ func DefaultQuality() Quality {
 
 // ApplyQuality puts nmbd's bot settings over q; a value that does not read is left out.
 func ApplyQuality(vals map[string]string, q *Quality) {
-	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyOnFlood} {
+	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyJitterMs, keyOnFlood} {
 		if v, ok := vals[name]; ok {
 			applyQualityKey(q, name, v)
 		}
@@ -71,9 +72,13 @@ func applyQualityKey(q *Quality, name, v string) {
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 100 {
 			q.LossPct = f
 		}
-	case keyLatencyMs:
+	case keyLatencyMs, keyJitterMs:
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 1 && f <= 60000 {
-			q.LatencyMs = f
+			if name == keyJitterMs {
+				q.JitterMs = f
+			} else {
+				q.LatencyMs = f
+			}
 		}
 	}
 }

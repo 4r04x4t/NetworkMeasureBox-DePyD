@@ -38,6 +38,7 @@ class Element {
   get firstChild() { return this.children[0] || null; }
   get nextSibling() { const s = this.parentNode ? this.parentNode.children : []; return s[s.indexOf(this) + 1] || null; }
   appendChild(c) { return this.insertBefore(c, null); }
+  append(...cs) { for (const c of cs) this.appendChild(c); }
   insertBefore(c, ref) {
     if (c.parentNode) c.parentNode.removeChild(c);
     this.children.splice(ref ? this.children.indexOf(ref) : this.children.length, 0, c);
@@ -45,7 +46,7 @@ class Element {
     return c;
   }
   removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; return c; }
-  replaceChildren() { for (const c of this.children) c.parentNode = null; this.children = []; this.text = ''; }
+  replaceChildren(...cs) { for (const c of this.children) c.parentNode = null; this.children = []; this.text = ''; for (const c of cs) this.appendChild(c); }
   setAttribute(k, v) { this.attrs.set(k, String(v)); }
   getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
   hasAttribute(k) { return this.attrs.has(k); }
@@ -2112,4 +2113,31 @@ test('dashboard: Telegram bot not set up hint links to its page', async () => {
   assert.equal(await hint({ helper: 'ok', status: { installed: true, configured: false } }), true);
   assert.equal(await hint({ helper: 'ok', status: { installed: true, configured: true } }), false);
   assert.equal(await hint({ helper: 'missing' }), false);
+});
+
+// BOT-LIVE: Pair shows the one-time code; a pending chat shows its last digits and Confirm, which
+// posts the password; each allowed chat has Remove, which posts its place and last digits.
+test('telegram: pairing code, confirm with password, remove a chat', async () => {
+  const tg = { helper: 'ok', status: { installed: true, active: 'active', token_set: true, chats: 2, configured: true,
+    paired: [{ slot: 0, tail: '0007' }, { slot: 1, tail: '4542' }, { slot: 'x', tail: '<b>' }], pending: { tail: '9911', seen: 1, until: 2 } } };
+  const env = await boot('/system/telegram', { api: (u) => (u === '/api/telegram' ? tg : null) });
+  env.box.post = (u) => (u === '/api/telegram/pair' ? json(202, { id: 'abababababababab', code: 'TTTT2345', until: 1764849600 }) : null);
+  await env.settle();
+  const all = () => env.byId.main.all();
+  const button = (text) => all().find((e) => e.tagName === 'BUTTON' && e.text === text);
+  button(texts['telegram.pair']).on.click();
+  await env.settle();
+  assert.ok(all().some((e) => e.textContent.includes('TTTT2345') && !e.hidden), 'no code shown');
+  assert.ok(all().some((e) => e.textContent === texts['telegram.pending'].replace('{tail}', '9911')));
+  const items = all().filter((e) => e.tagName === 'LI');
+  assert.deepEqual(items.map((li) => li.textContent.startsWith('…')), [true, true], 'a forged row shown');
+  items[1].children[0].on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((p) => p.u === '/api/telegram/remove').body, { slot: 1, tail: '4542' });
+  const pw = all().filter((e) => e.type === 'password').pop();
+  pw.value = 'right-password';
+  button(texts['telegram.confirm']).on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((p) => p.u === '/api/telegram/confirm').body, { current_password: 'right-password' });
+  assert.equal(pw.value, '');
 });

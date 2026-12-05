@@ -5,7 +5,7 @@ package main
 // usage is the --help text of the general build (PC, Raspberry Pi). docs/cli/nmb-bot.md
 // carries the same text in its "-full" block; a test keeps them equal.
 const usage = `Usage: nmb-bot --help | --version | --daemon | --set-secret | --clear-secret |
-       --pair | --check | --check-token
+       --pair | --check | --check-token | --pair-code
 
 nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
 (general build). It runs as nmb-bot.service under its own user, never as
@@ -57,6 +57,10 @@ Options:
                   (getMe) once and print "token ok" or "token refused".
                   Stores nothing. The web page's root helper runs it
                   before it stores a new token.
+  --pair-code     as root, with the bot stopped: read "code = <code>" from
+                  standard input and print, like --pair, only the people
+                  who sent exactly that code to the bot privately. Stores
+                  nothing. The web page shows the owner the code.
 
 Exit status: 0 for --help, --version, a bot stopped by SIGTERM or SIGINT, a
 bot without a usable secret file (one log line says why), --set-secret and

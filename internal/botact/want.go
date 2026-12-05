@@ -26,10 +26,19 @@ const (
 	ActTest   = "test"
 	ActStart  = "start"
 	ActStop   = "stop"
+	// ActConfirm adds the chat that sent the owner's pairing code (package BOT-LIVE).
+	ActConfirm = "confirm"
+	// ActRemove takes a paired chat off the list (package BOT-LIVE).
+	ActRemove = "remove"
 )
 
 // Actions is the closed list.
-func Actions() []string { return []string{ActStatus, ActSave, ActPair, ActTest, ActStart, ActStop} }
+func Actions() []string {
+	return []string{ActStatus, ActSave, ActPair, ActTest, ActStart, ActStop, ActConfirm, ActRemove}
+}
+
+// CodeLife is how long a pairing code, and the chat that sent it, may still be confirmed.
+const CodeLife = 600
 
 // Bounds.
 const (
@@ -51,6 +60,9 @@ type Want struct {
 	Language    string `json:"language,omitempty"`
 	Name        string `json:"name,omitempty"`
 	NotifySpeed string `json:"notify_speed,omitempty"`
+	Code        string `json:"code,omitempty"` // pair: the owner's one-time code
+	Slot        int    `json:"slot,omitempty"` // remove: the chat's place in the list
+	Tail        string `json:"tail,omitempty"` // remove: its last 4 digits, as the page showed them
 }
 
 // ErrWant is any request that is not exactly the closed form.
@@ -75,11 +87,35 @@ func (w Want) argsOK() bool {
 	switch w.Action {
 	case ActSave:
 		return FieldsOK(w.Language, w.Name, w.NotifySpeed)
-	case ActStatus, ActPair, ActTest, ActStart, ActStop:
-		return !w.Token && w.Language == "" && w.Name == "" && w.NotifySpeed == ""
+	case ActPair:
+		return w.bare() && secret.CodeOK(w.Code) && w.Slot == 0 && w.Tail == ""
+	case ActRemove:
+		return w.bare() && w.Code == "" && w.Slot >= 0 && w.Slot < MaxChats && TailOK(w.Tail)
+	case ActStatus, ActTest, ActStart, ActStop, ActConfirm:
+		return w.bare() && w.Code == "" && w.Slot == 0 && w.Tail == ""
 	}
 	return false
 }
+
+func (w Want) bare() bool {
+	return !w.Token && w.Language == "" && w.Name == "" && w.NotifySpeed == ""
+}
+
+// TailOK reports 4 decimal digits.
+func TailOK(s string) bool {
+	if len(s) != 4 {
+		return false
+	}
+	for i := range 4 {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// Tail is secret.Tail.
+func Tail(id int64) string { return secret.Tail(id) }
 
 // FieldsOK checks the plain settings of a save by the bot's own rules (internal/bot/secret).
 func FieldsOK(language, name, notify string) bool {
@@ -115,6 +151,9 @@ const (
 	ReasonNoChats    = "no_chats"
 	ReasonNotInstall = "not_installed"
 	ReasonFailed     = "action_failed"
+	ReasonNoPending  = "no_pending"
+	ReasonLastChat   = "last_chat"
+	ReasonNoSuchChat = "no_such_chat"
 )
 
 // Result is what the helper publishes for one action (result.json, 0644). Never a token, never
@@ -125,23 +164,39 @@ type Result struct {
 	Done    int64  `json:"done"`
 	Outcome string `json:"outcome"`
 	Reason  string `json:"reason,omitempty"`
-	Added   int    `json:"added,omitempty"` // pair: chats added
-	Sent    int    `json:"sent,omitempty"`  // test: chats that took the message
-	Of      int    `json:"of,omitempty"`    // test: chats listed
+	Added   int    `json:"added,omitempty"`   // pair: chats added
+	Sent    int    `json:"sent,omitempty"`    // test: chats that took the message
+	Of      int    `json:"of,omitempty"`      // test: chats listed
+	Pending bool   `json:"pending,omitempty"` // pair: a chat sent the code; the owner confirms
+}
+
+// Paired is one listed chat as the page sees it.
+type Paired struct {
+	Slot int    `json:"slot"`
+	Tail string `json:"tail"`
+}
+
+// PendingView is the chat that sent the code, waiting for the owner's confirmation.
+type PendingView struct {
+	Tail  string `json:"tail"`
+	Seen  int64  `json:"seen"`  // when the helper found it
+	Until int64  `json:"until"` // the code's end
 }
 
 // Status is the bot's state as the helper reads it (status.json, 0644). Absent members were
 // not read.
 type Status struct {
-	Done        int64  `json:"done"`
-	Installed   bool   `json:"installed"`
-	Active      string `json:"active,omitempty"` // systemd's ActiveState word
-	TokenSet    bool   `json:"token_set"`
-	Chats       int    `json:"chats"`
-	Configured  bool   `json:"configured"` // a token and at least one chat
-	Language    string `json:"language,omitempty"`
-	Name        string `json:"name,omitempty"`
-	NotifySpeed string `json:"notify_speed,omitempty"`
-	LastError   string `json:"last_error,omitempty"`
-	LastErrorUS int64  `json:"last_error_us,omitempty"`
+	Done        int64        `json:"done"`
+	Installed   bool         `json:"installed"`
+	Active      string       `json:"active,omitempty"` // systemd's ActiveState word
+	TokenSet    bool         `json:"token_set"`
+	Chats       int          `json:"chats"`
+	Paired      []Paired     `json:"paired,omitempty"`
+	Pending     *PendingView `json:"pending,omitempty"`
+	Configured  bool         `json:"configured"` // a token and at least one chat
+	Language    string       `json:"language,omitempty"`
+	Name        string       `json:"name,omitempty"`
+	NotifySpeed string       `json:"notify_speed,omitempty"`
+	LastError   string       `json:"last_error,omitempty"`
+	LastErrorUS int64        `json:"last_error_us,omitempty"`
 }

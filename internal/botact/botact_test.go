@@ -38,6 +38,7 @@ type fakeSys struct {
 	calls    []string
 	setLines []string
 	dropped  int
+	codes    []string // the codes Pair was given
 }
 
 func (f *fakeSys) Loaded() bool   { return f.loaded }
@@ -58,8 +59,9 @@ func (f *fakeSys) SetSecret(b []byte) error {
 	return f.setErr
 }
 
-func (f *fakeSys) Pair() ([]byte, error) {
+func (f *fakeSys) Pair(code string) ([]byte, error) {
 	f.calls = append(f.calls, "pair")
+	f.codes = append(f.codes, code)
 	out := f.pairOut[0]
 	if len(f.pairOut) > 1 {
 		f.pairOut = f.pairOut[1:]
@@ -100,10 +102,20 @@ func (f *fakeSys) DropToken()                 { f.staged = ""; f.dropped++ }
 func (f *fakeSys) LastError() (string, int64) { return "bot_refused reason=no_chat_ids", 5 }
 
 type memStore struct {
-	last   string
-	result *Result
-	status *Status
+	last    string
+	result  *Result
+	status  *Status
+	pending *Pending
 }
+
+func (m *memStore) Pending() (Pending, bool) {
+	if m.pending == nil {
+		return Pending{}, false
+	}
+	return *m.pending, true
+}
+func (m *memStore) SetPending(p Pending) error { m.pending = &p; return nil }
+func (m *memStore) DropPending()               { m.pending = nil }
 
 func (m *memStore) LastID() string            { return m.last }
 func (m *memStore) SetLastID(id string) error { m.last = id; return nil }
@@ -267,44 +279,6 @@ func TestStaleRepeatAndDrop(t *testing.T) {
 }
 
 // BOT-WEB: pairing stops the bot, takes the one private sender that is not listed and wrote
-// after the request, adds it to the stored chats and starts the bot.
-func TestPairAddsNewest(t *testing.T) {
-	f := &fakeSys{loaded: true, active: "active", stored: true, chats: []int64{7},
-		pairOut: []string{"no private message waits\n", "id 7 seen 3 s ago (listed)\nid 50 seen 90 s ago\nid 42 seen 4 s ago\nid 9\nid 42 seen 4 s ago\n"}}
-	a, _, slept := bed(f)
-	r, _ := a.Run(want(t, Want{Action: ActPair}))
-	if r.Outcome != OutOK || r.Added != 1 || f.setLines[0] != "chat_ids = 7,42\n" || *slept != 1 {
-		t.Fatalf("%+v %q slept %d", r, f.setLines, *slept)
-	}
-	if !slices.Equal(f.calls, []string{"stop", "pair", "pair", "set", "restart"}) {
-		t.Fatalf("calls %v", f.calls)
-	}
-}
-
-// BOT-WEB: no message within the tries, four chats, or no token: nothing is written.
-func TestPairRefusals(t *testing.T) {
-	f := &fakeSys{loaded: true, active: "active", stored: true, chats: []int64{7}, pairOut: []string{"id 7 seen 1 s ago (listed)\nid 8 seen 9999 s ago\n"}}
-	a, _, _ := bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonNoMessage || len(f.setLines) != 0 || f.calls[len(f.calls)-1] != "start" {
-		t.Fatalf("no message: %+v %v", r, f.calls)
-	}
-	f = &fakeSys{loaded: true, stored: true, pairOut: []string{"id 42 seen 2 s ago\nid 43 seen 3 s ago\n"}}
-	a, _, _ = bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonNoMessage || len(f.setLines) != 0 {
-		t.Fatalf("two new senders: %+v", r)
-	}
-	f = &fakeSys{loaded: true, stored: true, chats: []int64{1, 2, 3, 4}}
-	a, _, _ = bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonChatsFull || len(f.calls) != 0 {
-		t.Fatalf("full: %+v", r)
-	}
-	f = &fakeSys{loaded: true}
-	a, _, _ = bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonNoToken || len(f.calls) != 0 {
-		t.Fatalf("no token: %+v", r)
-	}
-}
-
 // BOT-WEB: the test message and start need a chat; stop is plain.
 func TestTestStartStop(t *testing.T) {
 	f := &fakeSys{loaded: true, stored: true, chats: []int64{7, 8}, checkOut: "sent 1 of 2\n", checkErr: errors.New("exit 1")}
@@ -343,13 +317,13 @@ func TestMachineArgv(t *testing.T) {
 		return nil, nil
 	}}
 	_ = m.SetSecret([]byte("token = " + tok + "\n"))
-	_, _ = m.Pair()
+	_, _ = m.Pair("ABCD2345")
 	_, _ = m.Check()
 	_ = m.CheckToken([]byte(tok))
 	_ = m.Start()
 	_ = m.Stop()
 	bp := botProg()
-	wantArgv := []string{bp + " --set-secret", bp + " --pair", bp + " --check", bp + " --check-token",
+	wantArgv := []string{bp + " --set-secret", bp + " --pair-code", bp + " --check", bp + " --check-token",
 		"/usr/bin/systemctl start -- nmb-bot.service", "/usr/bin/systemctl stop -- nmb-bot.service"}
 	if !slices.Equal(got, wantArgv) || !bytes.Contains(stdin[0], []byte(tok)) || string(stdin[3]) != "token = "+tok+"\n" {
 		t.Fatalf("%q", got)
