@@ -36,7 +36,11 @@ func (p Places) storageArea(clk clock.Clock) area {
 		if err != nil {
 			return err
 		}
-		return a.Register(srv)
+		if err := a.Register(srv); err != nil {
+			return err
+		}
+		go p.runGuard(clk, historyOf(gp), gp.Warn) // package GAPS-4: the automatic guard, for the daemon's life
+		return nil
 	}
 }
 

@@ -75,20 +75,25 @@ func (p Places) devlogArea(clk clock.Clock) area {
 				return *a.Tail, nil
 			}})
 		sources = append(sources, p.moreSources(bound)...)
-		src := p.speedconfSource()
-		a, err := devlog.New(devlog.Deps{Sources: sources, Audit: gp.Audit, Now: clk.Wall,
-			Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(gp.Clock), MD: p.mdParts(gp.Store),
-			MaxMinutes: func() int { return speedconf.DebugTTLMin(src) },
-			Facts: func(context.Context) map[string]any {
-				return map[string]any{"version": Identity(debug.ReadBuildInfo), "go": runtime.Version(),
-					"arch": runtime.GOARCH, "os": runtime.GOOS, "profile": ProfileName}
-			}})
-		if err != nil {
-			return err
+		a, err := devlog.New(p.devlogDeps(clk, gp, sources))
+		if err == nil {
+			p.md.set(a.Markdown) // the bot's /diag (package GAPS-4)
+			err = a.Register(srv)
 		}
-		p.md.set(a.Markdown)
-		return a.Register(srv)
+		return err
 	}
+}
+
+// devlogDeps are the diagnostics area's parts beside the log sources.
+func (p Places) devlogDeps(clk clock.Clock, gp routerd.GeneralParts, sources []devlog.Source) devlog.Deps {
+	src := p.speedconfSource()
+	return devlog.Deps{Sources: sources, Audit: gp.Audit, Now: clk.Wall,
+		Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(gp.Clock), MD: p.mdParts(gp.Store),
+		MaxMinutes: func() int { return speedconf.DebugTTLMin(src) },
+		Facts: func(context.Context) map[string]any {
+			return map[string]any{"version": Identity(debug.ReadBuildInfo), "go": runtime.Version(),
+				"arch": runtime.GOARCH, "os": runtime.GOOS, "profile": ProfileName}
+		}}
 }
 
 type sockCall func(ctx context.Context, verb, level, q string, minutes, max, limit int) (json.RawMessage, json.RawMessage, error)
