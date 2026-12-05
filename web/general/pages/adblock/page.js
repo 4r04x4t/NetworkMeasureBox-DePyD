@@ -42,7 +42,7 @@ function build() {
 
 // buildLog: the query log (ADB-LISTS): the last queries with each device's address, in memory only.
 function buildLog() {
-  const g = { client: input('log_client', 45, c.t('trace.col_ip')), q: input('log_q', 64, c.t('network.adblock_rule_name')),
+  const g = { client: input('log_client', 16, c.t('network.adblock_stats_client')), q: input('log_q', 64, c.t('network.adblock_rule_name')),
     sw: c.button('', () => abCall('/api/adblock/querylog', { enabled: !n.logOn })),
     table: c.table([c.t('common.speed_time'), c.t('trace.col_ip'), c.t('network.adblock_rule_name'), c.t('common.status')]) };
   n.log = g;

@@ -90,6 +90,9 @@ type boxData struct {
 	Rows    []store.SpeedRow
 	Chart   chart
 	CSV     string
+	Fig     store.Figures
+	Diag    []int64 // the stored reports' times, newest first
+	Days    int
 }
 
 func (h *Handler) box(w http.ResponseWriter, r *http.Request, l lang, uid string) {
@@ -105,9 +108,15 @@ func (h *Handler) box(w http.ResponseWriter, r *http.Request, l lang, uid string
 		return
 	}
 	engines, _ := h.o.Store.Engines(uid)
+	fig, err := h.o.Store.BoxFigures(uid, h.nowMs())
+	diag, err2 := h.o.Store.DiagTimes(uid)
+	if err != nil || err2 != nil {
+		h.message(w, http.StatusServiceUnavailable, l, kBusy)
+		return
+	}
 	p := newPage(l, boxPrefix+uid+form.query(), kBox)
 	p.Data = boxData{Box: b, Form: form, Engines: engines, Rows: rows, Chart: chartOf(rows),
-		CSV: boxPrefix + uid + csvSuffix}
+		CSV: boxPrefix + uid + csvSuffix, Fig: fig, Diag: diag, Days: store.FigureDays}
 	h.render(w, http.StatusOK, "box", p)
 }
 
@@ -121,6 +130,8 @@ func funcs() template.FuncMap {
 		"at":   func(ms int64) string { return whenMs(ms) },
 		"text": func(c store.Cell) string { return shown(c) },
 		"n":    func(n int) string { return strconv.Itoa(n) },
+		"i64":  func(n int64) string { return strconv.FormatInt(n, 10) },
+		"raw":  func(c store.Cell) string { return scaled(c, 1, "") },
 		"rep":  strings.ReplaceAll,
 	}
 }

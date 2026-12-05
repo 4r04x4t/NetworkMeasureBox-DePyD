@@ -149,3 +149,32 @@ func TestDeleteBoxCompactAndBackup(t *testing.T) {
 		t.Fatalf("backup file: %v %v", fi, err)
 	}
 }
+
+// S-13 9.4: uploads chosen by source address and receipt time; removed ones are not chosen
+// again; a selection that names nothing is refused.
+func TestUploadsMatchingByAddressAndTime(t *testing.T) {
+	s := open(t)
+	a, b := who("t1", 1), who("t1", 1)
+	b.Source, b.NowMs = "198.51.100.7", now+60_000
+	ingest(t, s, a, speedBody(uid, 1))
+	ingest(t, s, b, speedBody(uid, 2, 3))
+	ids, err := s.UploadsMatching(uid, UploadSelect{Address: "198.51.100.7", Until: now + 120_000})
+	if err != nil || len(ids) != 1 || ids[0] != 2 {
+		t.Fatalf("by address: %v %v", ids, err)
+	}
+	if ids, err := s.UploadsMatching(uid, UploadSelect{Since: now + 1, Until: now + 120_000}); err != nil || len(ids) != 1 || ids[0] != 2 {
+		t.Fatalf("by time: %v %v", ids, err)
+	}
+	if all, err := s.UploadsMatching(uid, UploadSelect{Until: now + 120_000}); err != nil || len(all) != 2 {
+		t.Fatalf("all: %v %v", all, err)
+	}
+	if _, err := s.RemoveUploads(uid, ids, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UploadsMatching(uid, UploadSelect{Address: "198.51.100.7", Until: now + 120_000}); !errors.Is(err, ErrNoUploads) {
+		t.Fatalf("a removed upload chosen again: %v", err)
+	}
+	if _, err := s.UploadsMatching("nmb-abcd-efgh-jkmp", UploadSelect{Until: now + 120_000}); !errors.Is(err, ErrNoUploads) {
+		t.Fatalf("another box: %v", err)
+	}
+}

@@ -161,3 +161,27 @@ func TestUpkeepQuietOnceAndPrune(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// upload-remove by --since/--until and --from-address; the two kinds of choice never together.
+func TestUploadRemoveBySelection(t *testing.T) {
+	dir := seeded(t)
+	for _, a := range [][]string{{"--upload", "1", "--since", "1799999999"}, {"--from-address", "not-an-ip"},
+		{"--since", "yesterday"}, {"--until", "1800000001"}, {"--since", "1800000002", "--until", "1800000001"},
+		{"--from-address", "fe80::1%eth0"}} {
+		if code, _, _ := runCmd(t, dir, append([]string{"upload-remove", tuid, "--yes"}, a...)...); code != exitUsage {
+			t.Errorf("%v: %d, want usage", a, code)
+		}
+	}
+	if code, _, _ := runCmd(t, dir, "upload-remove", tuid, "--from-address", "192.0.2.9", "--since", "1799999999",
+		"--until", "1800000001", "--yes"); code != exitRefused {
+		t.Fatalf("an address that sent nothing: %d", code)
+	}
+	if code, out, _ := runCmd(t, dir, "upload-remove", tuid, "--since", "2027-01-15T07:59:59Z", "--until", "1800000001",
+		"--dry-run"); code != exitOK || !strings.Contains(out, "uploads [1]: would remove 1 speed tests") {
+		t.Fatalf("dry run: %d %q", code, out)
+	}
+	if code, out, _ := runCmd(t, dir, "upload-remove", tuid, "--since", "1799999999", "--until", "1800000001", "--yes"); code != exitOK ||
+		!strings.Contains(out, "removed 1") {
+		t.Fatalf("remove: %d %q", code, out)
+	}
+}

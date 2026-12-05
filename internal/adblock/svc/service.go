@@ -59,7 +59,8 @@ func New(clk clock.Clock, store Store) *Service {
 	s := &Service{Clock: clk, Store: store, LANPath: LANFile, pool: pool, update: make(chan struct{}, 1)}
 	s.h = &serve.Handler{Clock: clk, Cache: &cache.Cache{Clock: clk, MaxTTL: CacheTTLMax}, Up: pool, Stats: &serve.Stats{},
 		Limit: serve.NewClientLimit(serve.DefaultQPS), Allowed: s.srv.allowed, Owner: s.own.owner,
-		Query: serve.NewQueryStats(), Log: &serve.QueryLog{}}
+		Query: serve.NewQueryStats()}
+	s.h.Log = &serve.QueryLog{Code: s.h.Query.ClientCode} // the log keeps the statistics' anonymous codes
 	return s
 }
 

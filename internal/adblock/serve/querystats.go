@@ -82,6 +82,15 @@ func (q *QueryStats) Note(name string, blocked bool, from netip.Addr, now time.T
 	}
 }
 
+// ClientCode is the anonymous code of a client, the same one the top-clients table keys on;
+// "" for no address or no tables.
+func (q *QueryStats) ClientCode(a netip.Addr) string {
+	if q == nil {
+		return ""
+	}
+	return q.clientHash(a)
+}
+
 func (q *QueryStats) clientHash(a netip.Addr) string {
 	if !a.IsValid() {
 		return ""

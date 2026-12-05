@@ -58,7 +58,8 @@ func newHandler(t testing.TB) *Handler {
 	if _, ref, err := st.Ingest(store.Who{Token: "t1", MaxBoxes: 1, NowMs: now}, in); err != nil || ref != wire.RefNone {
 		t.Fatal(err, ref.Code())
 	}
-	return New(Options{Store: st, Settings: hold, Gate: auth.NewGate(clk), Peer: func(*http.Request) string { return "a" }})
+	return New(Options{Store: st, Settings: hold, Gate: auth.NewGate(clk), Peer: func(*http.Request) string { return "a" },
+		Now: func() time.Time { return time.UnixMilli(now) }})
 }
 
 func get(h http.Handler, target, login string) *httptest.ResponseRecorder {

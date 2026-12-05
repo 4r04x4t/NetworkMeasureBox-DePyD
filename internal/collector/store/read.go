@@ -161,6 +161,11 @@ func cell(st *sq.Stmt, i int) Cell {
 func (s *Store) query(sql string, args []any, fn func(*sq.Stmt)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.queryLocked(sql, args, fn)
+}
+
+// queryLocked is query for a caller that holds s.mu.
+func (s *Store) queryLocked(sql string, args []any, fn func(*sq.Stmt)) error {
 	st, err := s.prep(sql)
 	if err != nil {
 		return err

@@ -19,19 +19,21 @@ func TestAdblockQueryLog(t *testing.T) {
 	if w := b.do("GET", "/api/adblock/querylog", "", false); w.Code != 503 {
 		t.Fatalf("down: %d", w.Code)
 	}
-	b.qlog = `[{"ts":5,"client":"192.0.2.10","name":"ads.example.com","type":"A","blocked":true,"why":"list"},` +
+	b.qlog = `[{"ts":5,"client":"0123456789abcdef","name":"ads.example.com","type":"A","blocked":true,"why":"list"},` +
+		`{"ts":5,"client":"192.0.2.10","name":"ip.example.com","type":"A","why":"cache"},` +
 		`{"ts":5,"client":"<b>","name":"x.example.com","type":"A","why":"cache"},{"ts":5,"name":"<script>","type":"A","why":"cache"},` +
 		`{"ts":5,"name":"y.example.com","type":"a b","why":"cache"},{"ts":5,"name":"z.example.com","type":"A","why":"Bad Why"},` +
 		`{"ts":6,"name":"w.example.com","type":"AAAA","why":"forwarded"}]`
-	w := b.do("GET", "/api/adblock/querylog?client=192.0.2.10&q=ADS", "", false)
+	w := b.do("GET", "/api/adblock/querylog?client=0123456789abcdef&q=ADS", "", false)
 	body := w.Body.String()
-	if w.Code != 200 || strings.Count(body, `"ts"`) != 2 || strings.Contains(body, "script") || strings.Contains(body, "<b>") {
+	if w.Code != 200 || strings.Count(body, `"ts"`) != 2 || strings.Contains(body, "script") || strings.Contains(body, "<b>") ||
+		strings.Contains(body, "192.0.2.10") {
 		t.Fatalf("%d %s", w.Code, body)
 	}
-	if fmt.Sprint(b.filters[len(b.filters)-1]) != "{192.0.2.10 ads}" {
+	if fmt.Sprint(b.filters[len(b.filters)-1]) != "{0123456789abcdef ads}" {
 		t.Fatalf("filter: %v", b.filters)
 	}
-	for _, q := range []string{"client=not-an-ip", "client=fe80::1%25eth0", "q=" + strings.Repeat("a", 65)} {
+	for _, q := range []string{"client=not-an-ip", "client=192.0.2.10", "client=fe80::1%25eth0", "client=0123456789ABCDEF", "q=" + strings.Repeat("a", 65)} {
 		if w := b.do("GET", "/api/adblock/querylog?"+q, "", false); w.Code != 400 {
 			t.Errorf("%s: %d", q, w.Code)
 		}

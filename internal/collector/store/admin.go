@@ -16,7 +16,9 @@ import (
 const (
 	sqlRebind = "UPDATE box SET token_name = ? WHERE box_uid = ?"
 
-	sqlUploadsOf   = "SELECT id FROM upload_log WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
+	sqlUploadsOf = "SELECT id FROM upload_log WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
+	sqlUploadsBy = "SELECT id FROM upload_log WHERE box_uid = ? AND (? = '' OR source_ip = ?) AND received >= ? AND received < ? " +
+		"AND (refusal IS NULL OR refusal != 'removed') ORDER BY id LIMIT 1001"
 	sqlUploadMark  = "UPDATE upload_log SET refusal = 'removed' WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
 	sqlUploadCount = "SELECT count(*) FROM %s WHERE box_uid = ? AND upload_id IN (SELECT value FROM json_each(?))"
 	sqlUploadDrop  = "DELETE FROM %s WHERE box_uid = ? AND upload_id IN (SELECT value FROM json_each(?))"
@@ -87,6 +89,39 @@ func (s *Store) RemoveUploads(uid string, ids []int64, dry bool) (Removed, error
 		err = nil
 	}
 	return r, err
+}
+
+// UploadSelect chooses uploads of a box by where they came from and when they were received
+// (brief S-13 9.4: --from-address, --since/--until): Address "" any, the times in Unix
+// milliseconds, Since inclusive, Until exclusive.
+type UploadSelect struct {
+	Address      string
+	Since, Until int64
+}
+
+// MaxSelected is the most uploads one selection may name (as --upload).
+const MaxSelected = 1000
+
+// ErrTooMany: the selection names more than MaxSelected uploads; narrow it.
+var ErrTooMany = errors.New("more than 1000 uploads match: narrow the selection")
+
+// UploadsMatching gives the ids of the uploads of uid that sel names, not yet removed.
+func (s *Store) UploadsMatching(uid string, sel UploadSelect) ([]int64, error) {
+	var ids []int64
+	err := s.write(func() error {
+		var err error
+		ids, err = s.ints(sqlUploadsBy, uid, sel.Address, sel.Address, sel.Since, sel.Until)
+		return err
+	})
+	switch {
+	case err != nil:
+		return nil, err
+	case len(ids) == 0:
+		return nil, ErrNoUploads
+	case len(ids) > MaxSelected:
+		return nil, ErrTooMany
+	}
+	return ids, nil
 }
 
 func (s *Store) uploadRows(table, uid, list string, dry bool) (int64, error) {
