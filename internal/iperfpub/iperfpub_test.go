@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	nmbclock "nmb/internal/clock"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -80,7 +81,7 @@ func TestProbeBoundsAndBest(t *testing.T) {
 	var now, peak atomic.Int32
 	rtt := map[string]time.Duration{"sa.example:5201": 30 * time.Millisecond, "sb.example:5201": 10 * time.Millisecond,
 		"sc.example:5201": 10 * time.Millisecond}
-	p := Prober{Parallel: 2, Timeout: 50 * time.Millisecond, Connect: func(ctx context.Context, addr string) (time.Duration, error) {
+	p := Prober{Clock: nmbclock.New(nil, nil), Parallel: 2, Timeout: 50 * time.Millisecond, Connect: func(ctx context.Context, addr string) (time.Duration, error) {
 		if n := now.Add(1); n > peak.Load() {
 			peak.Store(n)
 		}
@@ -110,7 +111,7 @@ func TestProbeBoundsAndBest(t *testing.T) {
 
 // MISC-A4: the round's total bound ends a probe of servers that never answer.
 func TestProbeTotalBound(t *testing.T) {
-	p := Prober{Parallel: 1, Timeout: time.Hour, Total: 30 * time.Millisecond,
+	p := Prober{Clock: nmbclock.New(nil, nil), Parallel: 1, Timeout: time.Hour, Total: 30 * time.Millisecond,
 		Connect: func(ctx context.Context, _ string) (time.Duration, error) { <-ctx.Done(); return 0, ctx.Err() }}
 	start := time.Now()
 	rs := p.Probe(context.Background(), servers(10))
@@ -123,7 +124,7 @@ func TestProbeTotalBound(t *testing.T) {
 func TestPickerSwitch(t *testing.T) {
 	var calls atomic.Int32
 	p := &Picker{Path: filepath.Join(t.TempDir(), "iperf-best"), List: servers(2),
-		Prober: Prober{Connect: func(_ context.Context, addr string) (time.Duration, error) {
+		Prober: Prober{Clock: nmbclock.New(nil, nil), Connect: func(_ context.Context, addr string) (time.Duration, error) {
 			calls.Add(1)
 			if addr == "sb.example:5201" {
 				return time.Millisecond, nil

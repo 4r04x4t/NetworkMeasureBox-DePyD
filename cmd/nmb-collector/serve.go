@@ -124,7 +124,7 @@ func serve(e env, f serveFlags, addr string) error {
 	defer func() { _ = st.Close() }()
 	var srv *server.Server
 	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody, Space: server.StatSpace(e.data)}
-	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk),
+	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk), Now: e.clk.Wall,
 		Peer: func(r *http.Request) string { return srv.PeerKey(r) }})
 	if f.trust != "" {
 		if o.TrustProxy, err = netip.ParseAddr(f.trust); err != nil {

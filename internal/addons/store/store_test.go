@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"net"
+	nmbclock "nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +73,6 @@ func newBed(t *testing.T) *bed {
 	}
 	return b
 }
-
 
 func TestUploadOffersOnly(t *testing.T) {
 	b := newBed(t)
@@ -264,11 +264,11 @@ func TestSocketChecker(t *testing.T) {
 			_ = c.Close()
 		}
 	}()
-	r, err := SocketChecker{Path: path}.Check(t.Context(), format.KindTheme, official(t, "navy"))
+	r, err := SocketChecker{Path: path, Clock: nmbclock.New(nil, nil)}.Check(t.Context(), format.KindTheme, official(t, "navy"))
 	if err != nil || r.Theme.ID != "navy" {
 		t.Fatalf("socket: %v", err)
 	}
-	if _, err := (SocketChecker{Path: path + "x"}).Check(t.Context(), format.KindTheme, []byte("{}")); !errors.Is(err, ErrCheckFailed) {
+	if _, err := (SocketChecker{Path: path + "x", Clock: nmbclock.New(nil, nil)}).Check(t.Context(), format.KindTheme, []byte("{}")); !errors.Is(err, ErrCheckFailed) {
 		t.Fatal("no socket must be check_failed")
 	}
 }

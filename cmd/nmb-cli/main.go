@@ -69,7 +69,7 @@ func socket(state sandbox.Outcome) nmbcli.Socket {
 func webAPI() nmbcli.Web {
 	tr := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext}
 	client := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return nmbcli.Web{Base: "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(fulld.WebPort)), Client: client}
+	return nmbcli.Web{Base: "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(fulld.WebPort)), Client: client, Clock: clock.New(nil, nil)}
 }
 
 // version is the build's revision, or "unknown".

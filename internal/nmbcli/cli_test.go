@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	nmbclock "nmb/internal/clock"
 	"os"
 	"strings"
 	"sync"
@@ -72,7 +73,7 @@ func runCLI(t *testing.T, root bool, stdin string, box http.Handler, args ...str
 	if box != nil {
 		srv := httptest.NewServer(box)
 		t.Cleanup(srv.Close)
-		d.Web = Web{Base: srv.URL, Client: srv.Client()}
+		d.Web = Web{Base: srv.URL, Client: srv.Client(), Clock: nmbclock.New(nil, nil)}
 	}
 	r.code = Main(d, args)
 	r.out, r.err = out.String(), errb.String()

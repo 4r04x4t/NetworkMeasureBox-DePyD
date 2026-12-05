@@ -45,7 +45,7 @@ func (p Places) bestPicker(clk clock.Clock) *iperfpub.Picker {
 		return nil
 	}
 	return &iperfpub.Picker{Path: filepath.Join(p.StateRoot, iperfBestFile), List: list,
-		Prober: iperfpub.Prober{Connect: tcpConnector(clk)}}
+		Prober: iperfpub.Prober{Clock: clk, Connect: tcpConnector(clk)}}
 }
 
 // tcpConnector opens and closes one connection and gives the handshake's time on clk's
