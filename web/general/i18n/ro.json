@@ -2216,6 +2216,8 @@
   "components.d_bot": "Stare și alerte în Telegram.",
   "components.c_collector": "Colector de rezultate",
   "components.d_collector": "Server pentru testele celorlalte cutii, port 8600.",
+  "components.c_cli": "Linie de comandă",
+  "components.d_cli": "nmb-cli: stare, teste de viteză, rezultate și setări în terminal.",
   "components.c_adblock": "Blocare reclame",
   "components.d_adblock": "Blochează reclame și urmăritori prin DNS pentru rețea.",
   "components.c_wireguard": "WireGuard",

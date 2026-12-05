@@ -494,3 +494,11 @@ address, IPv6 per /64), 20 requests without a valid key from one address lock it
 minutes, 60 requests a minute per one-box key and 40 per box, 500,000 speed tests, 2,000,000 ping
 hours and 200,000 events per box (then 507). A Python collector's `collector.json` and
 `collector.db` open as they are (stop the Python service first).
+
+## Command line (nmb-cli, general build, package GAPS-LAST)
+
+`nmb-cli` is the optional part `cli` (recommended): one binary from the kit's `bin/`, no unit,
+no user of its own. As root it uses nmbd's control socket and settings (`status`, `speed run`,
+`speed cancel`, `speed results`, `outages`, `config list|get|set`); any other user reads through
+the web API on `127.0.0.1:8080` with the web password on standard input. Reference:
+[docs/cli/nmb-cli.md](../docs/cli/nmb-cli.md).

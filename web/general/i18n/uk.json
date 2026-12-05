@@ -2216,6 +2216,8 @@
   "components.d_bot": "Стан і сповіщення в Telegram.",
   "components.c_collector": "Збирач результатів",
   "components.d_collector": "Сервер тестів інших пристроїв, порт 8600.",
+  "components.c_cli": "Командний рядок",
+  "components.d_cli": "nmb-cli: стан, тести швидкості, результати й налаштування в терміналі.",
   "components.c_adblock": "Блокувальник реклами",
   "components.d_adblock": "Блокує рекламу й трекери через DNS для мережі.",
   "components.c_wireguard": "WireGuard",

@@ -9,3 +9,4 @@ cannot disagree.
 | :--- | :--- | :--- |
 | `nmbd` | [nmbd.md](nmbd.md) | `TestHelpMatchesReference` in `cmd/nmbd` |
 | `nmb-bot` | [nmb-bot.md](nmb-bot.md) | `TestHelpMatchesReference` in `cmd/nmb-bot` |
+| `nmb-cli` | [nmb-cli.md](nmb-cli.md) | `TestHelpMatchesReference` in `internal/nmbcli` |

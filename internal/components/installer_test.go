@@ -97,7 +97,7 @@ func (r *kitRun) install(t *testing.T, args ...string) {
 
 const ubuntu = "ID=ubuntu\nVERSION_ID=\"26.04\"\n"
 
-var allBins = []string{"nmbd", "nmb-components-apply", "nmb-bot", "nmb-iperf3", "nmb-adblock", "nmb-wg", "nmb-ovpn", "nmb-proxy"}
+var allBins = []string{"nmbd", "nmb-components-apply", "nmb-bot", "nmb-iperf3", "nmb-adblock", "nmb-wg", "nmb-ovpn", "nmb-proxy", "nmb-cli"}
 
 // The option parsing: one choice only, catalog ids only, no delegated part, no free text, and a
 // headless run without a choice is refused before anything is checked or changed.
@@ -107,7 +107,7 @@ func TestInstallerChoiceOptions(t *testing.T) {
 		code   int
 		chosen string // the "parts chosen:" line, or the refusal text
 	}{
-		{[]string{"--recommended", "--dry-run"}, 0, "parts chosen: iperf3-client bot"},
+		{[]string{"--recommended", "--dry-run"}, 0, "parts chosen: iperf3-client bot cli"},
 		{[]string{"--none", "--dry-run"}, 0, "parts chosen: none"},
 		{[]string{"--components", "bot,proxy,bot", "--dry-run"}, 0, "parts chosen: bot proxy"},
 		{[]string{"--components", "ookla", "--dry-run"}, 1, "unknown or delegated component 'ookla'"},

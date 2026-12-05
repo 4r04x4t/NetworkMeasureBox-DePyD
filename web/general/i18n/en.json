@@ -2216,6 +2216,8 @@
   "components.d_bot": "Status and alerts in Telegram.",
   "components.c_collector": "Results collector",
   "components.d_collector": "Server for your other boxes' speed tests, port 8600.",
+  "components.c_cli": "Command line",
+  "components.d_cli": "nmb-cli: status, speed tests, results and settings in a terminal.",
   "components.c_adblock": "Ad blocker",
   "components.d_adblock": "Blocks ads and trackers by DNS for the network.",
   "components.c_wireguard": "WireGuard",

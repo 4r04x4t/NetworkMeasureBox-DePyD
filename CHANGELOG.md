@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `nmb-cli`, the native command line (package GAPS-LAST): `status [--json]`, `speed run|cancel|results`, `outages`, `config list|get|set`, `report`, `version`. Root uses nmbd's control socket and settings (the bodies of `nmbd --status`, `--speedtest`, `--results`, `--outages`, `--config-*`) under the same seccomp filter; any other user reads through the web API on 127.0.0.1:8080 with the web password on standard input (a terminal is refused, the session is ended after the read); changes are root's only. Colour as `nmbd --status` (NO_COLOR, `NMB_CLI_COLORS`). Optional part `cli` (recommended) in the components kit; reference docs/cli/nmb-cli.md. Tests `internal/nmbcli` (routing, refusals, web login, help = reference).
+
 ### Security
 - Ad blocker query log anonymised (owner 2026-12-05, package GAPS-LAST): the blocker's in-memory ring keeps a client only as the anonymous code the statistics card shows (HMAC under a key made at start), never its address, so the API, the page and the control socket's `querylog` export cannot name a device. The page's client filter takes that code; an address is refused (400). Tests `TestQueryLogAnonymousClients`, `TestOrderAndQueryLog`, the query log API test and the page test.
 - Boot-partition import limited to `/boot/firmware` (owner 2026-12-05): nmb-maint.service no longer may write `/boot`, which holds the kernels on a Pi; a card without `/boot/firmware` is not imported.

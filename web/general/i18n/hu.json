@@ -2216,6 +2216,8 @@
   "components.d_bot": "Állapot és riasztások Telegramon.",
   "components.c_collector": "Eredménygyűjtő",
   "components.d_collector": "Szerver a többi doboz sebességméréseihez, 8600-as port.",
+  "components.c_cli": "Parancssor",
+  "components.d_cli": "nmb-cli: állapot, sebességmérés, eredmények és beállítások terminálban.",
   "components.c_adblock": "Reklámszűrő",
   "components.d_adblock": "Reklámok és követők szűrése DNS-sel a hálózatban.",
   "components.c_wireguard": "WireGuard",

@@ -2216,6 +2216,8 @@
   "components.d_bot": "Estado e alertas no Telegram.",
   "components.c_collector": "Coletor de resultados",
   "components.d_collector": "Servidor para os testes das outras caixas, porta 8600.",
+  "components.c_cli": "Linha de comandos",
+  "components.d_cli": "nmb-cli: estado, testes de velocidade, resultados e definições num terminal.",
   "components.c_adblock": "Bloqueador de anúncios",
   "components.d_adblock": "Bloqueia anúncios e rastreadores por DNS para a rede.",
   "components.c_wireguard": "WireGuard",

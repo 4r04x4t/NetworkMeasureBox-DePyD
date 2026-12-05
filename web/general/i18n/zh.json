@@ -2216,6 +2216,8 @@
   "components.d_bot": "在 Telegram 中查看状态和告警。",
   "components.c_collector": "结果收集器",
   "components.d_collector": "为其他设备的测速提供服务器，端口 8600。",
+  "components.c_cli": "命令行",
+  "components.d_cli": "nmb-cli：在终端中查看状态、测速、结果和设置。",
   "components.c_adblock": "广告拦截",
   "components.d_adblock": "通过 DNS 为网络拦截广告和跟踪器。",
   "components.c_wireguard": "WireGuard",
