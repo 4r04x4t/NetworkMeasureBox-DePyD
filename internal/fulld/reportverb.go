@@ -69,6 +69,7 @@ func (h *History) Verbs() []ipc.Verb {
 	verbs := []ipc.Verb{
 		{Spec: ipc.Spec{Name: routerd.VerbReport, Callers: callers}, Handle: h.makeReport},
 		{Spec: ipc.Spec{Name: routerd.VerbReportPart, Callers: callers}, Handle: h.reportPart},
+		{Spec: ipc.Spec{Name: routerd.VerbDiag, Callers: callers}, Handle: h.makeDiag},
 	}
 	if h.bot != nil {
 		verbs = append(verbs, botConfVerb(*h.bot)) // package BOTCONF

@@ -86,6 +86,7 @@ func (p Places) devlogArea(clk clock.Clock) area {
 		if err != nil {
 			return err
 		}
+		p.md.set(a.Markdown)
 		return a.Register(srv)
 	}
 }

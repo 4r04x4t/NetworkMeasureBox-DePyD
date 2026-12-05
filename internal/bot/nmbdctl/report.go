@@ -15,6 +15,7 @@ import (
 const (
 	VerbReport     = "report.dossier"
 	VerbReportPart = "report.part"
+	VerbDiag       = "diag.markdown"
 )
 
 // Report bounds: the document's size (tgapi.MaxDocument), the parts read, the wait for nmbd to
@@ -29,12 +30,27 @@ var (
 	tokenForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	nameForm  = regexp.MustCompile(`^nmb-dossier_[A-Za-z0-9._-]{1,120}\.html$`)
 	hashForm  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	diagForm  = regexp.MustCompile(`^nmb-diagnostics\.md$`)
 )
 
 // Report asks nmbd for the SLA dossier of the window ("24h", "7d", "31d") in lang and reads it
 // in parts. The answer's size, name and hash are checked; the bytes are nmbd's.
 func (l Link) Report(ctx context.Context, window, lang string) ([]byte, string, error) {
-	cl, err := l.dial(ctx, []ipc.Spec{{Name: VerbReport, AnswerTimeout: reportTimeout}, {Name: VerbReportPart, AnswerTimeout: runTimeout}})
+	return l.document(ctx, VerbReport, struct {
+		Window string `json:"window"`
+		Lang   string `json:"lang"`
+	}{window, lang}, nameForm)
+}
+
+// Diagnostics asks nmbd for the diagnostics Markdown (package GAPS-4) and reads it in parts as
+// Report does.
+func (l Link) Diagnostics(ctx context.Context) ([]byte, string, error) {
+	return l.document(ctx, VerbDiag, struct{}{}, diagForm)
+}
+
+// document makes one document with verb and reads it with report.part; its name must match form.
+func (l Link) document(ctx context.Context, verb string, args any, form *regexp.Regexp) ([]byte, string, error) {
+	cl, err := l.dial(ctx, []ipc.Spec{{Name: verb, AnswerTimeout: reportTimeout}, {Name: VerbReportPart, AnswerTimeout: runTimeout}})
 	if err != nil {
 		return nil, "", err
 	}
@@ -45,13 +61,10 @@ func (l Link) Report(ctx context.Context, window, lang string) ([]byte, string, 
 		Size   int    `json:"size"`
 		SHA256 string `json:"sha256"`
 	}
-	if err := cl.Call(ctx, VerbReport, struct {
-		Window string `json:"window"`
-		Lang   string `json:"lang"`
-	}{window, lang}, &made); err != nil {
+	if err := cl.Call(ctx, verb, args, &made); err != nil {
 		return nil, "", callError(err)
 	}
-	if !tokenForm.MatchString(made.Token) || !nameForm.MatchString(made.Name) || !hashForm.MatchString(made.SHA256) ||
+	if !tokenForm.MatchString(made.Token) || !form.MatchString(made.Name) || !hashForm.MatchString(made.SHA256) ||
 		made.Size < 1 || made.Size > maxReportBytes {
 		return nil, "", ErrBadAnswer
 	}

@@ -43,11 +43,9 @@ func commands() map[string]handler {
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
 		"sla":  (*Bot).cmdSLA,
+		"diag": (*Bot).cmdDiag, "ai": (*Bot).cmdDiag, "llm": (*Bot).cmdDiag, // package GAPS-4
 		"heal": (*Bot).cmdHeal, "audit": (*Bot).cmdAudit, "repair": (*Bot).cmdRepair, // package HEAL
 		"donate": (*Bot).cmdDonate, "support": (*Bot).cmdDonate,
-	}
-	for _, n := range notYet {
-		table[n] = notYetHandler(n)
 	}
 	return table
 }

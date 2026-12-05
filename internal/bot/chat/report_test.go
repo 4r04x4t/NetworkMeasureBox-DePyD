@@ -64,6 +64,40 @@ func TestReportCommand(t *testing.T) {
 	}
 }
 
+type diagNmbd struct {
+	Nmbd
+	asked int
+	err   error
+}
+
+func (d *diagNmbd) Diagnostics(context.Context) ([]byte, string, error) {
+	d.asked++
+	return []byte("# diag"), "nmb-diagnostics.md", d.err
+}
+
+// GAPS-4: /diag, /ai and /llm send nmbd's diagnostics Markdown as a file; a failed one says so
+// and sends nothing.
+func TestDiagCommand(t *testing.T) {
+	x, err := LoadTexts("hu", "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"diag", "ai", "llm"} {
+		n, s := &diagNmbd{}, &docSender{}
+		b := &Bot{cfg: Config{Nmbd: n, Send: s, Texts: x}}
+		commands()[cmd](b, context.Background(), 1, []string{"auto"}, true)
+		if n.asked != 1 || s.name != "nmb-diagnostics.md" || len(s.texts) != 0 {
+			t.Fatalf("/%s: %+v %+v", cmd, n, s)
+		}
+	}
+	n, s := &diagNmbd{err: errors.New("no")}, &docSender{}
+	b := &Bot{cfg: Config{Nmbd: n, Send: s, Texts: x}}
+	b.cmdDiag(context.Background(), 1, nil, true)
+	if s.name != "" || len(s.texts) != 1 || s.texts[0] != x.fill("diag_failed") {
+		t.Fatalf("failed diagnostics: %+v", s)
+	}
+}
+
 // The daily report (package B11) asks nmbd for the window "day" and sends every chat the file;
 // a failed dossier sends nothing and reports false.
 func TestDailyReport(t *testing.T) {
@@ -97,7 +131,7 @@ func TestParityMeasuring(t *testing.T) {
 	for _, c := range []string{"/sla", "/mode auto", "/diag"} { // a stranger is only told its id
 		b.b.Handle(context.Background(), msg(bottest.ChatB, c, time.Second), now(), true)
 		for _, m := range b.rec.take() {
-			if m.ChatID != bottest.ChatB || strings.Contains(m.Text, "99.8") || strings.Contains(m.Text, "not in this version") {
+			if m.ChatID != bottest.ChatB || strings.Contains(m.Text, "99.8") || strings.Contains(m.Text, "diagnostics") {
 				t.Fatalf("stranger %s: %+v", c, m)
 			}
 		}
@@ -110,11 +144,9 @@ func TestParityMeasuring(t *testing.T) {
 	if text := b.one("/dossier 2h"); text != x.fill("report_args") {
 		t.Errorf("dossier: %q", text)
 	}
-	for _, c := range []string{"/ai", "/diag", "/llm", "/LLM auto"} {
+	for _, c := range []string{"/ai", "/diag", "/llm", "/LLM auto"} { // this nmbd cannot make diagnostics
 		b.clk.Advance(commandRefill)
-		text := b.one(c)
-		name := strings.ToLower(strings.TrimPrefix(strings.Fields(c)[0], "/"))
-		if text != x.fill("not_yet", "{cmd}", name) {
+		if text := b.one(c); text != x.fill("diag_failed") {
 			t.Errorf("%s: %q", c, text)
 		}
 	}
