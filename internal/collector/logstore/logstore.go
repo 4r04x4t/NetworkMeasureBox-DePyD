@@ -48,11 +48,16 @@ type Quota struct {
 	Cap   int64
 }
 
-// Store is the open logs folder. Its methods are safe for concurrent use.
+// Store is the open logs folder. Its methods are safe for concurrent use. The sizes of the day
+// files are kept in memory (package AUDIT-2): listed once at Open, then moved by each write and
+// delete, so an upload never lists every day file of every box.
 type Store struct {
 	mu   sync.Mutex
 	root *os.Root
 	caps Caps
+	idx  index
+	// scans counts the folder listings (tests).
+	scans int
 }
 
 // ErrBoxID is a box id outside the strict rule: it is never used as a name.
@@ -71,7 +76,14 @@ func Open(dataDir string, caps Caps) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("logstore: open folder: %w", err)
 	}
-	return &Store{root: root, caps: caps}, nil
+	s := &Store{root: root, caps: caps}
+	all, err := s.scan()
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	s.idx = newIndex(all)
+	return s, nil
 }
 
 // Close closes the folder.
@@ -97,37 +109,36 @@ func (s *Store) Append(uid string, day time.Time, lines [][]byte, q Quota) (wire
 	today := day.UTC().Format(dayLayout) + suffix
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	all, err := s.scan()
-	if err != nil {
-		return wire.RefNone, err
-	}
-	if ref, err := s.makeRoom(all, uid, today, n, q); ref != wire.RefNone || err != nil {
+	if ref, err := s.makeRoom(uid, today, n, q); ref != wire.RefNone || err != nil {
 		return ref, err
 	}
-	return wire.RefNone, s.write(uid, today, lines)
+	if err := s.write(uid, today, lines); err != nil {
+		return wire.RefNone, err
+	}
+	s.idx.add(uid, today, n)
+	return wire.RefNone, nil
 }
 
 // makeRoom deletes the oldest day files the caps need, never a file of today.
-func (s *Store) makeRoom(all []dayFile, uid, today string, n int64, q Quota) (wire.Refusal, error) {
-	if size(all, func(f dayFile) bool { return f.box == uid && f.name == today })+n > s.caps.PerDay {
+func (s *Store) makeRoom(uid, today string, n int64, q Quota) (wire.Refusal, error) {
+	if s.idx.file(uid, today)+n > s.caps.PerDay {
 		return wire.RefStorageBox, nil
 	}
 	steps := []struct {
-		in    func(dayFile) bool
+		in    func(box string) bool
 		limit int64
 		ref   wire.Refusal
 	}{
-		{func(f dayFile) bool { return f.box == uid }, s.caps.PerBox, wire.RefStorageBox},
-		{func(f dayFile) bool { return slices.Contains(q.Boxes, f.box) || f.box == uid }, q.Cap, wire.RefStorageToken},
-		{func(dayFile) bool { return true }, s.caps.Total, wire.RefLogsFull},
+		{func(b string) bool { return b == uid }, s.caps.PerBox, wire.RefStorageBox},
+		{func(b string) bool { return slices.Contains(q.Boxes, b) || b == uid }, q.Cap, wire.RefStorageToken},
+		{func(string) bool { return true }, s.caps.Total, wire.RefLogsFull},
 	}
 	for _, st := range steps {
 		if st.limit <= 0 {
 			continue
 		}
-		var err error
-		for size(all, st.in)+n > st.limit {
-			all, err = s.dropOldest(all, st.in, today)
+		for s.idx.size(st.in)+n > st.limit {
+			err := s.dropOldest(st.in, today)
 			if errors.Is(err, errNothing) {
 				return st.ref, nil
 			}
@@ -142,42 +153,16 @@ func (s *Store) makeRoom(all []dayFile, uid, today string, n int64, q Quota) (wi
 var errNothing = errors.New("logstore: no older day file")
 
 // dropOldest deletes the oldest file other than today's of the largest box among in.
-func (s *Store) dropOldest(all []dayFile, in func(dayFile) bool, today string) ([]dayFile, error) {
-	perBox := map[string]int64{}
-	for _, f := range all {
-		if in(f) && f.name != today {
-			perBox[f.box] += f.size
-		}
+func (s *Store) dropOldest(in func(box string) bool, today string) error {
+	box, name, ok := s.idx.oldest(in, today)
+	if !ok {
+		return errNothing
 	}
-	box, most := "", int64(-1)
-	for b, sz := range perBox {
-		if sz > most || sz == most && b < box {
-			box, most = b, sz
-		}
+	if err := s.root.Remove(box + "/" + name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("logstore: delete: %w", err)
 	}
-	at := -1
-	for i, f := range all {
-		if f.box == box && f.name != today && (at < 0 || f.name < all[at].name) {
-			at = i
-		}
-	}
-	if at < 0 {
-		return all, errNothing
-	}
-	if err := s.root.Remove(all[at].box + "/" + all[at].name); err != nil {
-		return all, fmt.Errorf("logstore: delete: %w", err)
-	}
-	return slices.Delete(all, at, at+1), nil
-}
-
-func size(all []dayFile, in func(dayFile) bool) int64 {
-	var n int64
-	for _, f := range all {
-		if in(f) {
-			n += f.size
-		}
-	}
-	return n
+	s.idx.drop(box, name)
+	return nil
 }
 
 func (s *Store) write(uid, name string, lines [][]byte) error {
@@ -201,6 +186,7 @@ func (s *Store) write(uid, name string, lines [][]byte) error {
 
 // scan lists every stored day file; a name outside the two rules is left alone and not counted.
 func (s *Store) scan() ([]dayFile, error) {
+	s.scans++
 	boxes, err := fs.ReadDir(s.root.FS(), ".")
 	if err != nil {
 		return nil, fmt.Errorf("logstore: list: %w", err)
@@ -244,18 +230,13 @@ func (s *Store) Prune(now time.Time, keepDays int) (int, error) {
 	cut := now.UTC().AddDate(0, 0, -keepDays).Format(dayLayout) + suffix
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	all, err := s.scan()
-	if err != nil {
-		return 0, err
-	}
 	n := 0
-	for _, f := range all {
-		if f.name < cut {
-			if err := s.root.Remove(f.box + "/" + f.name); err != nil {
-				return n, fmt.Errorf("logstore: delete: %w", err)
-			}
-			n++
+	for _, f := range s.idx.before(cut) {
+		if err := s.root.Remove(f.box + "/" + f.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return n, fmt.Errorf("logstore: delete: %w", err)
 		}
+		s.idx.drop(f.box, f.name)
+		n++
 	}
 	return n, nil
 }
@@ -270,5 +251,6 @@ func (s *Store) DeleteBox(uid string) error {
 	if err := s.root.RemoveAll(uid); err != nil {
 		return fmt.Errorf("logstore: delete box: %w", err)
 	}
+	s.idx.dropBox(uid)
 	return nil
 }
