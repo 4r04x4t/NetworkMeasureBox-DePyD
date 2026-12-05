@@ -193,3 +193,24 @@ func TestLeaseViews(t *testing.T) {
 		t.Fatal("the list is not bounded")
 	}
 }
+
+// The Wi-Fi share may sit inside its own range (Python's behaviour): the pool never offers the
+// box's address, neither in its scan nor when a client asks for it.
+func TestPoolSkipsSelfInsideRange(t *testing.T) {
+	now := t0
+	self := netip.MustParseAddr("198.51.100.11")
+	p := &Pool{Start: netip.MustParseAddr("198.51.100.10"), End: netip.MustParseAddr("198.51.100.12"), Self: self,
+		Now: func() time.Time { return now }}
+	if a, ok := p.Offer(macA, self); !ok || a == self {
+		t.Fatalf("asked for the box's address: %v %v", a, ok)
+	}
+	if !p.Commit(macA, netip.MustParseAddr("198.51.100.10"), "") {
+		t.Fatal("commit")
+	}
+	if a, ok := p.Offer(macB, netip.Addr{}); !ok || a != netip.MustParseAddr("198.51.100.12") {
+		t.Fatalf("second client: %v %v, want .12 (.11 is the box)", a, ok)
+	}
+	if p.Commit(macB, self, "") {
+		t.Fatal("committed the box's own address")
+	}
+}

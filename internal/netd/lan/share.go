@@ -18,7 +18,9 @@ const (
 
 // SharePlan is the Wi-Fi share's LAN (wifi_share.address, package GAPS-LAST): the box's address
 // with its prefix and the DHCP range Python derived from it, with lease. The address must be a
-// host of its subnet outside the range; a prefix outside 8..29 is refused.
+// host of its subnet; a prefix outside 8..29 is refused. An address inside the range is taken as
+// Python took it: the range stays, and the DHCP pool never offers the box's own address
+// (dhcpd.Pool.Self; Python's dnsmasq skipped it by its ping check).
 func SharePlan(addr netip.Prefix, lease time.Duration) (Config, error) {
 	if !addr.IsValid() || !addr.Addr().Is4() || addr.Bits() < sharePrefixMin || addr.Bits() > sharePrefixMax {
 		return Config{}, errors.New("wifi_share.address: not an IPv4 address with a prefix of 8..29")
@@ -28,7 +30,7 @@ func SharePlan(addr netip.Prefix, lease time.Duration) (Config, error) {
 	start := first + min(shareStartHost, hosts-2)
 	end := first + min(shareEndHost, hosts-1)
 	c := Config{Addr: addr, DHCP: true, Start: addrOf(start), End: addrOf(end), Lease: lease}
-	return c, c.check()
+	return c, c.checkSubnet()
 }
 
 func addrOf(n uint32) netip.Addr {
