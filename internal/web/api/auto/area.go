@@ -231,11 +231,16 @@ type (
 		Basis            string    `json:"basis"`
 		Last             *gateLast `json:"last"`
 		GatedTotal       uint64    `json:"gated_total"`
+		// State is the gate now: off, unknown (no sample yet or counters unreadable), waiting
+		// (a scheduled job samples the link), idle or busy (LOGFIX 6).
+		State      string `json:"state"`
+		LastSkipTS *int64 `json:"last_skip_ts"` // the newest skipped job; null: none
 	}
 	gateLast struct {
 		TS       int64  `json:"ts"`
 		RateKbps *int64 `json:"rate_kbps"` // null: the counters could not be read
 		Gated    bool   `json:"gated"`
+		Link     string `json:"link,omitempty"`
 	}
 )
 
@@ -280,15 +285,33 @@ func gateOf(g runner.Gate, s runner.GateStatus) gateView {
 		c := g.ContractDownMbps
 		v.ContractDownMbps = &c
 	}
-	v.EffectiveKbps, v.Basis, _ = g.Threshold()
-	if s.Known {
-		v.Last = &gateLast{TS: s.TS, Gated: s.Gated}
+	var on bool
+	v.EffectiveKbps, v.Basis, on = g.Threshold()
+	v.State = gateStateOf(on, s)
+	if s.LastGatedTS > 0 {
+		ts := s.LastGatedTS
+		v.LastSkipTS = &ts
+	}
+	if s.Known && s.State != runner.GateStateWaiting {
+		v.Last = &gateLast{TS: s.TS, Gated: s.Gated, Link: s.Link}
 		if !s.Unreadable {
 			rate := s.RateKbps
 			v.Last.RateKbps = &rate
 		}
 	}
 	return v
+}
+
+// gateStateOf is the gate's state for the page: off when no mode is set, unknown before the
+// first sample.
+func gateStateOf(on bool, s runner.GateStatus) string {
+	switch {
+	case !on:
+		return "off"
+	case !s.Known || s.State == "":
+		return runner.GateStateUnknown
+	}
+	return s.State
 }
 
 // servers are the configured iPerf3 servers as host:port: target_host:target_port, then

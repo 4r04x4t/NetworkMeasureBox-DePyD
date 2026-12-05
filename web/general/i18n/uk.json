@@ -1492,7 +1492,6 @@
   "dashboard.auto_manual": "Вимірювання: лише вручну",
   "dashboard.auto_cron": "Вимірювання: cron {cron}",
   "dashboard.auto_interval": "Вимірювання: інтервал кожного рушія",
-  "dashboard.auto_gate": "фільтр {kbps} kb/s",
   "dashboard.auto_ookla": "Ookla не частіше ніж раз на {safe} хв",
   "code.reason.traffic_gated": "інший трафік на лінії перевищував фільтр трафіку",
   "error.not_listed": "не один із налаштованих серверів iPerf3",
@@ -2357,5 +2356,15 @@
   "mail.window": "Період",
   "mail.w24h": "Останні 24 години",
   "mail.w7d": "Останні 7 днів",
-  "mail.w31d": "Останній 31 день"
+  "mail.w31d": "Останній 31 день",
+  "dashboard.gate_waiting": "вимірювання лінії",
+  "dashboard.gate_busy": "зайнято {rate} kb/s, пропущено",
+  "speed.gate_waiting": "Фільтр: вимір, межа {kbps} kb/s",
+  "speed.gate_idle": "Фільтр: вільно, {rate} kb/s",
+  "speed.gate_busy": "Фільтр: зайнято, {rate}/{kbps} kb/s, пропущено",
+  "speed.gate_last_skip": "пропущено {time}",
+  "dashboard.auto_gate": "фільтр {kbps} kb/s",
+  "code.reason.ookla_terms_not_accepted": "умови Ookla не прийнято",
+  "code.reason.ookla_not_installed": "рушій Ookla не встановлено",
+  "code.reason.no_route": "немає маршруту до сервера"
 }

@@ -25,3 +25,15 @@ func TestStatusEnginesMembers(t *testing.T) {
 		}
 	}
 }
+
+// LOGFIX 6: the status names the gate's state and its last skip.
+func TestAutoDetailsGateState(t *testing.T) {
+	st := runner.Status{Gate: runner.GateStatus{Known: true, State: runner.GateStateBusy, LastGatedTS: 42, Gated: true}}
+	got := map[string]any{}
+	for _, m := range autoDetails(st) {
+		got[m.Name] = m.Value
+	}
+	if got["speed_gate"] != runner.GateStateBusy || got["speed_gate_last_skip_ts"] != int64(42) {
+		t.Fatalf("%v", got)
+	}
+}

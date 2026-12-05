@@ -1492,7 +1492,6 @@
   "dashboard.auto_manual": "Măsurare: doar manual",
   "dashboard.auto_cron": "Măsurare: cron {cron}",
   "dashboard.auto_interval": "Măsurare: interval pe motor",
-  "dashboard.auto_gate": "filtru {kbps} kb/s",
   "dashboard.auto_ookla": "Ookla cel mult o dată la {safe} min",
   "code.reason.traffic_gated": "restul traficului pe linie depășea filtrul de trafic",
   "error.not_listed": "nu este unul dintre serverele iPerf3 configurate",
@@ -2357,5 +2356,15 @@
   "mail.window": "Perioadă",
   "mail.w24h": "Ultimele 24 de ore",
   "mail.w7d": "Ultimele 7 zile",
-  "mail.w31d": "Ultimele 31 de zile"
+  "mail.w31d": "Ultimele 31 de zile",
+  "dashboard.gate_waiting": "se măsoară linia",
+  "dashboard.gate_busy": "ocupată {rate} kb/s, omis",
+  "speed.gate_waiting": "Filtru: măsoară, limită {kbps} kb/s",
+  "speed.gate_idle": "Filtru: liber, {rate} kb/s",
+  "speed.gate_busy": "Filtru: ocupat, {rate}/{kbps} kb/s, omis",
+  "speed.gate_last_skip": "omis {time}",
+  "dashboard.auto_gate": "filtru {kbps} kb/s",
+  "code.reason.ookla_terms_not_accepted": "termenii Ookla nu sunt acceptați",
+  "code.reason.ookla_not_installed": "motorul Ookla nu este instalat",
+  "code.reason.no_route": "nicio rută către server"
 }
