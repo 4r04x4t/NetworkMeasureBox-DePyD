@@ -39,6 +39,7 @@ func commands() []command {
 		{name: "config get", minArg: 1, maxArg: 1, route: routeRoot, help: "config get KEY       one setting"},
 		{name: "config set", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "config set KEY=VAL   change one setting (root)"},
 		{name: "report", route: routeWeb, help: "report               the measurement report (web API)"},
+		{name: "llm", maxArg: 1, route: routeWeb, help: "llm [fresh]          AI summary (Markdown); fresh runs MTR, PMTU, STUN, DNS"},
 		{name: "logs", maxArg: 1, route: routeWeb, flags: "lines level grep",
 			help: "logs [SERVICE]       log lines, newest last (-n N, --level L, --grep TEXT)"},
 		{name: "show", minArg: 1, maxArg: 1, route: routeWeb, help: "show SCREEN          the data of one screen as JSON"},
@@ -231,6 +232,10 @@ func checkArgs(c call) error {
 	case "latest":
 		if c.arg != "" && !slices.Contains(engines(), c.arg) {
 			return fmt.Errorf("latest: unknown engine %q (one of: %s)", c.arg, strings.Join(engines(), ", "))
+		}
+	case "llm":
+		if c.arg != "" && c.arg != "fresh" {
+			return errors.New("llm: the only argument is \"fresh\"")
 		}
 	case "logs":
 		if c.arg != "" && !plainName(c.arg) {

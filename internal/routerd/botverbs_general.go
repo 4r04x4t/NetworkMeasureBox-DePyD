@@ -27,12 +27,15 @@ const (
 	// VerbDiag is the diagnostics Markdown (the web's /api/dev/diagnostics.md) for the bot's
 	// /diag, /ai and /llm, read in parts with VerbReportPart (package GAPS-4).
 	VerbDiag = "diag.markdown"
+	// VerbLLM is the fresh AI summary (the web's /api/dev/llm.md?fresh=1) for the bot's /ai and
+	// /llm, read in parts with VerbReportPart (package LLMB).
+	VerbLLM = "diag.llm"
 	// VerbBotSettings is the bot's settings set from the web page or the CLI (package BOTCONF).
 	VerbBotSettings = "bot.settings"
 )
 
 func botVerbs() []string {
-	v := []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, runner.VerbPaused, VerbReport, VerbReportPart, VerbDiag, VerbBotSettings}
+	v := []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, runner.VerbPaused, VerbReport, VerbReportPart, VerbDiag, VerbLLM, VerbBotSettings}
 	v = append(v, botstat.VerbHeal, botstat.VerbHealRequest) // self-heal (package HEAL)
 	v = append(v, botstat.Verbs()...)                        // the read-only status summaries (package BOTP)
 	return append(v, botstat.ActionVerbs()...)               // the owner's service commands (package BOTP slice 3)

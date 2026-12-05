@@ -75,18 +75,23 @@ func (d *diagNmbd) Diagnostics(context.Context) ([]byte, string, error) {
 	return []byte("# diag"), "nmb-diagnostics.md", d.err
 }
 
-// GAPS-4: /diag, /ai and /llm send nmbd's diagnostics Markdown as a file; a failed one says so
-// and sends nothing.
+func (d *diagNmbd) LLM(context.Context) ([]byte, string, error) {
+	d.asked++
+	return []byte("# llm"), "nmb-llm-summary.md", d.err
+}
+
+// GAPS-4 and LLMB: /diag sends nmbd's diagnostics, /ai and /llm the fresh summary for an AI
+// helper, each as a file; a failed one says so and sends nothing.
 func TestDiagCommand(t *testing.T) {
 	x, err := LoadTexts("hu", "box")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"diag", "ai", "llm"} {
+	for cmd, name := range map[string]string{"diag": "nmb-diagnostics.md", "ai": "nmb-llm-summary.md", "llm": "nmb-llm-summary.md"} {
 		n, s := &diagNmbd{}, &docSender{}
 		b := &Bot{cfg: Config{Nmbd: n, Send: s, Texts: x}}
 		commands()[cmd](b, context.Background(), 1, []string{"auto"}, true)
-		if n.asked != 1 || s.name != "nmb-diagnostics.md" || len(s.texts) != 0 {
+		if n.asked != 1 || s.name != name || len(s.texts) != 0 {
 			t.Fatalf("/%s: %+v %+v", cmd, n, s)
 		}
 	}
@@ -95,6 +100,12 @@ func TestDiagCommand(t *testing.T) {
 	b.cmdDiag(context.Background(), 1, nil, true)
 	if s.name != "" || len(s.texts) != 1 || s.texts[0] != x.fill("diag_failed") {
 		t.Fatalf("failed diagnostics: %+v", s)
+	}
+	s = &docSender{}
+	b = &Bot{cfg: Config{Nmbd: n, Send: s, Texts: x}}
+	b.cmdLLM(context.Background(), 1, nil, true)
+	if s.name != "" || len(s.texts) != 1 {
+		t.Fatalf("failed summary: %+v", s)
 	}
 }
 

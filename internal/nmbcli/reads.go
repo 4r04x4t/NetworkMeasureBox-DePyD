@@ -94,6 +94,11 @@ func planFor(c call) webPlan {
 		return webPlan{paths: p, print: showScreen}
 	case "api":
 		return one(c.arg)
+	case "llm":
+		if c.arg == "fresh" {
+			return webPlan{paths: []string{"/api/dev/llm.md?fresh=1"}, print: showLLM}
+		}
+		return webPlan{paths: []string{"/api/dev/llm.md"}, print: showLLM}
 	}
 	return one(map[string]string{
 		"status": "/api/status", "speed results": "/api/speed/results", "outages": "/api/outages",
@@ -270,4 +275,20 @@ func oneLine(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// showLLM prints the AI summary's Markdown (the answer's JSON as it came with --json).
+func showLLM(d Deps, c call, bodies [][]byte) int {
+	var doc struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(bodies[0], &doc) != nil || doc.Text == "" {
+		return refuseAnswer(d, c)
+	}
+	if c.json {
+		_, _ = d.Stdout.Write(append(bytes.TrimSpace(bodies[0]), '\n'))
+		return ExitOK
+	}
+	_, _ = io.WriteString(d.Stdout, doc.Text)
+	return ExitOK
 }

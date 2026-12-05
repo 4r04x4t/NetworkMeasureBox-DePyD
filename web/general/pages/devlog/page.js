@@ -3,7 +3,8 @@
 // service's in-memory ring, scrubbed when written; GET /api/dev/log-levels the level in force of
 // each service; POST /api/dev/log-level {component, level, minutes} raises a level for a while
 // (minutes 0 resets; never saved); GET /api/dev/diagnostics.md the Markdown diagnostics file the
-// page downloads (package MISCGAPS c; masked on the box). The
+// page downloads (package MISCGAPS c; masked on the box); GET /api/dev/llm.md?fresh=1 the summary
+// for an AI helper (package LLMB; masked on the box). The
 // level buttons count the lines shown; "clear view" hides the lines read so far; the live tail
 // follows the status feed. Every value is text. GET /api/crashes lists the crashes nmbd found
 // at its start (masked first lines of the trace); POST /api/crashes/clear deletes the list.
@@ -31,6 +32,7 @@ function build() {
     svc: c.el('select'), q: c.el('input'), out: c.el('pre', 'log'), msg: c.el('p', 'notice'), missing: c.el('p', 'muted'),
     pause: c.el('button', '', c.t('devlog.pause')), dl: c.el('button', '', c.t('devlog.download')),
     clear: c.el('button', '', c.t('devlog.clear')), diag: c.el('button', '', c.t('devlog.diagnostics')),
+    llm: c.el('button', '', c.t('devlog.llm')),
     lvTable: c.el('tbody'), lvMsg: c.el('p', 'notice') };
   n.w = w;
   w.msg.setAttribute('role', 'alert');
@@ -46,7 +48,7 @@ function build() {
     w.levels[l] = b;
     pills.appendChild(b);
   }
-  for (const b of [w.pause, w.dl, w.clear, w.diag]) b.type = 'button';
+  for (const b of [w.pause, w.dl, w.clear, w.diag, w.llm]) b.type = 'button';
   w.svc.addEventListener('change', () => load());
   w.q.addEventListener('keyup', (e) => { if (e.key === 'Enter') load(); });
   w.pause.addEventListener('click', () => {
@@ -56,13 +58,14 @@ function build() {
   w.dl.addEventListener('click', () => download());
   w.clear.addEventListener('click', () => { w.clearedAt = lastTime(w.lines); render(); });
   w.diag.addEventListener('click', () => diagnostics());
+  w.llm.addEventListener('click', () => summary());
   const head = c.el('tr');
   for (const h of [c.t('common.service'), c.t('devlog.level_now'), c.t('devlog.until'), c.t('devlog.change')]) head.appendChild(c.el('th', '', h));
   c.add(c.root, c.el('h1', '', c.t('page.devlog.title')));
   c.rootCard(c.t('devlog.levels_title'), c.el('p', 'muted', c.t('devlog.levels_hint')),
     c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), w.lvTable)), w.lvMsg);
   c.rootCard(c.t('devlog.lines_title'), pills,
-    c.add(c.el('p'), w.svc, w.q, w.pause, w.dl, w.clear, w.diag), w.missing, w.msg, w.out);
+    c.add(c.el('p'), w.svc, w.q, w.pause, w.dl, w.clear, w.diag, w.llm), w.missing, w.msg, w.out);
   w.crash = c.el('pre', 'log');
   w.cmsg = c.el('p', 'notice');
   w.cmsg.setAttribute('role', 'alert');
@@ -215,6 +218,25 @@ function download() {
 
 function diagnostics() {
   return c.load('/api/dev/diagnostics.md', (v) => save('nmb-diagnostics-' + stamp() + '.md', 'text/markdown', c.str(v.text)), () => c.say(n.w.msg, 'devlog.unreachable'));
+}
+
+// summary downloads a fresh AI summary (GET /api/dev/llm.md?fresh=1, package LLMB): the box runs
+// its MTR, path MTU, STUN and DNS probes first, so the button waits for up to a minute.
+async function summary() {
+  const mine = c;
+  n.w.llm.disabled = true;
+  c.say(n.w.msg, 'devlog.llm_wait');
+  try {
+    const v = c.obj(await c.api('/api/dev/llm.md?fresh=1'));
+    if (c === mine && n) {
+      save('nmb-llm-summary-' + stamp() + '.md', 'text/markdown', c.str(v.text));
+      c.say(n.w.msg, '');
+    }
+  } catch (e) {
+    if (c === mine && n) c.say(n.w.msg, e.code === 'overloaded' ? 'devlog.llm_busy' : 'devlog.llm_failed');
+  } finally {
+    if (c === mine && n) n.w.llm.disabled = false;
+  }
 }
 
 // The live tail follows the status feed (update), at most once in LIVE_MS.

@@ -127,6 +127,7 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if err != nil {
 		return nil, err
 	}
+	g.box.p.llm.setTrace(traces) // the AI summary's latest traceroute (LLMB)
 	ports, portArea, err := newPortCheck(p.Clock)
 	if err != nil {
 		return nil, err

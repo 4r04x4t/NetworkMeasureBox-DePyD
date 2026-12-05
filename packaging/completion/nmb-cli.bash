@@ -9,13 +9,14 @@ _nmb_cli_words() {
 _nmb_cli() {
 	local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD - 1]} w
 	case "$prev" in
-	nmb-cli | --json | --web) w="status speed latest outages config report logs show api run update donate menu version help --json --web --help" ;;
+	nmb-cli | --json | --web) w="status speed latest outages config report llm logs show api run update donate menu version help --json --web --help" ;;
 	speed) w="run cancel results" ;;
 	config) w="list get set" ;;
 	latest) w="ookla cloudflare fastcom librespeed rtr iperf3 --json" ;;
 	show) w="home speed outages events settings network components box update logs iperf" ;;
 	api) w="/api/status /api/speed/results /api/outages /api/events /api/config /api/network/settings /api/system/components /api/box/info /api/update /api/dev/logs /api/iperf/servers /api/dev/log-levels /api/config/keys /api/system/updates /api/report/dossier" ;;
 	run) w="speed.run speed.cancel update.check update.apply config.set" ;;
+	llm) w="fresh --json" ;;
 	update) w="--apply --yes --json" ;;
 	--level) w="all trace debug info warn error" ;;
 	-n | --lines | --grep)
