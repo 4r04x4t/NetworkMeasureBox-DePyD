@@ -129,10 +129,10 @@ var ErrFolder = errors.New("auditlog: the folder is missing or not a private fol
 func ensureFolder(dir string) error {
 	fi, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := os.Mkdir(dir, dirMode); err != nil {
+		if err := os.Mkdir(dir, dirMode); err != nil { // 0700 under any umask: private
 			return errors.Join(ErrFolder, err)
 		}
-		fi, err = os.Lstat(dir)
+		return nil
 	}
 	if err != nil || !fi.IsDir() || fi.Mode().Perm()&0o077 != 0 {
 		return errors.Join(ErrFolder, err)
