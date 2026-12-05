@@ -23,7 +23,7 @@ func (p Places) storageArea(clk clock.Clock) area {
 			Disk:     func() *boxinfo.Disk { return boxinfo.DiskOf(p.StateRoot) },
 			Stores:   p.storeSizes,
 			Settings: func() storage.Settings { return storageSettings(boxConf{p}.stored()) },
-			Now:      clk.Wall, Audit: gp.Audit,
+			Clock:    clk, Audit: gp.Audit,
 		}
 		if st := historyOf(gp); st != nil {
 			d.Cleanup = func(ctx context.Context) (storage.Cleaned, error) {

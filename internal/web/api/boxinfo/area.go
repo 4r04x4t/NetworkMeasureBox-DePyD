@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"nmb/internal/clock"
 	"sync"
 	"time"
 
@@ -80,8 +81,8 @@ type Info struct {
 type Deps struct {
 	// Gather builds the facts (fulld: Gatherer.Gather).
 	Gather func(ctx context.Context) Info
-	// Now is the wall clock in Unix ms (the cache's age).
-	Now func() int64
+	// Clock gives the cache's age (wall time) and bounds the gathering.
+	Clock clock.Clock
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -100,7 +101,7 @@ type Area struct {
 
 // New makes the area.
 func New(d Deps) (*Area, error) {
-	if d.Gather == nil || d.Now == nil {
+	if d.Gather == nil || d.Clock == nil {
 		return nil, errors.New("boxinfo area: gather and now are needed")
 	}
 	return &Area{d: d}, nil
@@ -121,11 +122,11 @@ func (a *Area) serve(r *server.Request) server.Answer {
 func (a *Area) Get(ctx context.Context) Info {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	now := a.d.Now()
+	now := a.d.Clock.Wall().UnixMilli()
 	if a.ok && now >= a.at && now-a.at < cacheFor.Milliseconds() {
 		return a.last
 	}
-	ctx, cancel := context.WithTimeout(ctx, askBound)
+	ctx, cancel := a.d.Clock.WithTimeout(ctx, askBound)
 	defer cancel()
 	in := a.d.Gather(ctx)
 	if in.Addresses == nil {

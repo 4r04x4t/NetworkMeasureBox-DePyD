@@ -49,7 +49,7 @@ func newBed(t *testing.T, noDB bool) *bed {
 		Disk:     func() *boxinfo.Disk { return &boxinfo.Disk{TotalBytes: 100, FreeBytes: 40, UsedBytes: 60} },
 		Stores:   func() []area.Store { return nil },
 		Settings: func() area.Settings { k := int64(7); return area.Settings{KeepDays: &k} },
-		Now:      b.clk.Wall,
+		Clock:    b.clk,
 		Audit:    func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) },
 		Cleanup: func(context.Context) (area.Cleaned, error) {
 			b.cleans++
