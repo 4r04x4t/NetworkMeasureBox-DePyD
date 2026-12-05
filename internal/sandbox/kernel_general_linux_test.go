@@ -35,6 +35,11 @@ const noSeccompLine = "general child: no seccomp here"
 // answers ENOSYS) the test is recorded as not run; on amd64, which the gate runs on real
 // kernels only, that is a failure.
 func TestGeneralFilterOnTheKernel(t *testing.T) {
+	if raceOn {
+		// The race detector's runtime makes system calls of its own that the filter refuses; they
+		// are not the product's (CGO_ENABLED=0, no -race), so the child would test the build.
+		tier.NotRun(t, tier.TierUnit, "", tier.ReasonNotProductBuild, "race detector: its own system calls are not the product's")
+	}
 	for _, procs := range []string{"1", "4"} {
 		res := host.ReExec(t, "general-filter-"+procs, generalChild, host.WithEnv("GOMAXPROCS="+procs))
 		if host.InChild() {
