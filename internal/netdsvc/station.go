@@ -155,7 +155,7 @@ func (s *Server) wifiOpVerb(line []byte) []byte {
 	if s.Station == nil || d.Decode(&r) != nil || d.More() || !(isClientOp(r.Op) || r.Op == OpWifiScan || r.Op == OpWifiConnect || r.Op == OpWifiDisconnect) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), wifiOpBound)
+	ctx, cancel := s.Clock.WithTimeout(context.Background(), wifiOpBound)
 	defer cancel()
 	b, _ := json.Marshal(s.Station(ctx, r)) // plain types
 	return b

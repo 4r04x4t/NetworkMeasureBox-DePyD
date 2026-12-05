@@ -341,14 +341,14 @@ func (a *autoCtl) observe(ctx context.Context, in autoIn) automode.Obs {
 		ps.offer = false
 	} else if automode.ProbeDue(now, ps.lastOffer, !ps.asked, plugged, o.Carrier, o.Lease) && a.probe.Offer != nil {
 		ps.asked, ps.lastOffer = true, now
-		pctx, stop := context.WithTimeout(ctx, automode.ProbeEvery/2)
+		pctx, stop := a.clk.WithTimeout(ctx, automode.ProbeEvery/2)
 		got, err := a.probe.Offer(pctx, o.WAN, in.mac, in.self)
 		stop()
 		ps.offer = err == nil && got // an error is no answer; a lease or a later probe corrects it
 	}
 	o.Offer = ps.offer
 	if in.src.IsValid() && a.probe.Internet != nil {
-		ictx, stop := context.WithTimeout(ctx, internetWait)
+		ictx, stop := a.clk.WithTimeout(ctx, internetWait)
 		o.Internet = a.probe.Internet(ictx, in.src)
 		stop()
 	}

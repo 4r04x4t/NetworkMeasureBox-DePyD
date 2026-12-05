@@ -235,7 +235,7 @@ func TestSavedNetworks(t *testing.T) {
 // The verb line is checked: unknown fields and ops are refused.
 func TestWifiOpVerbClient(t *testing.T) {
 	b := newClientBed(t, false)
-	s := &Server{Station: b.sc.call}
+	s := &Server{Station: b.sc.call, Clock: b.clk}
 	if got := string(s.wifiOpVerb([]byte(`{"op":"wifi.join","ssid":"a","psk":"x"}`))); got != `{"refused":"bad_request"}` {
 		t.Fatalf("unknown field: %s", got)
 	}
