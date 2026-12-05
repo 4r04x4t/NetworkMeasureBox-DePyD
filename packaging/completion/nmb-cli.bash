@@ -13,7 +13,7 @@ _nmb_cli() {
 		return 0
 	fi
 	case "$prev" in
-	nmb-cli | --json | --web) w="status speed latest outages config report logs show api run update terms donate menu version help --json --web --help" ;;
+	nmb-cli | --json | --web) w="status speed latest outages config report llm logs show api run update terms donate menu version help --json --web --help" ;;
 	speed) w="run cancel results" ;;
 	config) w="list get set" ;;
 	terms) w="list show accept withdraw" ;;
@@ -21,6 +21,7 @@ _nmb_cli() {
 	show) w="home speed outages events settings network components box update logs iperf" ;;
 	api) w="/api/status /api/speed/results /api/outages /api/events /api/config /api/network/settings /api/system/components /api/box/info /api/update /api/dev/logs /api/iperf/servers /api/dev/log-levels /api/config/keys /api/system/updates /api/report/dossier" ;;
 	run) w="speed.run speed.cancel update.check update.apply config.set" ;;
+	llm) w="fresh --json" ;;
 	update) w="--apply --yes --json" ;;
 	--level) w="all trace debug info warn error" ;;
 	-n | --lines | --grep)

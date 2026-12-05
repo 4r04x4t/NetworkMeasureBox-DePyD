@@ -10,6 +10,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Jitter alert of the general build's bot (package GAPS-6; Python's bot/alerts.py check_latency_and_jitter): the probe minute's `jitter_us` is averaged over the targets and alerted on like the latency, under `telegram.alert_on_latency`, at `telegram.alert_jitter_threshold_ms` (default 30, now one of the bot settings nmbd hands the bot). 2 new bot texts in 11 languages. Bot alias `/htop` of `/tasks` (Python's). Gap list `docs/GAPS_2026-12-05.md` (Python vs native, field by field, with size). Tests `TestQualityJitter`, `TestCommandTable`.
 - `nmb-cli terms list|show|accept|withdraw ENGINE` for Ookla, RTR and OONI (owner, 2026-12-05): root only; accept prints the terms and takes a typed `yes` on a terminal only (`--yes` and pipes refused). It writes the very records of the web terms page, so page and CLI agree; Ookla's accept installs the pinned program when missing (as `nmbd --ookla-install`). nmbd logs each change through the new root verb `terms.note` as `cli_<engine>_accept` / `cli_<engine>_withdraw` / `cli_ookla_install` (cli_, not web_, so the log says which side changed the consent). Bash completion and docs/cli/nmb-cli.md updated.
+- Summary for AI, the full LLM bundle (package LLMB; Python's nmb/report/llm_bundle.py, owner 2026-12-05: "Summarize for LLM isn't comprehensive"): new package `internal/report/llmbundle` builds the Markdown section for section in Python's order from small collectors, each bounded in time (5 s; history 15 s; probes 35 s) and size (64 KiB a section, 512 KiB the file), each that fails says "not available: reason" and the rest is still made; a panic is a line, never a crash. The active probes (10-cycle MTR to 1.1.1.1 over the sandboxed ICMP datagram socket, path MTU at 1500/1492 bytes with the kernel's frag-needed answer, STUN to two servers from one socket for the mapping type, the DNS matrix gateway/1.1.1.1/8.8.8.8/9.9.9.9 cold and warm with the AD flag, the interception test to 192.0.2.53) run only for a fresh bundle, one bundle at a time (busy otherwise), and their results are reused for a minute. The whole text goes through the redactor's LLM profile (public addresses, MACs, sites, tailnet names masked; the settings' secret, personal, chat id, identifier and DDNS domain values replaced, comments dropped); the STUN mapping and the speed tests' client addresses are masked as exact values too. Reached by: web Developer log page button "Summary for AI" (`GET /api/dev/llm.md?fresh=1`, owner, rate-limited; 11 languages), bot `/ai` and `/llm` (owner's private chat, fresh, as a file; IPC verb `diag.llm`, 2 min), `nmb-cli llm [fresh]`. `/diag` keeps the diagnostics file. Tests: each collector on fixtures, a golden test of the whole fresh and passive bundle, a leak test with planted secrets, fuzz tests of the kernel-text, route, wireless, STUN and ICMP-error parsers. Router build unchanged (`!router`).
+
+  | Python section | Native section | State |
+  | :--- | :--- | :--- |
+  | 1 OS, hardware, thermal (uptime, load, temp, freq, storage, iowait, SoC, Pi model) | 1 | done |
+  | 1 throttling register (vcgencmd) | 1, from the firmware's sysfs file | done (no vcgencmd run) |
+  | 1 kernel storage I/O errors (dmesg) | 1 | not available: reading the kernel log needs CAP_SYSLOG |
+  | 1 deployment mode, TCP CC | 1 (active and configured mode) | done |
+  | 1.1 setup periods | 1.1 | done |
+  | 2.1 PHY speed/duplex/carrier/MTU/transitions | 2.1 from /sys/class/net | done |
+  | 2.1 auto-negotiation, EEE, pause frames, partner modes (ethtool) | 2.1 | not available: the ethtool ioctl is outside the seccomp filter |
+  | 2.2 counters and verdict | 2.2 | done |
+  | 2.3 multi-homing, ARP flux | 2.3 | done |
+  | 2.4 RPS/XPS | 2.4 | done |
+  | 2.4 offloads, irqbalance | 2.4 | not available: ethtool ioctl; no service manager is asked |
+  | 3 PMTU, PPPoE note | 3 | done (no answer is "unknown", never 1480) |
+  | 3 NAT/CGNAT/double NAT, STUN mapping | 3 | done |
+  | 3 GeoIP of the egress | - | not applicable: the native build keeps no GeoIP database |
+  | 4 interfaces, DNS interception | 4 | done |
+  | 4.1 Wi-Fi radio (RSSI, rates, channel/DFS, retries, missed beacons) | 4.1 | done |
+  | 4.1 guest Wi-Fi isolation probe | 4.1 | not applicable: no guest Wi-Fi client probe in the native build |
+  | 5 routes | 5 from /proc/net | done |
+  | 6 DNS settings, matrix, resolv.conf | 6 | done |
+  | 7 latest speed test, bufferbloat, CPU, contract, visibility | 7 | done |
+  | 7.1 last five runs | 7.1 | done |
+  | 7.2 speed statistics P5/median/P95 | 7.2 | done |
+  | 8 ping targets, loss pattern, explained windows, verdict | 8 | done |
+  | 9 MTR | 9 / 9.1 | done |
+  | 9.2 latest traceroute | 9.2 | done |
+  | 10 LAN vs WAN (iperf3) | 10 / 10.1 | done |
+  | 11 qdisc (tc) | 11 | not applicable: NMB shapes no traffic and runs no tc |
+  | 12 discovered devices | 12 from nmb-netd | done |
+  | 13 OONI | - | follow-up: not in this package |
+  | 14 events, outages, own actions | 14 (7 days, newest 40) | done |
+  | 14.1 frequent warnings | 14.1 | done |
+  | 15 sanitised config | 15 (root's file and the web override) | done |
+  | head: version, services, box id, time zone | head | done |
+  | PPP peers | - | not applicable: no PPP peer files are kept |
 - Collector-side retention of audit records (package AUDIT-2; brief S-13 6.4, Q-3): new `serve --audit-keep-days` (default 365, 0 keeps all) deletes, once a day, the audit records and conflicting records received before the cutoff, in current and rotated streams alike, and the row of a rotated stream closed before the cutoff whose records are all gone; a current stream keeps its row, so the box's next record still links. New `store.PruneAudit`, event `collector_audit_pruned`. Test `TestPruneAuditRetention`.
 - Remote log sink wired into nmbd (package AUDIT-2, the P-10 part; brief S-13 7.1, rule R-LOG): new package `internal/obs/remotewire` builds the collector sink while root's `[logging] remote_target = collector` and the collector is enabled, ready and has `share_diagnostics`, at `remote_level` (default info), posting with `client.LogsPoster` over the uploads' transport (same token, certificate check and pin); it is read again every 30 s and built again when any of these change, and handed to the daemon's log core (`svclog.SetRemote`) and to the audit chain (state folder `audit/`). `GET /api/collector` adds `logs.state` (`off`, `ok`, `collector_no_logs`, `remote_lost`, or the sink's own state), shown on the Remote page (5 new texts in 11 languages; whole UI 146417 B gzip, budget 150000). New owner route `POST /api/system/maintenance/mode` (`on`, `confirm: YES`): maintenance mode starts only after the collector acknowledged a `check` record, else 409 `maint_no_remote_target` or `maint_remote_unreachable`; the 30-second tick ends it with `remote_lost`. Fixed in the same step: the chain id is read without the chain's lock, so the sink can read it inside `Append` (it deadlocked). Tests `TestInteropNmbdMaintenanceMode` (nmbd wiring through the sink to the collector over verified TLS), `TestInteropNmbdRuleRLog`, `TestInteropNmbdPythonCollector`, `TestChainReadInsideEnqueue`.
 - Maintenance audit chain on the box (package AUDIT-2, the P-05 part; F-04c 3.8.1-3.8.3): new package `internal/obs/auditlog` writes the records as JSON lines in segments `<n>.jsonl` of a private folder (0700, files 0600, synced), each sealed with the F-04c 3.8.2 hash rule through the shared `wire.SealAudit` (no second copy of the rule) and linked by `prev`. The 128-bit chain id (`remote.NewAuditChainID`) is made once and stored beside the segments in `chain` (0600); a fresh install (no `chain` file) or a stored chain that cannot be read or does not link starts a new chain at seq 1, keeping the replaced segments as `old-<n>.jsonl`. A segment past 4 MiB starts the next with `segment_start`; past 16 MiB in all the oldest is dropped with a `check` record naming it. Every record goes to the remote sink in the same step (`AuditEnqueue`). Maintenance mode (`auditlog.Mode`) starts only after the sink confirmed a `check` record within 10 s, otherwise `maint_no_remote_target` or `maint_remote_unreachable`, and ends with `remote_lost` (as the closing record) when the collector refused the stream or a record waited 5 minutes. Tests `TestChainHashRule`, `TestChainIDMadeOnceAndKept`, `TestNewChainOnReinstall`, `TestNewChainWhenUnreadable`, `TestRotateAndDrop`, `TestEntryRefused`, `TestModeWaitsForAck`, `TestModeEndsOnRemoteLost`.

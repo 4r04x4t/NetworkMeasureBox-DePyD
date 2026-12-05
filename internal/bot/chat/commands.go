@@ -43,7 +43,7 @@ func commands() map[string]handler {
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
 		"sla":  (*Bot).cmdSLA,
-		"diag": (*Bot).cmdDiag, "ai": (*Bot).cmdDiag, "llm": (*Bot).cmdDiag, // package GAPS-4
+		"diag": (*Bot).cmdDiag, "ai": (*Bot).cmdLLM, "llm": (*Bot).cmdLLM, // packages GAPS-4, LLMB
 		"heal": (*Bot).cmdHeal, "audit": (*Bot).cmdAudit, "repair": (*Bot).cmdRepair, // package HEAL
 		"donate": (*Bot).cmdDonate, "support": (*Bot).cmdDonate,
 		"users": (*Bot).cmdUsers, // package BOT-LIVE

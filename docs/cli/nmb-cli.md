@@ -21,6 +21,7 @@ Commands:
   config get KEY       one setting
   config set KEY=VAL   change one setting (root)
   report               the measurement report (web API)
+  llm [fresh]          AI summary (Markdown); fresh runs MTR, PMTU, STUN, DNS
   logs [SERVICE]       log lines, newest last (-n N, --level L, --grep TEXT)
   show SCREEN          the data of one screen as JSON
   api PATH             GET one allow-listed /api path as JSON

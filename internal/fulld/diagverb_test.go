@@ -42,3 +42,13 @@ func TestDiagVerb(t *testing.T) {
 		t.Fatal("read twice")
 	}
 }
+
+// LLMB: diag.llm without a builder makes nothing; a made one is kept under the summary's name.
+func TestLLMVerb(t *testing.T) {
+	clk := fakeclock.New(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), nil)
+	for _, l := range []*llmLive{nil, {}} {
+		if _, err := (&History{clk: clk, llm: l}).makeLLM(context.Background(), nil); err == nil {
+			t.Fatal("made without a builder")
+		}
+	}
+}
