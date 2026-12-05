@@ -34,16 +34,16 @@ func (b *fakeBox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var in map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		if in["username"] != "admin" || in["password"] != testPW {
-			http.Error(w, `{"error":"login"}`, 401)
+			http.Error(w, `{"error":"login"}`, http.StatusUnauthorized)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "sid1"})
+		http.SetCookie(w, sessionCookie("sid1"))
 		_, _ = fmt.Fprintf(w, `{"csrf":"tok","must_change_password":%v}`, b.mustChange)
 	case r.URL.Path == "/api/auth/logout":
 		b.loggedOut = r.Header.Get(csrfHeader) == "tok"
 	default:
 		if c, err := r.Cookie(cookieName); err != nil || c.Value != "sid1" {
-			http.Error(w, "{}", 401)
+			http.Error(w, "{}", http.StatusUnauthorized)
 			return
 		}
 		_, _ = io.WriteString(w, map[string]string{"/api/config": `{"speedtest_interval":30,"web_port":8080}`,

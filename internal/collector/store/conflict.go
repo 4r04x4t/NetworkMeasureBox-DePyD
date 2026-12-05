@@ -18,7 +18,7 @@ import (
 // is refused with 507 conflict_limit_box.
 const MaxConflictsPerBox = 5000
 
-// ErrNoConflict: the box holds no conflict of that kind and id (row-swap).
+// ErrNoConflict means the box holds no conflict of that kind and id (row-swap).
 var ErrNoConflict = errors.New("store: no conflicting row of that kind and id")
 
 // The conflict kinds (row_conflict.kind; data, never text for a person).

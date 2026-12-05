@@ -112,7 +112,7 @@ type UploadSelect struct {
 // MaxSelected is the most uploads one selection may name (as --upload).
 const MaxSelected = 1000
 
-// ErrTooMany: the selection names more than MaxSelected uploads; narrow it.
+// ErrTooMany means the selection names more than MaxSelected uploads; narrow it.
 var ErrTooMany = errors.New("more than 1000 uploads match: narrow the selection")
 
 // UploadsMatching gives the ids of the uploads of uid that sel names, not yet removed.

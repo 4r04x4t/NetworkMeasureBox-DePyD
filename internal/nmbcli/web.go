@@ -160,7 +160,7 @@ func (w Web) get(ctx context.Context, s session, path string) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("bad web address")
 	}
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: s.cookie})
+	req.AddCookie(sessionCookie(s.cookie))
 	resp, err := w.Client.Do(req)
 	if err != nil {
 		return nil, errors.New("the web API does not answer")
@@ -184,7 +184,7 @@ func (w Web) logout(s session) {
 	if err != nil {
 		return
 	}
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: s.cookie})
+	req.AddCookie(sessionCookie(s.cookie))
 	req.Header.Set(csrfHeader, s.csrf)
 	if resp, err := w.Client.Do(req); err == nil {
 		_ = resp.Body.Close()
@@ -194,4 +194,10 @@ func (w Web) logout(s session) {
 // keyName is a setting's API name: lower-case letters, digits, '_' and '.', 1..64.
 func keyName(s string) bool {
 	return s != "" && len(s) <= 64 && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789_.") == ""
+}
+
+// sessionCookie is the session cookie the CLI sends back. A request carries only the name and the
+// value; the attributes are set so that the value is never mistaken for a cookie to set.
+func sessionCookie(v string) *http.Cookie {
+	return &http.Cookie{Name: cookieName, Value: v, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
 }
