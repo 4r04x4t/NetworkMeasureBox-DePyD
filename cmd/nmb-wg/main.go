@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"time"
 
@@ -43,7 +44,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stderr, usage)
 		return 2
 	}
-	rep, err := ctlproto.Call(context.Background(), svc.SocketPath, r, time.Now().Add(15*time.Second))
+	rep, err := ctlproto.Call(context.Background(), svc.SocketPath, r, clock.New(nil, nil).Wall().Add(15*time.Second))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "nmb-wg: the service does not answer: %v\n", err)
 		return 1

@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"nmb/internal/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,10 +49,12 @@ const (
 )
 
 // Machine is the real System: fixed programs, fixed arguments, no shell, an empty environment.
-type Machine struct{}
+type Machine struct {
+	Clock clock.Clock // bounds each program and the DNS ask; the box's wall time
+}
 
-func run(prog string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+func (m Machine) run(prog string, args ...string) ([]byte, error) {
+	ctx, cancel := m.Clock.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed absolute programs; arguments from allow-lists
 	cmd.Env = []string{"LC_ALL=C"}
@@ -77,10 +80,10 @@ func (l *limited) Write(p []byte) (int, error) {
 }
 
 // Services reads each allow-listed unit's LoadState, ActiveState, MemoryCurrent and CPUUsageNSec.
-func (Machine) Services() []Service {
+func (m Machine) Services() []Service {
 	var out []Service
 	for _, u := range Units() {
-		b, err := run(systemctl, "show", "-p", "LoadState", "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "CPUUsageNSec", "--", u)
+		b, err := m.run(systemctl, "show", "-p", "LoadState", "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "CPUUsageNSec", "--", u)
 		s := Service{Unit: u, Active: "unknown"}
 		if err == nil {
 			s = ServiceOf(u, ParseShow(b))
@@ -144,16 +147,16 @@ func wordOK(s string) bool {
 }
 
 // Restart restarts an allow-listed unit (checked again here).
-func (Machine) Restart(unit string) error {
+func (m Machine) Restart(unit string) error {
 	if !UnitAllowed(unit) {
 		return ErrWant
 	}
-	_, err := run(systemctl, "restart", "--", unit)
+	_, err := m.run(systemctl, "restart", "--", unit)
 	return err
 }
 
 // Disks is the free room of the fixed folders that exist.
-func (Machine) Disks() []Disk {
+func (m Machine) Disks() []Disk {
 	mi, _ := readBounded(mountinfoPath) // without it statfs alone decides
 	var out []Disk
 	for _, p := range diskPaths() {
@@ -206,8 +209,8 @@ func readOnlyImage(st *syscall.Statfs_t) bool {
 }
 
 // TimeSync is timedatectl's NTPSynchronized: yes, no or unknown.
-func (Machine) TimeSync() string {
-	b, err := run(timedatectl, "show", "-p", "NTPSynchronized", "--value")
+func (m Machine) TimeSync() string {
+	b, err := m.run(timedatectl, "show", "-p", "NTPSynchronized", "--value")
 	switch strings.TrimSpace(string(b)) {
 	case "yes":
 		return "yes"
@@ -220,8 +223,8 @@ func (Machine) TimeSync() string {
 }
 
 // DNS resolves a fixed name through the box's resolver.
-func (Machine) DNS() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func (m Machine) DNS() string {
+	ctx, cancel := m.Clock.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if addrs, err := net.DefaultResolver.LookupHost(ctx, dnsProbeName); err == nil && len(addrs) > 0 {
 		return "ok"
@@ -230,7 +233,7 @@ func (Machine) DNS() string {
 }
 
 // ReadSysctl reads an allow-listed key.
-func (Machine) ReadSysctl(key string) (string, error) {
+func (m Machine) ReadSysctl(key string) (string, error) {
 	p := ProcPath(key)
 	if p == "" {
 		return "", ErrSysctl
@@ -244,7 +247,7 @@ func (Machine) ReadSysctl(key string) (string, error) {
 
 // WriteSysctl writes an allow-listed key (the value was checked by the caller: an allow-listed
 // value, or the backup the helper read itself).
-func (Machine) WriteSysctl(key, value string) error {
+func (m Machine) WriteSysctl(key, value string) error {
 	p := ProcPath(key)
 	if p == "" || strings.ContainsAny(value, "\n\x00") || len(value) > 128 {
 		return ErrSysctl
@@ -264,9 +267,9 @@ var (
 
 // Drivers reads this boot's kernel messages for missing firmware and the PCI and USB devices
 // without a driver.
-func (Machine) Drivers() Drivers {
+func (m Machine) Drivers() Drivers {
 	d := Drivers{MissingFirmware: []string{}, Unbound: []Device{}}
-	if b, err := run(journalctl, "-k", "-b", "-o", "cat", "--no-pager"); err == nil {
+	if b, err := m.run(journalctl, "-k", "-b", "-o", "cat", "--no-pager"); err == nil {
 		d.MissingFirmware = MissingFirmware(b)
 	}
 	for _, bus := range []string{"pci", "usb"} {
@@ -335,7 +338,7 @@ func ModaliasOK(s string) bool {
 }
 
 // Now is the wall time in Unix seconds.
-func (Machine) Now() int64 { return time.Now().Unix() }
+func (m Machine) Now() int64 { return m.Clock.Wall().Unix() }
 
 func readBounded(p string) ([]byte, error) {
 	f, err := os.Open(p) // #nosec G304 -- fixed paths of this package
