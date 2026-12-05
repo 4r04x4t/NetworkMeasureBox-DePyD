@@ -54,6 +54,21 @@ func testDNSFallbackRestore(t *testing.T, b *bed) {
 	if w := b.do("POST", "/api/network/dns/fallback", pw, true); w.Code != 400 || !strings.Contains(w.Body.String(), "no_fallback") || sets() != 0 {
 		t.Fatalf("no fallback: %d %s", w.Code, w.Body)
 	}
+	checkDNSFallbackSets(t, b, pw)
+	w := b.do("POST", "/api/network/dns/restore", pw, true)
+	q := b.nets[len(b.nets)-1]
+	if w.Code != 200 || q.Op != "set" || len(q.Values) != 3 || q.Values["dns_mode"] != "" || q.Values["dns_primary"] != "" {
+		t.Fatalf("restore: %d %s %+v", w.Code, w.Body, q)
+	}
+	if last := b.audits[len(b.audits)-1]; !strings.Contains(last, area.RouteDNSRestore) {
+		t.Fatalf("audit: %s", last)
+	}
+}
+
+// checkDNSFallbackSets: the fallback takes the first two valid servers of the list, or the default
+// list when it is unset.
+func checkDNSFallbackSets(t *testing.T, b *bed, pw string) {
+	t.Helper()
 	b.nreply = area.NetReply{Applied: true, Values: map[string]string{"dns_fallback_servers": "bad, 192.0.2.1 ,2001:db8::1,192.0.2.3"}}
 	w := b.do("POST", "/api/network/dns/fallback", pw, true)
 	q := b.nets[len(b.nets)-1]
@@ -63,13 +78,5 @@ func testDNSFallbackRestore(t *testing.T, b *bed) {
 	b.nreply = area.NetReply{Applied: true, Values: map[string]string{}} // unset: the default list
 	if w := b.do("POST", "/api/network/dns/fallback", pw, true); w.Code != 200 || b.nets[len(b.nets)-1].Values["dns_primary"] == "" {
 		t.Fatalf("default list: %d %s %+v", w.Code, w.Body, b.nets[len(b.nets)-1])
-	}
-	w = b.do("POST", "/api/network/dns/restore", pw, true)
-	q = b.nets[len(b.nets)-1]
-	if w.Code != 200 || q.Op != "set" || len(q.Values) != 3 || q.Values["dns_mode"] != "" || q.Values["dns_primary"] != "" {
-		t.Fatalf("restore: %d %s %+v", w.Code, w.Body, q)
-	}
-	if last := b.audits[len(b.audits)-1]; !strings.Contains(last, area.RouteDNSRestore) {
-		t.Fatalf("audit: %s", last)
 	}
 }

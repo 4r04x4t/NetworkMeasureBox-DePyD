@@ -26,8 +26,26 @@ func TestMACRoutes(t *testing.T) {
 	if w := b.do("GET", "/api/network/mac", "", false); w.Code < 400 || strings.Contains(w.Body.String(), `"mac"`) {
 		t.Fatalf("no WAN: %d %s", w.Code, w.Body)
 	}
-	asked := len(b.nets)
 	body := func(mac string) string { return `{"mac":"` + mac + `","current_password":"` + password + `"}` }
+	checkMACRefused(t, b, body)
+	b.nreply = area.NetReply{Applied: true, ConfirmBy: 9}
+	for _, mac := range []string{"02:11:22:33:44:55", ""} {
+		w := b.do("POST", "/api/network/mac", body(mac), true)
+		q := b.nets[len(b.nets)-1]
+		if w.Code != 200 || q.Op != "set" || len(q.Values) != 1 || q.Values["wan_mac"] != mac || !strings.Contains(w.Body.String(), `"change_id":"id1"`) {
+			t.Fatalf("set %q: %d %s %+v", mac, w.Code, w.Body, q)
+		}
+	}
+	if last := b.audits[len(b.audits)-1]; !strings.Contains(last, area.RouteMACSet) || strings.Contains(last, "02:11") {
+		t.Fatalf("audit: %s", last)
+	}
+}
+
+// checkMACRefused: no CSRF, a multicast, zero or badly formed address and a wrong password are
+// refused before nmb-netd is asked.
+func checkMACRefused(t *testing.T, b *bed, body func(string) string) {
+	t.Helper()
+	asked := len(b.nets)
 	if w := b.do("POST", "/api/network/mac", body("02:11:22:33:44:55"), false); errCode(w) != server.CodeCSRF {
 		t.Fatalf("no CSRF: %d %s", w.Code, w.Body)
 	}
@@ -41,16 +59,5 @@ func TestMACRoutes(t *testing.T) {
 	}
 	if len(b.nets) != asked {
 		t.Fatalf("netd asked before the checks: %+v", b.nets[asked:])
-	}
-	b.nreply = area.NetReply{Applied: true, ConfirmBy: 9}
-	for _, mac := range []string{"02:11:22:33:44:55", ""} {
-		w := b.do("POST", "/api/network/mac", body(mac), true)
-		q := b.nets[len(b.nets)-1]
-		if w.Code != 200 || q.Op != "set" || len(q.Values) != 1 || q.Values["wan_mac"] != mac || !strings.Contains(w.Body.String(), `"change_id":"id1"`) {
-			t.Fatalf("set %q: %d %s %+v", mac, w.Code, w.Body, q)
-		}
-	}
-	if last := b.audits[len(b.audits)-1]; !strings.Contains(last, area.RouteMACSet) || strings.Contains(last, "02:11") {
-		t.Fatalf("audit: %s", last)
 	}
 }

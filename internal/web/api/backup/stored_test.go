@@ -62,6 +62,14 @@ func TestStored(t *testing.T) {
 		t.Fatal("a save without a session")
 	}
 	b.signIn()
+	checkSaveRotates(t, b)
+	checkGetDelete(t, b)
+}
+
+// checkSaveRotates: saves fill the slots, then overwrite the oldest; no stored file holds a
+// secret.
+func checkSaveRotates(t *testing.T, b *bed) {
+	t.Helper()
 	for i := 1; i <= backup.MaxStored+1; i++ {
 		w := b.do("/api/backup/stored/save", `{}`)
 		want := i
@@ -77,6 +85,12 @@ func TestStored(t *testing.T) {
 			t.Fatalf("%s holds a secret or a wrong name", name)
 		}
 	}
+}
+
+// checkGetDelete: a stored backup is read back without secrets, bad slots are refused, a deleted
+// slot is gone from the list.
+func checkGetDelete(t *testing.T, b *bed) {
+	t.Helper()
 	w := b.do("/api/backup/stored/get", `{"slot":2}`)
 	if _, err := backup.Parse(w.Body.Bytes()); w.Code != 200 || err != nil || strings.Contains(w.Body.String(), "secretvalue") {
 		t.Fatalf("get: %d %v %s", w.Code, err, w.Body)
@@ -117,6 +131,19 @@ func TestReset(t *testing.T) {
 	if w := b.do("/api/backup/reset", `{"current_password":"wrong","confirm":"RESET","history":true,"login":true}`); errCode(w) != server.CodeBadCredentials || b.erased != 0 || len(b.root) != 0 || len(b.files.m) != 1 {
 		t.Fatalf("wrong password: %d %s", w.Code, w.Body)
 	}
+	checkResetRuns(t, b)
+	if len(b.root) != 2 || strings.Join(b.root[1], ",") != "login,vpn" {
+		t.Fatalf("root parts %v", b.root)
+	}
+	if last := b.audits[len(b.audits)-1]; last != "web_factory_reset:backup.reset,backup:3,overrides:done,history:at_restart,stored:done,login:requested,restart:requested" {
+		t.Fatalf("%v", b.audits)
+	}
+}
+
+// checkResetRuns: a plain reset keeps the history, the stored backups and the login; a full one
+// clears what was ticked and hands the parts to the root helper.
+func checkResetRuns(t *testing.T, b *bed) {
+	t.Helper()
 	w := b.do("/api/backup/reset", `{"current_password":"`+password+`","confirm":"RESET"}`)
 	want := `{"backup":2,"overrides":"done","history":"skipped","stored":"skipped","login":"skipped","cleared":[],"restart":"requested"}`
 	if w.Code != 200 || w.Body.String() != want || len(b.written) != 1 || b.written[0] != "" || len(b.files.m) != 2 || b.ownLogin != 0 {
@@ -126,12 +153,6 @@ func TestReset(t *testing.T) {
 	want = `{"backup":3,"overrides":"done","history":"at_restart","stored":"done","login":"requested","cleared":["login","vpn"],"restart":"requested"}`
 	if w.Code != 200 || w.Body.String() != want || b.erased != 1 || len(b.files.m) != 1 || b.files.m[backup.SlotName(3)] == nil || b.ownLogin != 1 {
 		t.Fatalf("full: %d %s", w.Code, w.Body)
-	}
-	if len(b.root) != 2 || strings.Join(b.root[1], ",") != "login,vpn" {
-		t.Fatalf("root parts %v", b.root)
-	}
-	if last := b.audits[len(b.audits)-1]; last != "web_factory_reset:backup.reset,backup:3,overrides:done,history:at_restart,stored:done,login:requested,restart:requested" {
-		t.Fatalf("%v", b.audits)
 	}
 }
 

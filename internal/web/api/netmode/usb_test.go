@@ -32,6 +32,18 @@ func TestUSBRoutes(t *testing.T) {
 	if len(b.nets) != 0 {
 		t.Fatalf("a refused save reached nmb-netd: %+v", b.nets)
 	}
+	checkUSBSaveDisconnect(t, b, save)
+	b.nreply = area.NetReply{Values: map[string]string{"usb_uplink.enabled": "true", "gateway_ip": "10.0.0.1"}}
+	w := b.do("GET", "/api/usb-uplink/status", "", false)
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"part":"usb_uplink"`) || !strings.Contains(body, `"enabled":"true"`) || strings.Contains(body, "gateway_ip") {
+		t.Fatalf("status: %d %s", w.Code, body)
+	}
+}
+
+// checkUSBSaveDisconnect: save sends the three usb_uplink values, disconnect only enabled=false,
+// audited.
+func checkUSBSaveDisconnect(t *testing.T, b *bed, save string) {
+	t.Helper()
 	b.nreply = area.NetReply{Applied: true, ConfirmBy: 9}
 	w := b.do("POST", "/api/usb-uplink/save", save, true)
 	q := b.nets[len(b.nets)-1]
@@ -42,11 +54,6 @@ func TestUSBRoutes(t *testing.T) {
 	q = b.nets[len(b.nets)-1]
 	if w.Code != 200 || len(q.Values) != 1 || q.Values["usb_uplink.enabled"] != "false" || !strings.Contains(b.audits[len(b.audits)-1], area.RouteUSBDisconnect) {
 		t.Fatalf("disconnect: %d %s %+v %v", w.Code, w.Body, q, b.audits)
-	}
-	b.nreply = area.NetReply{Values: map[string]string{"usb_uplink.enabled": "true", "gateway_ip": "10.0.0.1"}}
-	w = b.do("GET", "/api/usb-uplink/status", "", false)
-	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"part":"usb_uplink"`) || !strings.Contains(body, `"enabled":"true"`) || strings.Contains(body, "gateway_ip") {
-		t.Fatalf("status: %d %s", w.Code, body)
 	}
 }
 
@@ -62,6 +69,22 @@ func TestShareRoutes(t *testing.T) {
 	if w := b.do("POST", "/api/wifi-share/save", save, false); errCode(w) != server.CodeCSRF {
 		t.Fatalf("no CSRF: %d", w.Code)
 	}
+	checkShareRefused(t, b)
+	b.nreply = area.NetReply{Applied: true}
+	w := b.do("POST", "/api/wifi-share/save", save, true)
+	q := b.nets[len(b.nets)-1]
+	if w.Code != 200 || q.Op != "set" || q.Values["wifi_share.enabled"] != "true" || q.Values["wifi_share.lan_interface"] != "eth0" || q.Values["wifi_share.address"] != "192.168.80.1/24" || !strings.Contains(b.audits[len(b.audits)-1], area.RouteShareSave) {
+		t.Fatalf("save: %d %s %+v", w.Code, w.Body, q)
+	}
+	if w := b.do("GET", "/api/wifi-share/status", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"part":"wifi_share"`) {
+		t.Fatalf("status: %d %s", w.Code, w.Body)
+	}
+}
+
+// checkShareRefused: bad values, a badly formed address and an empty change are refused before
+// nmb-netd is asked.
+func checkShareRefused(t *testing.T, b *bed) {
+	t.Helper()
 	for _, bad := range []string{`{"current_password":"wrong","enabled":"true"}`, `{"current_password":"x","lan_interface":"a b"}`, `{"current_password":"x","address":"10.0.0.1/8"}`} {
 		if w := b.do("POST", "/api/wifi-share/save", bad, true); w.Code < 400 {
 			t.Fatalf("%s: %d", bad, w.Code)
@@ -74,14 +97,5 @@ func TestShareRoutes(t *testing.T) {
 	}
 	if w := b.do("POST", "/api/wifi-share/save", `{"current_password":"`+password+`"}`, true); errCode(w) != server.CodeMissingField || len(b.nets) != 0 {
 		t.Fatalf("nothing to change: %d %+v", w.Code, b.nets)
-	}
-	b.nreply = area.NetReply{Applied: true}
-	w := b.do("POST", "/api/wifi-share/save", save, true)
-	q := b.nets[len(b.nets)-1]
-	if w.Code != 200 || q.Op != "set" || q.Values["wifi_share.enabled"] != "true" || q.Values["wifi_share.lan_interface"] != "eth0" || q.Values["wifi_share.address"] != "192.168.80.1/24" || !strings.Contains(b.audits[len(b.audits)-1], area.RouteShareSave) {
-		t.Fatalf("save: %d %s %+v", w.Code, w.Body, q)
-	}
-	if w := b.do("GET", "/api/wifi-share/status", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"part":"wifi_share"`) {
-		t.Fatalf("status: %d %s", w.Code, w.Body)
 	}
 }

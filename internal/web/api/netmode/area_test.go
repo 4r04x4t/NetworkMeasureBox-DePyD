@@ -162,29 +162,35 @@ func TestModeAreaCalls(t *testing.T) {
 
 // The settings: owner, CSRF and the password before nmb-netd is asked; only the sent keys go;
 // the password is never answered; refusals name their key.
-func TestSettingsArea(t *testing.T) {
-	b := newBed(t)
-	b.signIn()
-	b.nreply = area.NetReply{Values: map[string]string{"gateway_ip": "10.0.0.1", "pppoe_password": "set"}, Locked: []string{"wan_proto"}}
-	if w := b.do("GET", "/api/network/settings", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"locked":["wan_proto"]`) {
-		t.Fatalf("get: %d %s", w.Code, w.Body)
-	}
-	set := `{"gateway_ip":"10.1.0.1","pppoe_password":"pw on the wire","current_password":"` + password + `"}`
-	if w := b.do("POST", "/api/network/settings", set, false); errCode(w) != server.CodeCSRF {
-		t.Fatalf("no CSRF: %d %s", w.Code, w.Body)
-	}
-	if w := b.do("POST", "/api/network/settings", strings.Replace(set, password, "wrong", 1), true); errCode(w) != server.CodeBadCredentials {
-		t.Fatalf("wrong password: %d %s", w.Code, w.Body)
-	}
-	if w := b.do("POST", "/api/network/settings", `{"current_password":"`+password+`"}`, true); w.Code != 400 {
-		t.Fatalf("nothing to change: %d %s", w.Code, w.Body)
-	}
-	if w := b.do("POST", "/api/network/settings", `{"lag_mode":"x","current_password":"`+password+`"}`, true); w.Code != 400 {
-		t.Fatalf("unknown member: %d %s", w.Code, w.Body)
+// checkSettingsRefused: no CSRF, a wrong password, nothing to change and an unknown member are
+// refused before netd is asked.
+func checkSettingsRefused(t *testing.T, b *bed, set string) {
+	t.Helper()
+	cur := `"current_password":"` + password + `"`
+	for _, c := range []struct {
+		name, body string
+		csrf       bool
+		ok         func(*httptest.ResponseRecorder) bool
+	}{
+		{"no CSRF", set, false, func(w *httptest.ResponseRecorder) bool { return errCode(w) == server.CodeCSRF }},
+		{"wrong password", strings.Replace(set, password, "wrong", 1), true,
+			func(w *httptest.ResponseRecorder) bool { return errCode(w) == server.CodeBadCredentials }},
+		{"nothing to change", "{" + cur + "}", true, func(w *httptest.ResponseRecorder) bool { return w.Code == 400 }},
+		{"unknown member", `{"lag_mode":"x",` + cur + "}", true, func(w *httptest.ResponseRecorder) bool { return w.Code == 400 }},
+	} {
+		if w := b.do("POST", "/api/network/settings", c.body, c.csrf); !c.ok(w) {
+			t.Fatalf("%s: %d %s", c.name, w.Code, w.Body)
+		}
 	}
 	if len(b.nets) != 1 {
 		t.Fatalf("netd asked before the checks: %+v", b.nets)
 	}
+}
+
+// checkSettingsSet: an accepted change reaches netd with its values; neither the answer nor the
+// audit holds a value.
+func checkSettingsSet(t *testing.T, b *bed, set string) {
+	t.Helper()
 	b.nreply = area.NetReply{Applied: true, ConfirmBy: 9}
 	w := b.do("POST", "/api/network/settings", set, true)
 	q := b.nets[len(b.nets)-1]
@@ -197,6 +203,18 @@ func TestSettingsArea(t *testing.T) {
 			t.Fatalf("audit holds a value: %s", a)
 		}
 	}
+}
+
+func TestSettingsArea(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	b.nreply = area.NetReply{Values: map[string]string{"gateway_ip": "10.0.0.1", "pppoe_password": "set"}, Locked: []string{"wan_proto"}}
+	if w := b.do("GET", "/api/network/settings", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"locked":["wan_proto"]`) {
+		t.Fatalf("get: %d %s", w.Code, w.Body)
+	}
+	set := `{"gateway_ip":"10.1.0.1","pppoe_password":"pw on the wire","current_password":"` + password + `"}`
+	checkSettingsRefused(t, b, set)
+	checkSettingsSet(t, b, set)
 	if w := b.do("POST", "/api/network/settings/confirm", `{"change_id":"id1"}`, true); w.Code != 200 || b.nets[len(b.nets)-1].Op != "confirm" {
 		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
