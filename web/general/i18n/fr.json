@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "Le boîtier n'a pas encore d'identifiant.",
   "remote.co_s_unreachable": "Le collecteur n'a pas pu être joint.",
   "remote.co_s_cert": "Le certificat du collecteur ne correspond pas à l'empreinte.",
+  "remote.co_s_untrusted": "Le certificat du collecteur n'est pas reconnu ; pour un certificat auto-signé, saisissez son empreinte.",
   "remote.co_s_token_refused": "Le collecteur a refusé le jeton ; l'envoi attend que vous le changiez ou appuyiez sur Envoyer maintenant.",
   "remote.co_s_bound": "Le collecteur connaît ce boîtier avec un autre jeton.",
   "remote.co_s_refused": "Le collecteur a refusé l'envoi.",

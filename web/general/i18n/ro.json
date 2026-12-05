@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "Cutia nu are încă un identificator.",
   "remote.co_s_unreachable": "Colectorul nu a putut fi contactat.",
   "remote.co_s_cert": "Certificatul colectorului nu corespunde amprentei.",
+  "remote.co_s_untrusted": "Certificatul colectorului nu este de încredere; pentru unul autosemnat, introduceți amprenta.",
   "remote.co_s_token_refused": "Colectorul a refuzat tokenul; trimiterea așteaptă până îl schimbați sau apăsați Trimite acum.",
   "remote.co_s_bound": "Colectorul cunoaște această cutie cu alt token.",
   "remote.co_s_refused": "Colectorul a refuzat trimiterea.",

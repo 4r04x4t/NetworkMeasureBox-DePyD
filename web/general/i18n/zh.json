@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "盒子还没有标识。",
   "remote.co_s_unreachable": "无法连接收集器。",
   "remote.co_s_cert": "收集器的证书与指纹不符。",
+  "remote.co_s_untrusted": "收集器的证书不受信任；如为自签名证书，请填写其指纹。",
   "remote.co_s_token_refused": "收集器拒绝了令牌；更改令牌或点击“立即发送”前不会再发送。",
   "remote.co_s_bound": "收集器以另一个令牌识别此盒子。",
   "remote.co_s_refused": "收集器拒绝了上传。",

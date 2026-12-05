@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "The box has no id yet.",
   "remote.co_s_unreachable": "The collector could not be reached.",
   "remote.co_s_cert": "The collector's certificate does not match the fingerprint.",
+  "remote.co_s_untrusted": "The collector's certificate is not trusted; enter its fingerprint to pin a self-signed one.",
   "remote.co_s_token_refused": "The collector refused the token; sending waits until you change it or press Send now.",
   "remote.co_s_bound": "The collector knows this box with another token.",
   "remote.co_s_refused": "The collector refused the upload.",

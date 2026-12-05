@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "La caja aún no tiene identificador.",
   "remote.co_s_unreachable": "No se pudo contactar con el recolector.",
   "remote.co_s_cert": "El certificado del recopilador no coincide con la huella.",
+  "remote.co_s_untrusted": "El certificado del recopilador no es de confianza; para uno autofirmado, introduce su huella.",
   "remote.co_s_token_refused": "El recolector rechazó el token; no se envía hasta que lo cambie o pulse Enviar ahora.",
   "remote.co_s_bound": "El recolector conoce esta caja con otro token.",
   "remote.co_s_refused": "El recolector rechazó el envío.",

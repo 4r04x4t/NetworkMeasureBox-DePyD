@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "A caixa ainda não tem identificador.",
   "remote.co_s_unreachable": "Não foi possível contactar o coletor.",
   "remote.co_s_cert": "O certificado do coletor não corresponde à impressão digital.",
+  "remote.co_s_untrusted": "O certificado do coletor não é de confiança; para um autoassinado, introduza a impressão digital.",
   "remote.co_s_token_refused": "O coletor recusou o token; o envio espera até o alterar ou premir Enviar agora.",
   "remote.co_s_bound": "O coletor conhece esta caixa com outro token.",
   "remote.co_s_refused": "O coletor recusou o envio.",

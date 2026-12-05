@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "Die Box hat noch keine Kennung.",
   "remote.co_s_unreachable": "Der Collector war nicht erreichbar.",
   "remote.co_s_cert": "Das Zertifikat des Sammlers passt nicht zum Fingerabdruck.",
+  "remote.co_s_untrusted": "Das Zertifikat des Sammlers ist nicht vertrauenswürdig; für ein selbst signiertes den Fingerabdruck eintragen.",
   "remote.co_s_token_refused": "Der Collector hat den Token abgelehnt; gesendet wird erst wieder nach einer Änderung oder mit Jetzt senden.",
   "remote.co_s_bound": "Der Collector kennt diese Box mit einem anderen Token.",
   "remote.co_s_refused": "Der Collector hat den Upload abgelehnt.",

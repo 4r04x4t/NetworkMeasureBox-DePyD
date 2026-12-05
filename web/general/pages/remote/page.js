@@ -85,7 +85,8 @@ function buildCollector() {
 
 function coStateText(st) {
   const texts = { ok: c.t('remote.co_s_ok'), off: c.t('common.dd_r_off'), not_configured: c.t('remote.co_s_not_configured'),
-    no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), certificate_refused: c.t('remote.co_s_cert'), token_refused: c.t('remote.co_s_token_refused'),
+    no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), certificate_refused: c.t('remote.co_s_cert'),
+    certificate_untrusted: c.t('remote.co_s_untrusted'), token_refused: c.t('remote.co_s_token_refused'),
     bound_to_other_token: c.t('remote.co_s_bound'), refused: c.t('remote.co_s_refused'), too_large: c.t('remote.co_s_too_large'),
     rate_limited: c.t('remote.co_s_rate_limited'), storage_refused: c.t('remote.co_s_storage_refused'),
     bad_answer: c.t('remote.co_s_bad_answer'), redirect_refused: c.t('remote.co_s_redirect_refused'),

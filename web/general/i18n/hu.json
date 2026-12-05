@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "A doboznak még nincs azonosítója.",
   "remote.co_s_unreachable": "A gyűjtő nem volt elérhető.",
   "remote.co_s_cert": "A gyűjtő tanúsítványa nem egyezik az ujjlenyomattal.",
+  "remote.co_s_untrusted": "A gyűjtő tanúsítványa nem megbízható; saját aláírásúhoz add meg az ujjlenyomatát.",
   "remote.co_s_token_refused": "A gyűjtő elutasította a tokent; a küldés addig vár, amíg meg nem változtatja vagy meg nem nyomja a Küldés most gombot.",
   "remote.co_s_bound": "A gyűjtő ezt a dobozt másik tokennel ismeri.",
   "remote.co_s_refused": "A gyűjtő elutasította a feltöltést.",

@@ -1147,6 +1147,7 @@
   "remote.co_s_no_box_id": "Il box non ha ancora un identificativo.",
   "remote.co_s_unreachable": "Il collettore non è raggiungibile.",
   "remote.co_s_cert": "Il certificato del raccoglitore non corrisponde all'impronta.",
+  "remote.co_s_untrusted": "Il certificato del raccoglitore non è attendibile; per uno autofirmato inserisci la sua impronta.",
   "remote.co_s_token_refused": "Il collettore ha rifiutato il token; l'invio attende finché non lo cambi o premi Invia ora.",
   "remote.co_s_bound": "Il collettore conosce questo box con un altro token.",
   "remote.co_s_refused": "Il collettore ha rifiutato l'invio.",
