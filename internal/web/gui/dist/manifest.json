@@ -75,10 +75,10 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"62f400ea42db\""
   },
-  "/assets/p.lanwan.4cb6d58870c0.js": {
-   "file": "assets/p.lanwan.4cb6d58870c0.js.gz",
+  "/assets/p.lanwan.99ba5653a1a5.js": {
+   "file": "assets/p.lanwan.99ba5653a1a5.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"4cb6d58870c0\""
+   "etag": "\"99ba5653a1a5\""
   },
   "/assets/p.mail.1effc225003a.js": {
    "file": "assets/p.mail.1effc225003a.js.gz",
@@ -625,57 +625,57 @@
   "de": {
    "file": "shell/de.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"bb5d4d72cceb\""
+   "etag": "\"1d9c4ac2f1a8\""
   },
   "en": {
    "file": "shell/en.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"45703bd7fc42\""
+   "etag": "\"0ea1991dffa3\""
   },
   "es": {
    "file": "shell/es.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"9c86c2541848\""
+   "etag": "\"dbbd4bc90131\""
   },
   "fr": {
    "file": "shell/fr.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"9a482abd38c9\""
+   "etag": "\"50831d86da8d\""
   },
   "hu": {
    "file": "shell/hu.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"071de453a5a8\""
+   "etag": "\"5b28e13c1590\""
   },
   "it": {
    "file": "shell/it.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"e400db37b459\""
+   "etag": "\"96457450e841\""
   },
   "pt": {
    "file": "shell/pt.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"e576109715c5\""
+   "etag": "\"68caa68f71c1\""
   },
   "pt_br": {
    "file": "shell/pt_br.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"625cb86dda85\""
+   "etag": "\"1a453adf42ea\""
   },
   "ro": {
    "file": "shell/ro.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"c5f04f7b6dcb\""
+   "etag": "\"37054770d8d1\""
   },
   "uk": {
    "file": "shell/uk.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"14dbb135971f\""
+   "etag": "\"1beebd4fc822\""
   },
   "zh": {
    "file": "shell/zh.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"d3cda1a27545\""
+   "etag": "\"3a1d19938e10\""
   }
  },
  "pages": [

@@ -241,8 +241,8 @@ function settingsRefused(e) {
   if (e.code === 'bad_credentials') return c.say(s.msg, 'common.wrong_pw');
   if (e.code === 'busy') return c.say(s.msg, 'common.code_confirm_pending');
   if (e.code === 'invalid' && e.reason === 'locked_by_file') return c.say(s.msg, 'lanwan.settings_locked');
-  if (e.code === 'invalid' && e.reason === 'invalid_plan') return c.say(s.msg, 'common.code_invalid_plan');
   if (e.code === 'invalid' && TOPO_CODE[e.field]) return c.bind(s.msg, TOPO_CODE[e.field]());
+  if (e.code === 'invalid' && e.reason === 'invalid_plan') return c.say(s.msg, 'common.code_invalid_plan');
   if (e.code === 'invalid' || e.code === 'pattern' || e.code === 'missing_field') return c.say(s.msg, 'lanwan.settings_bad');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(s.msg, 'shell.retry_after', { n: e.retry });
   return c.say(s.msg, e.key || 'error.unreachable');
