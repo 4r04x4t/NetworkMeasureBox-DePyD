@@ -16,6 +16,7 @@ import (
 	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/rtr"
+	"nmb/internal/speed/runner"
 )
 
 // M04C-R10: speedRun gives iPerf3 and the set with LibreSpeed and Fast.com, made from the settings, with its
@@ -29,30 +30,14 @@ func TestSpeedRunWiresEngineSet(t *testing.T) {
 	if r := rd.General.Engines[0]; r.Code != rtr.Code || r.Version != rtr.EngineVersion {
 		t.Fatalf("rtr maker %+v", r)
 	}
-	m := rd.General.Engines[1]
 	st := speedconf.Read(speedconf.Source{Folder: filepath.Join(t.TempDir(), "none")})
-	e, err := m.Make(st)
-	if err != nil || e.Code() != librespeed.Code || m.Code != librespeed.Code || m.Version != librespeed.EngineVersion {
-		t.Fatalf("maker %v %v", e, err)
+	for _, c := range []struct {
+		i             int
+		code, version string
+	}{{1, librespeed.Code, librespeed.EngineVersion}, {2, fastcom.Code, fastcom.EngineVersion}, {4, cloudflare.Code, cloudflare.EngineVersion}} {
+		checkMaker(t, rd.General.Engines[c.i], st, c.code, c.version)
 	}
-	if d, o := m.Bounds(st); d != librespeed.RunBound(librespeed.FromSettings(st.Speedtest.LibreSpeed)) || o == 0 {
-		t.Fatalf("bounds %v %d", d, o)
-	}
-	f := rd.General.Engines[2]
-	if fe, err := f.Make(st); err != nil || fe.Code() != fastcom.Code || f.Code != fastcom.Code || f.Version != fastcom.EngineVersion {
-		t.Fatalf("fastcom maker %v %v", fe, err)
-	}
-	if d, o := f.Bounds(st); d != fastcom.RunBound() || o != fastcom.Overshoot() {
-		t.Fatalf("fastcom bounds %v %d", d, o)
-	}
-	c := rd.General.Engines[4]
-	ce, err := c.Make(st)
-	if err != nil || ce.Code() != cloudflare.Code || c.Code != cloudflare.Code || c.Version != cloudflare.EngineVersion {
-		t.Fatalf("cloudflare maker %v %v", ce, err)
-	}
-	if d, o := c.Bounds(st); d != cloudflare.RunBound() || o == 0 {
-		t.Fatalf("cloudflare bounds %v %d", d, o)
-	}
+	checkBounds(t, rd.General.Engines, st)
 	dir := t.TempDir()
 	rc := filepath.Join(dir, "resolv.conf")
 	if err := os.WriteFile(rc, []byte("# none\n"), 0o600); err != nil {
@@ -62,5 +47,28 @@ func TestSpeedRunWiresEngineSet(t *testing.T) {
 	src.ResolvConf = rc
 	if _, err := lookup(src)(context.Background(), "ip4", "example.invalid"); !errors.Is(err, netx.ErrNoNameserver) {
 		t.Fatalf("lookup without a server: %v", err)
+	}
+}
+
+// checkMaker: the maker makes its engine and names its code and version.
+func checkMaker(t *testing.T, m runner.EngineMaker, st speedconf.Settings, code, version string) {
+	t.Helper()
+	e, err := m.Make(st)
+	if err != nil || e.Code() != code || m.Code != code || m.Version != version {
+		t.Fatalf("%s maker %v %v", code, e, err)
+	}
+}
+
+// checkBounds: each engine's run bound comes from its own package.
+func checkBounds(t *testing.T, engines []runner.EngineMaker, st speedconf.Settings) {
+	t.Helper()
+	if d, o := engines[1].Bounds(st); d != librespeed.RunBound(librespeed.FromSettings(st.Speedtest.LibreSpeed)) || o == 0 {
+		t.Fatalf("bounds %v %d", d, o)
+	}
+	if d, o := engines[2].Bounds(st); d != fastcom.RunBound() || o != fastcom.Overshoot() {
+		t.Fatalf("fastcom bounds %v %d", d, o)
+	}
+	if d, o := engines[4].Bounds(st); d != cloudflare.RunBound() || o == 0 {
+		t.Fatalf("cloudflare bounds %v %d", d, o)
 	}
 }

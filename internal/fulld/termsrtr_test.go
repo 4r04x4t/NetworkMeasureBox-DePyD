@@ -40,6 +40,18 @@ func TestRTRWebTermsShareTheCLIStore(t *testing.T) {
 	if c, ok := rtr.Consent(st, svc); !ok || c.TermsVersion != 231018 || c.AcceptedAt != "2026-12-04T10:00:00Z" {
 		t.Fatalf("the engine's reader sees %+v %v", c, ok)
 	}
+	checkCLISeesWeb(t, cli, web)
+	for _, b := range *bodies {
+		if bytes.Contains([]byte(b), []byte(`"uuid"`)) {
+			t.Fatalf("a client UUID was sent: %s", b)
+		}
+	}
+}
+
+// checkCLISeesWeb: the CLI's withdraw and accept are seen by the web side, and its withdraw by
+// the CLI.
+func checkCLISeesWeb(t *testing.T, cli RTRConsentDeps, web terms.RTRDeps) {
+	t.Helper()
 	var out, errOut bytes.Buffer
 	if code := RTRConsent(context.Background(), cli, true, &out, &errOut); code != 0 || web.State().Accepted {
 		t.Fatalf("the CLI's withdraw is not seen: %d", code)
@@ -49,10 +61,5 @@ func TestRTRWebTermsShareTheCLIStore(t *testing.T) {
 	}
 	if err := web.Withdraw(); err != nil || web.State().Accepted {
 		t.Fatalf("withdraw %v", err)
-	}
-	for _, b := range *bodies {
-		if bytes.Contains([]byte(b), []byte(`"uuid"`)) {
-			t.Fatalf("a client UUID was sent: %s", b)
-		}
 	}
 }

@@ -47,6 +47,13 @@ func TestBotMode(t *testing.T) {
 		sent[0].Op != netdsvc.OpNetSet || sent[0].Values["mode"] != "router" || len(sent[0].Values) != 1 || len(audits) != 1 {
 		t.Fatalf("%+v %+v %v", d, sent, audits)
 	}
+	checkBotModeStatus(t, b)
+}
+
+// checkBotModeStatus: the status carries auto's choice, reason and wait.
+func checkBotModeStatus(t *testing.T, b botMode) {
+	t.Helper()
+	ctx := context.Background()
 	st, _ := b.status(ctx, nil)
 	if m := st.(botstat.Mode); !m.Known || m.Choice != "auto" || m.Reason != automode.ReasonWaiting || m.WaitS != 30 {
 		t.Fatalf("%+v", m)

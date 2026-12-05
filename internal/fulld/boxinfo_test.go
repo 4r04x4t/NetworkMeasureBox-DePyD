@@ -73,15 +73,7 @@ func TestBoxGather(t *testing.T) {
 		}}
 	clk.Advance(90 * time.Second)
 	in := g.Gather(context.Background())
-	if in.Name != "pc-box" || in.Hostname != "pc-box" {
-		t.Errorf("name %q hostname %q: the hostname is the name without one set", in.Name, in.Hostname)
-	}
-	if in.NmbdUptimeS != 90 || in.Commit != "fedcba987654" || in.Version != "" || in.CommitTS == nil || *in.CommitTS != 1_796_119_200 {
-		t.Errorf("build or uptime: %+v", in)
-	}
-	if in.Disk == nil || len(in.Services) != 1 || in.Services[0].State != "stopped" {
-		t.Errorf("disk or services: %+v", in)
-	}
+	checkGatherFacts(t, in)
 	got := []string{}
 	for _, a := range in.Addresses {
 		got = append(got, a.Role+" "+a.Link+" "+a.Addr)
@@ -92,6 +84,20 @@ func TestBoxGather(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(got, " "), "aa:bb") {
 		t.Error("a MAC address is shown")
+	}
+}
+
+// checkGatherFacts: the name, the build, the uptime, the disk and the services.
+func checkGatherFacts(t *testing.T, in boxinfo.Info) {
+	t.Helper()
+	if in.Name != "pc-box" || in.Hostname != "pc-box" {
+		t.Errorf("name %q hostname %q: the hostname is the name without one set", in.Name, in.Hostname)
+	}
+	if in.NmbdUptimeS != 90 || in.Commit != "fedcba987654" || in.Version != "" || in.CommitTS == nil || *in.CommitTS != 1_796_119_200 {
+		t.Errorf("build or uptime: %+v", in)
+	}
+	if in.Disk == nil || len(in.Services) != 1 || in.Services[0].State != "stopped" {
+		t.Errorf("disk or services: %+v", in)
 	}
 }
 

@@ -279,16 +279,7 @@ func TestMbpsToBps(t *testing.T) {
 // The dossier's rows come from the store; the CSV files are R-02's writers over the same rows.
 func TestReportFromStore(t *testing.T) {
 	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
-	clk := fakeclock.New(t0, nil)
-	dir := filepath.Join(t.TempDir(), "db")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
+	st := newStoreAt(t, t0)
 	tg, err := st.EnsureTarget(t.Context(), "192.0.2.1", "one", historyRole)
 	if err != nil {
 		t.Fatal(err)
@@ -314,17 +305,14 @@ func TestReportFromStore(t *testing.T) {
 	if _, err := dossier.Render(t.Context(), cat, "hu", d); err != nil {
 		t.Fatal(err)
 	}
-	var b bytes.Buffer
-	if err := writeCSV(t.Context(), st, ispConf{src: src}, "ping", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 3 {
-		t.Fatalf("ping csv %v\n%s", err, b.String())
-	}
-	b.Reset()
-	if err := writeCSV(t.Context(), st, ispConf{src: src}, "speed", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 {
-		t.Fatalf("speed csv %v\n%s", err, b.String())
-	}
-	b.Reset()
-	if err := writeCSV(t.Context(), st, ispConf{src: src}, "outages", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 ||
-		!strings.Contains(b.String(), ",isp,") {
-		t.Fatalf("outages csv %v\n%s", err, b.String())
+	for _, c := range []struct {
+		kind, mark string
+		lines      int
+	}{{"ping", "", 3}, {"speed", "", 2}, {"outages", ",isp,", 2}} {
+		var b bytes.Buffer
+		if err := writeCSV(t.Context(), st, ispConf{src: src}, c.kind, start, end, &b); err != nil ||
+			strings.Count(b.String(), "\n") != c.lines || !strings.Contains(b.String(), c.mark) {
+			t.Fatalf("%s csv %v\n%s", c.kind, err, b.String())
+		}
 	}
 }
