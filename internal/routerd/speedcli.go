@@ -190,10 +190,32 @@ func printJob(d SpeedDepsCLI, v runner.JobView) int {
 		if v.Reason != "" {
 			detail += ": " + v.Reason
 		}
+		detail += failedEngines(v.Rows)
 		refuse(d.Clock, d.Stderr, nil, "speedtest_"+outcomeCode(v.Outcome), cleanCode(detail))
 		return ExitFailure
 	}
 	return ExitOK
+}
+
+// failedEngines names each engine that did not end ok with its reason, after how many did
+// (LOGFIX 7f: before, a job with five good engines and one failed one said only "error").
+func failedEngines(rows []runner.RowSummary) string {
+	ok, failed := 0, ""
+	for _, r := range rows {
+		if r.Status == "ok" {
+			ok++
+			continue
+		}
+		reason := r.ReasonCode
+		if reason == "" {
+			reason = r.Status
+		}
+		failed += " " + r.Engine + ":" + reason
+	}
+	if len(rows) == 0 {
+		return ""
+	}
+	return ": " + strconv.Itoa(ok) + " of " + strconv.Itoa(len(rows)) + " ok" + failed
 }
 
 // outcomeCode keeps an outcome that is not one of the runner's codes out of the stderr line.

@@ -112,3 +112,19 @@ func TestSpeedTestRedialsAfterSilence(t *testing.T) {
 		t.Fatalf("exit %d out %q err %q", code, o.String(), e.String())
 	}
 }
+
+// LOGFIX 7f: a job that did not end ok names each failed engine and its reason after how many
+// were ok (before: only "speedtest_error: error").
+func TestFailedEnginesNamed(t *testing.T) {
+	rows := []runner.RowSummary{{Engine: "fastcom", Status: "ok"}, {Engine: "cloudflare", Status: "error", ReasonCode: "stream_loss"},
+		{Engine: "rtr", Status: "not_run", ReasonCode: "rtr_terms_not_accepted"}, {Engine: "librespeed", Status: "ok"}}
+	if got := failedEngines(rows); got != ": 2 of 4 ok cloudflare:stream_loss rtr:rtr_terms_not_accepted" {
+		t.Fatalf("%q", got)
+	}
+	if got := cleanCode("error" + failedEngines(rows)); got != "error: 2 of 4 ok cloudflare:stream_loss rtr:rtr_terms_not_accepted" {
+		t.Fatalf("cleaned %q", got)
+	}
+	if failedEngines(nil) != "" {
+		t.Fatal("no rows")
+	}
+}
