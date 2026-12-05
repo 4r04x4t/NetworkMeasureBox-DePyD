@@ -21,10 +21,15 @@ func TestTSUIStatusAndPrefs(t *testing.T) {
 	if st.Prefs == nil || !st.Prefs.RunSSH || !st.Prefs.AcceptDNS {
 		t.Fatalf("prefs %+v", st.Prefs)
 	}
-	b, _ := json.Marshal(st)
-	if strings.Contains(string(b), "owner@example.com") {
+	if b, _ := json.Marshal(st); strings.Contains(string(b), "owner@example.com") {
 		t.Fatal("the tailnet's name is shown")
 	}
+	applyPrefs(t, c, f)
+}
+
+// applyPrefs: a change of SSH and DNS patches only those two preferences.
+func applyPrefs(t *testing.T, c *Client, f *fakeAPI) {
+	t.Helper()
 	off, on := false, true
 	if err := c.Apply(context.Background(), Change{RunSSH: &off, AcceptDNS: &on}, time.Now()); err != nil {
 		t.Fatal(err)

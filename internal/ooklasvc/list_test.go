@@ -50,6 +50,12 @@ func TestServerList(t *testing.T) {
 		t.Fatalf("beside a test: %q", code)
 	}
 	b.s.busy.Unlock()
+	listRefusesArgs(t, b)
+}
+
+// listRefusesArgs: the list op takes neither a server id nor an interface.
+func listRefusesArgs(t *testing.T, b *svcBed) {
+	t.Helper()
 	if r := rawAsk(t, b, `{"op":"servers","server_id":5}`); r.Refused != "bad_request" {
 		t.Fatalf("list with a server id: %+v", r)
 	}

@@ -36,6 +36,9 @@ func TestSystemModesParse(t *testing.T) {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
 		}
 	}
+}
+
+func TestHasRoot(t *testing.T) {
 	for _, args := range [][]string{{"--root", "/x"}, {"-root=/x"}, {"--seconds", "5", "--root=/x"}} {
 		if !hasRoot(args) {
 			t.Errorf("%q has a root", args)

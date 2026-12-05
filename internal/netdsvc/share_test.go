@@ -60,6 +60,18 @@ func (b *bed) share() ShareView {
 
 // USBUP-8: the share builds router mode over the Wi-Fi client link (NAT on, the LAN served, no
 // WAN client and no MAC change on the Wi-Fi link) and ends it when turned off.
+// checkShareRouter: router mode runs over the station's link with NAT and forwarding, without a
+// WAN client or a MAC change on that link.
+func checkShareRouter(t *testing.T, b *bed) {
+	t.Helper()
+	if cur := b.ctl.ap.cur; cur.WAN != "wlp1" || cur.LAN != "eth0" || !b.be.tables[firewall.TableNAT] || !b.fwd.on {
+		t.Fatalf("router: %+v %v %v", cur, b.be.tables, b.fwd.on)
+	}
+	if b.ctl.ap.wan != nil || b.ctl.ap.wanMAC != nil {
+		t.Fatal("a WAN client or a MAC change on the station's link")
+	}
+}
+
 func TestShareOnOff(t *testing.T) {
 	on := map[string]string{"wifi_share.enabled": "true", "wifi_share.lan_interface": "eth0"}
 	b := shareBed(t, on, false)
@@ -67,12 +79,7 @@ func TestShareOnOff(t *testing.T) {
 	if v.State != ShareActive || v.WiFi != "wlp1" || v.LAN != "eth0" || b.ctl.sw.Active() != link.ModeRouter {
 		t.Fatalf("share: %+v %s", v, b.ctl.sw.Active())
 	}
-	if cur := b.ctl.ap.cur; cur.WAN != "wlp1" || cur.LAN != "eth0" || !b.be.tables[firewall.TableNAT] || !b.fwd.on {
-		t.Fatalf("router: %+v %v %v", cur, b.be.tables, b.fwd.on)
-	}
-	if b.ctl.ap.wan != nil || b.ctl.ap.wanMAC != nil {
-		t.Fatal("a WAN client or a MAC change on the station's link")
-	}
+	checkShareRouter(t, b)
 	checkDHCPStarted(t, b)
 	if v := b.share(); v.State != ShareActive || b.ctl.sw.Active() != link.ModeRouter {
 		t.Fatalf("kept: %+v", v)
