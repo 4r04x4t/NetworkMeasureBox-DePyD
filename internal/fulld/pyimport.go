@@ -129,7 +129,7 @@ func (h *History) importStaged(dir string) {
 	h.imports.Add(1)
 	go func() {
 		defer h.imports.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), pyTimeout)
+		ctx, cancel := h.clk.WithTimeout(context.Background(), pyTimeout)
 		defer cancel()
 		go func() {
 			select {

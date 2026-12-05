@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"nmb/internal/clock"
 	"nmb/internal/config/schema"
 )
 
@@ -34,7 +35,7 @@ func TestSettingsDiagNoSecret(t *testing.T) {
 // TestServicesDiag: every product service is reported with a state.
 func TestServicesDiag(t *testing.T) {
 	p := Places{StateRoot: t.TempDir()}
-	got := p.servicesDiag()(context.Background()).(map[string]string)
+	got := p.servicesDiag(clock.New(nil, nil))(context.Background()).(map[string]string)
 	for _, name := range []string{"nmbd", "netd", "adblock", "wg", "bot", "ookla", "update"} {
 		if got[name] == "" {
 			t.Errorf("%s missing in %v", name, got)

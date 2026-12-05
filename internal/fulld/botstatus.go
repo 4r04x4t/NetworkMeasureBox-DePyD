@@ -40,6 +40,7 @@ type botStatusReads struct {
 	adblock func(ctx context.Context) (json.RawMessage, error)
 	dyndns  func() (dyndns.Settings, *dyndns.Status)
 	maint   func() (maint.Status, error)
+	clk     clock.Clock
 }
 
 // realBotStatusReads are the box's reads.
@@ -50,6 +51,7 @@ func (p Places) realBotStatusReads(clk clock.Clock) botStatusReads {
 		}
 	}
 	return botStatusReads{
+		clk:  clk,
 		wifi: func(ctx context.Context) (netdsvc.WifiStatus, error) { return netdsvc.CallWifi(ctx, netdDial, clk) },
 		wg:   status(wgSocket), ovpn: status(ovpnSocket),
 		adblock: func(ctx context.Context) (json.RawMessage, error) {
@@ -79,7 +81,7 @@ func (r botStatusReads) verbs() []ipc.Verb {
 	callers := ipc.Callers{Components: []string{routerd.RootComponent}}
 	v := func(name string, f func(ctx context.Context) any) ipc.Verb {
 		return ipc.Verb{Spec: ipc.Spec{Name: name, Callers: callers}, Handle: func(ctx context.Context, _ *ipc.Request) (any, error) {
-			ctx, cancel := context.WithTimeout(ctx, botStatusBound)
+			ctx, cancel := r.clk.WithTimeout(ctx, botStatusBound)
 			defer cancel()
 			return f(ctx), nil
 		}}

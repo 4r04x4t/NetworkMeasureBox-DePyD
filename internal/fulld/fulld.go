@@ -16,13 +16,14 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"nmb/internal/obs/log"
-	"nmb/internal/obs/svclog"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
+
+	"nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/schema"
@@ -305,7 +306,7 @@ func (p Places) Speed() routerd.SpeedDeps {
 	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}, p.fo)
 	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
 	run.General.Uplink, run.General.PinDial = p.newUplinkConf().choose, pinDial                      // package G5c
-	if best := p.bestPicker(); best != nil {
+	if best := p.bestPicker(clock.New(nil, nil)); best != nil {                                      // the composition root's real clock, as Web's
 		run.General.Best = best // package MISCGAPS a
 	}
 	return routerd.SpeedDeps{

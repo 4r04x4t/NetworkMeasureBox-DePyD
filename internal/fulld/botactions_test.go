@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"nmb/internal/botstat"
+	"nmb/internal/clock"
 	"nmb/internal/ipc"
 	"nmb/internal/maint"
 	"nmb/internal/store"
@@ -34,6 +35,7 @@ type actionBed struct {
 func newActionBed() *actionBed {
 	b := &actionBed{backups: &fakeBackups{}}
 	b.a = botActions{
+		clk: clock.New(nil, nil),
 		status: func() (maint.Status, error) {
 			mem, cpu := uint64(5<<20), uint64(7e9)
 			return maint.Status{Checked: 50, Services: []maint.Service{

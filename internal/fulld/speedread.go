@@ -5,9 +5,11 @@ package fulld
 import (
 	"context"
 	"encoding/json"
+	"time"
+
+	"nmb/internal/clock"
 	"nmb/internal/probe/outage"
 	"nmb/internal/report/figures"
-	"time"
 
 	"nmb/internal/routerd"
 	"nmb/internal/speedstore"
@@ -85,17 +87,20 @@ const readTimeout = 5 * time.Second
 const resultsPageBytes = 48 << 10
 
 // historyRows is the speed area's Rows over the history database (cursor v2).
-type historyRows struct{ st *sqlite.Store }
+type historyRows struct {
+	st  *sqlite.Store
+	clk clock.Clock
+}
 
 func (h historyRows) LastID() int64 {
-	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	ctx, cancel := h.clk.WithTimeout(context.Background(), readTimeout)
 	defer cancel()
 	id, _ := h.st.LastSpeedtestID(ctx)
 	return id
 }
 
 func (h historyRows) Rows(after int64, limit int) (speedstore.Page, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	ctx, cancel := h.clk.WithTimeout(context.Background(), readTimeout)
 	defer cancel()
 	limit = max(1, min(limit, store.MaxPage))
 	xs, err := h.st.SpeedtestsSince(ctx, after, limit+1)
@@ -136,7 +141,7 @@ func statusWindow(h *History) func(start, end int64) ([]figures.Minute, []outage
 		idx[id] = int64(i) + 1
 	}
 	return func(start, end int64) ([]figures.Minute, []outage.Row, bool) {
-		ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+		ctx, cancel := h.clk.WithTimeout(context.Background(), readTimeout)
 		defer cancel()
 		mins, err := windowMinutes(ctx, h.db, idx, start, end)
 		if err != nil {
@@ -201,7 +206,7 @@ func (h *History) Rows(after int64, limit int) ([]speedstore.Row, bool, bool) {
 	if h.db == nil {
 		return nil, false, false
 	}
-	p, err := historyRows{st: h.db}.Rows(after, limit)
+	p, err := historyRows{st: h.db, clk: h.clk}.Rows(after, limit)
 	if err != nil {
 		return nil, false, false
 	}
@@ -227,7 +232,7 @@ func (h *History) OutageRows(after int64, limit int) ([]outage.Row, bool, bool) 
 	if h.db == nil {
 		return nil, false, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	ctx, cancel := h.clk.WithTimeout(context.Background(), readTimeout)
 	defer cancel()
 	all, err := outageRowsOf(h.db)(ctx)
 	if err != nil {

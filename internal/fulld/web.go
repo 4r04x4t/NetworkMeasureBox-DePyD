@@ -215,7 +215,7 @@ func (g *generalWeb) newView(p routerd.GeneralParts, health func() string) (*sta
 		d.Rows = p.Store
 	}
 	if h, ok := p.History.(*History); ok && h != nil && h.db != nil { // the history database (S-02y)
-		d.Rows, d.Window = historyRows{st: h.db}, statusWindow(h)
+		d.Rows, d.Window = historyRows{st: h.db, clk: h.clk}, statusWindow(h)
 	}
 	v, err := status.New(d)
 	if err != nil {
@@ -247,7 +247,7 @@ func speedArea(p routerd.GeneralParts) (*speed.Area, error) {
 	}
 	d := speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine, Audit: p.Audit}
 	if st := historyOf(p); st != nil { // the history database (S-02x): cursor v2
-		d.Rows, d.HistoryRows = historyRows{st: st}, true
+		d.Rows, d.HistoryRows = historyRows{st: st, clk: p.Clock}, true
 	}
 	return speed.New(d)
 }

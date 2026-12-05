@@ -76,9 +76,9 @@ type serviceCheck struct {
 
 // socketState: running when the socket takes a connection; stopped when it is not there;
 // not_answering otherwise.
-func socketState(path string) func(ctx context.Context) string {
+func socketState(clk clock.Clock, path string) func(ctx context.Context) string {
 	return func(ctx context.Context) string {
-		ctx, cancel := context.WithTimeout(ctx, serviceBound)
+		ctx, cancel := clk.WithTimeout(ctx, serviceBound)
 		defer cancel()
 		var d net.Dialer
 		c, err := d.DialContext(ctx, "unix", path)
@@ -104,15 +104,15 @@ func dirState(path string) func(context.Context) string {
 }
 
 // productServices are the services of the general build in the card's order.
-func (p Places) productServices() []serviceCheck {
+func (p Places) productServices(clk clock.Clock) []serviceCheck {
 	upd := filepath.Join(p.StateRoot, folderName, updateFolder)
 	return []serviceCheck{
 		{name: "nmbd", state: func(context.Context) string { return stateRunning }},
-		{name: "netd", state: socketState(netdsvc.SocketPath)},
-		{name: "adblock", state: socketState(adblockSocket)},
-		{name: "wg", state: socketState(wgSocket)},
+		{name: "netd", state: socketState(clk, netdsvc.SocketPath)},
+		{name: "adblock", state: socketState(clk, adblockSocket)},
+		{name: "wg", state: socketState(clk, wgSocket)},
 		{name: "bot", state: dirState(botRunDir)},
-		{name: "ookla", state: socketState(ooklasvc.SocketPath)},
+		{name: "ookla", state: socketState(clk, ooklasvc.SocketPath)},
 		{name: "update", state: func(context.Context) string {
 			if s := update.ReadStatus(upd).State; s != "" {
 				return s
@@ -124,7 +124,7 @@ func (p Places) productServices() []serviceCheck {
 
 // boxInfoArea registers box.info (owner only, read only).
 func (p Places) boxInfoArea(clk clock.Clock, withNet bool) area {
-	g := &boxGatherer{p: p, files: boxinfo.System(), started: clk.Wall(), clk: clk, services: p.productServices(),
+	g := &boxGatherer{p: p, files: boxinfo.System(), started: clk.Wall(), clk: clk, services: p.productServices(clk),
 		build: debug.ReadBuildInfo, lanFile: netdsvc.LANFile}
 	if withNet {
 		g.netd, g.links = netdDial, kernelLinks

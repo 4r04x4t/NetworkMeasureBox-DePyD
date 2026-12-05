@@ -18,7 +18,7 @@ const selftestTimeout = 30 * time.Second
 // SelftestSystem is `nmbd --selftest` (package G6); call asks the daemon a verb as root's CLI.
 func SelftestSystem(call func(ctx context.Context, verb string, out any) error, stdout io.Writer) int {
 	clk := clock.New(nil, nil)
-	ctx, cancel := context.WithTimeout(context.Background(), selftestTimeout)
+	ctx, cancel := clk.WithTimeout(context.Background(), selftestTimeout)
 	defer cancel()
 	lines := maint.Selftest(ctx, maint.SelftestDeps{
 		Daemon: func(ctx context.Context) error {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/clock"
 	tclock "nmb/internal/testbed/clock"
 	"nmb/internal/web/api/boxinfo"
 )
@@ -24,11 +25,11 @@ func TestBoxServiceStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if got := socketState(sock)(ctx); got != stateRunning {
+	if got := socketState(clock.New(nil, nil), sock)(ctx); got != stateRunning {
 		t.Errorf("listening socket: %s", got)
 	}
 	_ = ln.Close()
-	if got := socketState(filepath.Join(dir, "none.sock"))(ctx); got != stateStopped {
+	if got := socketState(clock.New(nil, nil), filepath.Join(dir, "none.sock"))(ctx); got != stateStopped {
 		t.Errorf("missing socket: %s", got)
 	}
 	if got := dirState(dir)(ctx); got != stateRunning {
@@ -38,7 +39,7 @@ func TestBoxServiceStates(t *testing.T) {
 		t.Errorf("run folder gone: %s", got)
 	}
 	names := []string{}
-	for _, s := range (Places{StateRoot: dir}).productServices() {
+	for _, s := range (Places{StateRoot: dir}).productServices(clock.New(nil, nil)) {
 		names = append(names, s.name)
 	}
 	if strings.Join(names, ",") != "nmbd,netd,adblock,wg,bot,ookla,update" {

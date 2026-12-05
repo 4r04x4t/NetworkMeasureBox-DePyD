@@ -169,7 +169,7 @@ func boxUnderFilter(t testing.TB, dir string) {
 	clk := clock.New(nil, nil)
 	p := Places{StateRoot: dir}
 	g := &boxGatherer{p: p, files: boxinfo.System(), started: clk.Wall(), clk: clk, links: kernelLinks,
-		lanFile: filepath.Join(dir, "lan.json"), services: p.productServices(), build: debug.ReadBuildInfo}
+		lanFile: filepath.Join(dir, "lan.json"), services: p.productServices(clk), build: debug.ReadBuildInfo}
 	in := g.Gather(context.Background())
 	if in.Hostname == "" || in.Kernel == "" || in.RAMTotal == nil || in.BoxUptimeS == nil || in.Disk == nil || len(in.Services) != 7 {
 		t.Fatalf("box info under the filter: %+v", in)

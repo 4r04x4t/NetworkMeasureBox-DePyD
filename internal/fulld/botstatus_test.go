@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"nmb/internal/botstat"
+	"nmb/internal/clock"
 	"nmb/internal/dyndns"
 	"nmb/internal/maint"
 	"nmb/internal/netd/wifi"
@@ -25,7 +26,7 @@ func TestBotStatusSummaries(t *testing.T) {
 	raw := func(s string) func(context.Context) (json.RawMessage, error) {
 		return func(context.Context) (json.RawMessage, error) { return json.RawMessage(s), nil }
 	}
-	r := botStatusReads{
+	r := botStatusReads{clk: clock.New(nil, nil),
 		wifi: func(context.Context) (netdsvc.WifiStatus, error) {
 			return netdsvc.WifiStatus{State: "ok", Ifaces: make([]netdsvc.WifiIface, 2), Station: &wifi.Status{State: "connected", SSID: "HomeNet-Secret", FreqMHz: 2412}}, nil
 		},
@@ -64,7 +65,7 @@ func TestBotStatusSummaries(t *testing.T) {
 func TestBotStatusUnavailable(t *testing.T) {
 	ctx := context.Background()
 	fail := func(context.Context) (json.RawMessage, error) { return nil, errors.New("down") }
-	r := botStatusReads{wifi: func(context.Context) (netdsvc.WifiStatus, error) { return netdsvc.WifiStatus{}, errors.New("down") },
+	r := botStatusReads{clk: clock.New(nil, nil), wifi: func(context.Context) (netdsvc.WifiStatus, error) { return netdsvc.WifiStatus{}, errors.New("down") },
 		wg: fail, ovpn: fail, adblock: fail, dyndns: func() (dyndns.Settings, *dyndns.Status) { return dyndns.Settings{}, nil },
 		maint: func() (maint.Status, error) { return maint.Status{}, errors.New("none") }}
 	if r.wifiSummary(ctx).State != botstat.Unavailable || r.vpnSummary(ctx).OpenVPN.State != botstat.Unavailable ||

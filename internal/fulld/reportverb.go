@@ -92,7 +92,7 @@ func (h *History) makeReport(ctx context.Context, req *ipc.Request) (any, error)
 	if err != nil {
 		return nil, ipc.NewError(ipc.CodeInternal, "no texts")
 	}
-	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
+	ctx, cancel := h.clk.WithTimeout(ctx, reportTimeout)
 	defer cancel()
 	data, err := loadDossier(ctx, h.db, h.conf, start, end, now.UnixMilli())
 	if err != nil {

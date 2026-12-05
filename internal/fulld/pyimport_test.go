@@ -118,7 +118,7 @@ func TestOutageRowsFromStore(t *testing.T) {
 	if _, err := importPy(t.Context(), py, st, t0); err != nil {
 		t.Fatal(err)
 	}
-	h := &History{db: st}
+	h := &History{db: st, clk: fakeclock.New(t0, nil)}
 	rows, more, ok := h.OutageRows(0, 64)
 	if !ok || more || len(rows) != 1 || rows[0].ID != 1 || rows[0].EndTS-rows[0].StartTS != 60_000 || rows[0].Cause != "all_targets_lost" {
 		t.Fatalf("%+v %v %v", rows, more, ok)
@@ -232,7 +232,7 @@ func TestResultsPageFitsAFrame(t *testing.T) {
 	if _, err := importPy(t.Context(), py, st, t0); err != nil {
 		t.Fatal(err)
 	}
-	seen := pageThrough(t, &History{db: st})
+	seen := pageThrough(t, &History{db: st, clk: fakeclock.New(t0, nil)})
 	if seen != 64 {
 		t.Fatalf("saw %d rows, want 64", seen)
 	}

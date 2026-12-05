@@ -53,7 +53,7 @@ type tsSummary struct {
 // readTailscale is the summary from the socket at path, within tailscale.ReadTimeout; withLink:
 // the login link too (root's --status only).
 func readTailscale(path string, clk clock.Clock, withLink bool) tsSummary {
-	ctx, cancel := context.WithTimeout(context.Background(), tailscale.ReadTimeout)
+	ctx, cancel := clk.WithTimeout(context.Background(), tailscale.ReadTimeout)
 	defer cancel()
 	st, err := tailscale.New(path).Read(ctx, clk.Wall(), withLink)
 	switch {

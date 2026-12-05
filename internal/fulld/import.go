@@ -40,7 +40,7 @@ func (h *History) Import(rows []speedstore.Row) {
 	h.imports.Add(1)
 	go func() {
 		defer h.imports.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), importTimeout)
+		ctx, cancel := h.clk.WithTimeout(context.Background(), importTimeout)
 		defer cancel()
 		if done, _ := h.db.Imported(ctx); done {
 			return
