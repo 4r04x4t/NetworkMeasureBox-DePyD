@@ -13,13 +13,13 @@ func fakeSys(t *testing.T) string {
 	base := t.TempDir()
 	net := filepath.Join(base, "class", "net")
 	mk := func(p string) {
-		if err := os.MkdirAll(p, 0o755); err != nil {
+		if err := os.MkdirAll(p, 0o750); err != nil {
 			t.Fatal(err)
 		}
 	}
 	put := func(p, v string) {
 		mk(filepath.Dir(p))
-		if err := os.WriteFile(p, []byte(v), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(v), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

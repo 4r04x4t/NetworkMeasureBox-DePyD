@@ -20,7 +20,9 @@ func TestDriversRoute(t *testing.T) {
 	}
 	known := false
 	a, err := New(Deps{Ifaces: func() []netdrivers.Iface { return []netdrivers.Iface{{Name: "eth0", Driver: "r8169"}} },
-		Report: func() (maint.Drivers, bool) { return maint.Drivers{MissingFirmware: []string{"rtl_nic/rtl8168h-2.fw"}}, known }})
+		Report: func() (maint.Drivers, bool) {
+			return maint.Drivers{MissingFirmware: []string{"rtl_nic/rtl8168h-2.fw"}}, known
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
