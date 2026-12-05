@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"time"
 
+	"nmb/internal/bot/nmbdctl"
+	"nmb/internal/bot/nmbdlink"
 	"nmb/internal/buildinfo"
 	"nmb/internal/clock"
 	"nmb/internal/fulld"
@@ -72,8 +74,23 @@ func socket(state sandbox.Outcome) nmbcli.Socket {
 		Terms: func(op, engine string, in io.Reader, o, e io.Writer) int {
 			return guard(e, func(sandbox.Proof) int { return fulld.TermsSystem(op, engine, rootCallArgs(), in, o, e) })
 		},
+		LLM: func() ([]byte, error) {
+			if _, err := sandbox.Require(state); err != nil {
+				return nil, err
+			}
+			f := p.Folder()
+			clk := clock.New(nil, nil)
+			link := nmbdctl.Link{Clock: clk, Folder: nmbdlink.Folder{Root: f.Root, RootRule: f.RootRule, Name: f.Name, Rule: f.Rule}}
+			ctx, cancel := clk.WithTimeout(context.Background(), llmWait)
+			defer cancel()
+			text, _, err := link.LLM(ctx)
+			return text, err
+		},
 	}
 }
+
+// llmWait bounds root's llm: the verb's own 2 minutes and the reading of the parts.
+const llmWait = 3 * time.Minute
 
 // rootCallArgs asks the daemon one verb with its args as root's CLI.
 func rootCallArgs() func(ctx context.Context, verb string, args, out any) error {
