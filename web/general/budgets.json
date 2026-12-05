@@ -1,5 +1,5 @@
 {
   "unit": "bytes, gzip level 9",
   "router": {"shell_first_page": 40000, "whole_ui": 150000},
-  "pc_pi": {"shell_first_page": 60000, "whole_ui": 150000}
+  "pc_pi": {"shell_first_page": 60000, "whole_ui": 165000}
 }

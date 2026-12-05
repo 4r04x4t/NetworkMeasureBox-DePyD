@@ -36,6 +36,7 @@ type dyndnsLive struct {
 // botStatusReads are the reads behind the verbs; a seam for the tests.
 type botStatusReads struct {
 	wifi    func(ctx context.Context) (netdsvc.WifiStatus, error)
+	guest   func(ctx context.Context) (netdsvc.GuestReply, error) // nil: no guest line
 	wg      func(ctx context.Context) (json.RawMessage, error)
 	ovpn    func(ctx context.Context) (json.RawMessage, error)
 	adblock func(ctx context.Context) (json.RawMessage, error)
@@ -55,7 +56,10 @@ func (p Places) realBotStatusReads(clk clock.Clock) botStatusReads {
 	return botStatusReads{
 		clk:  clk,
 		wifi: func(ctx context.Context) (netdsvc.WifiStatus, error) { return netdsvc.CallWifi(ctx, netdDial, clk) },
-		wg:   status(wgSocket), ovpn: status(ovpnSocket),
+		guest: func(ctx context.Context) (netdsvc.GuestReply, error) {
+			return netdsvc.CallGuest(ctx, netdDial, clk, netdsvc.WifiRequest{Op: netdsvc.OpGuestStatus})
+		},
+		wg: status(wgSocket), ovpn: status(ovpnSocket),
 		adblock: func(ctx context.Context) (json.RawMessage, error) {
 			rep, err := adblockCall(ctx, clk, ctlproto.Request{Verb: "status"})
 			if err == nil && !rep.OK {
@@ -114,6 +118,15 @@ func (r botStatusReads) wifiSummary(ctx context.Context) botstat.Wifi {
 	w := botstat.Wifi{State: word(st.State, netdsvc.WifiFailed), Radios: len(st.Ifaces)}
 	if s := st.Station; s != nil {
 		w.Station, w.FreqMHz = word(s.State, "unknown"), max(0, min(s.FreqMHz, 100000))
+	}
+	if r.guest != nil {
+		if g, err := r.guest(ctx); err == nil && g.Off == "" && g.Iface != "" {
+			w.Guest = word(g.Station.State, "unknown")
+			if p := g.Probe; p != nil {
+				w.GuestIso = word(p.Isolation.Verdict, "unknown")
+				w.GuestRTTms = int(max(0, min(p.Guest.AvgMs+0.5, 600000)))
+			}
+		}
 	}
 	return w
 }

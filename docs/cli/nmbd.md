@@ -256,6 +256,7 @@ Options:
   --mode-confirm ID
                as root: keep the change ID made by --mode.
   --wifi scan|connect|disconnect|status
+  --wifi guest-scan|guest-connect|guest-disconnect|guest-status|guest-probe
                as root: drive nmb-netd's Wi-Fi station on the interface of
                [wifi] manage (none by default; an interface netplan or
                NetworkManager manages is refused). connect joins the

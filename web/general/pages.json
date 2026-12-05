@@ -91,6 +91,18 @@
       ]
     },
     {
+      "id": "guestwifi",
+      "path": "/network/guest-wifi",
+      "title_key": "page.guestwifi.title",
+      "label_key": "page.guestwifi.title",
+      "text_prefixes": [
+        "guest."
+      ],
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "ports",
       "shell_texts": true,
       "path": "/network/ports",

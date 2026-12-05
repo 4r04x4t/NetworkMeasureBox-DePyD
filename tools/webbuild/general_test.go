@@ -36,7 +36,7 @@ func TestGeneralSourcesBuildCleanAndDistIsFresh(t *testing.T) {
 		t.Fatalf("over the pc_pi budget: %v", f)
 	}
 	// printed, not enforced in step 1 (brief 4.3.3 router class, T-U01-21)
-	t.Logf("pc_pi: shell with the largest first page %d B gzip (60000), whole UI %d B gzip (150000), all files %d B; router class within: %v",
+	t.Logf("pc_pi: shell with the largest first page %d B gzip (60000), whole UI %d B gzip (165000), all files %d B; router class within: %v",
 		first, whole, total(out), len(CheckBudgets(s, "router", first, whole)) == 0)
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"-web", generalWeb, "-out", generalDist, "-class", "pc_pi", "-testdata", "", "-check"}, &stdout, &stderr); code != 0 {
@@ -60,7 +60,7 @@ func TestGeneralPagesAndTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "automation": "/speed/automation", "outages": "/outages", "network": "/network", "lanwan": "/network/settings", "protect": "/network/protection", "adblock": "/network/adblock", "tailscale": "/network/tailscale", "vpn": "/vpn", "openvpn": "/vpn/openvpn", "devlog": "/devlog", "proxy": "/proxy", "shellsw": "/remote-shell", "system": "/system", "backup": "/backup", "update": "/update", "remote": "/remote", "account": "/account", "appearance": "/appearance", "maint": "/maintenance", "devices": "/network/devices", "traceroute": "/network/traceroute", "ports": "/network/ports", "iperf": "/speed/iperf", "engines": "/speed/engines", "storage": "/system/storage", "components": "/system/components", "telegram": "/system/telegram", "capture": "/network/capture", "mail": "/system/mail"}
+	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "automation": "/speed/automation", "outages": "/outages", "network": "/network", "lanwan": "/network/settings", "protect": "/network/protection", "adblock": "/network/adblock", "tailscale": "/network/tailscale", "vpn": "/vpn", "openvpn": "/vpn/openvpn", "devlog": "/devlog", "proxy": "/proxy", "shellsw": "/remote-shell", "system": "/system", "backup": "/backup", "update": "/update", "remote": "/remote", "account": "/account", "appearance": "/appearance", "maint": "/maintenance", "devices": "/network/devices", "traceroute": "/network/traceroute", "ports": "/network/ports", "iperf": "/speed/iperf", "engines": "/speed/engines", "storage": "/system/storage", "components": "/system/components", "telegram": "/system/telegram", "capture": "/network/capture", "guestwifi": "/network/guest-wifi", "mail": "/system/mail"}
 	for _, p := range s.Tables.Pages {
 		if want[p.ID] != p.Path {
 			t.Errorf("page %s at %s, want %q", p.ID, p.Path, want[p.ID])

@@ -109,6 +109,12 @@ func wifiArea(dial netdsvc.Dial, clk clock.Clock) area {
 		if err != nil {
 			return err
 		}
+		err = a.WithGuest(wifi.Client{Audit: gp.Audit, Call: func(ctx context.Context, r wifi.ClientRequest) (any, error) {
+			return netdsvc.CallGuest(ctx, dial, clk, netdsvc.WifiRequest{Op: r.Op, SSID: r.SSID, Pass: r.Pass, Hidden: r.Hidden, Open: r.Open, Save: r.Save})
+		}})
+		if err != nil {
+			return err
+		}
 		return a.Register(srv)
 	}
 }

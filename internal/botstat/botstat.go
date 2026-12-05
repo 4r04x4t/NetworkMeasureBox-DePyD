@@ -5,6 +5,9 @@
 // (internal/fulld) and the bot reads it (internal/bot/nmbdctl), which holds it to Check.
 package botstat
 
+// maxRTT bounds a round trip in a summary (ms).
+const maxRTT = 600000
+
 // The verbs.
 const (
 	VerbWifi    = "wifi.status"
@@ -27,6 +30,11 @@ type Wifi struct {
 	Radios  int    `json:"radios"`
 	Station string `json:"station,omitempty"`
 	FreqMHz int    `json:"freq_mhz,omitempty"`
+	// Guest is the guest receiver's station state ("" off), GuestIso its last isolation verdict
+	// and GuestRTTms its last round trip to the guest router, whole ms (0: none) (GAPS-6 item 1).
+	Guest      string `json:"guest,omitempty"`
+	GuestIso   string `json:"guest_iso,omitempty"`
+	GuestRTTms int    `json:"guest_rtt_ms,omitempty"`
 }
 
 // Server is one VPN server: State on, off, a service's own state word or Unavailable; Port its
@@ -130,7 +138,8 @@ func (s Server) check() bool { return code(s.State) && in(s.Port, maxPort) && co
 
 // Check holds an answer to its form.
 func (w Wifi) Check() bool {
-	return code(w.State) && count(w.Radios) && optCode(w.Station) && in(int64(w.FreqMHz), maxFreq)
+	return code(w.State) && count(w.Radios) && optCode(w.Station) && in(int64(w.FreqMHz), maxFreq) &&
+		optCode(w.Guest) && optCode(w.GuestIso) && in(int64(w.GuestRTTms), maxRTT)
 }
 
 // Check holds an answer to its form.

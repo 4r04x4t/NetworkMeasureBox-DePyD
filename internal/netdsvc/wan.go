@@ -246,17 +246,22 @@ func (h wanHost) route(l dhcpc.Lease) rtnl.Route {
 
 // Bind sets the address (rem 0: forever) and, with a router, the default route.
 func (h wanHost) Bind(ctx context.Context, l dhcpc.Lease, rem time.Duration) error {
-	life := uint32(0xffffffff)
-	if rem > 0 {
-		life = uint32(min(rem/time.Second, 0xfffffffe)) // #nosec G115 -- bounded
-	}
-	if err := h.w.AddrLease(ctx, h.idx, l.Addr, life, life); err != nil {
+	if err := h.bindAddr(ctx, l, rem); err != nil {
 		return err
 	}
 	if l.Router.IsValid() {
 		return h.w.RouteReplace(ctx, h.route(l))
 	}
 	return nil
+}
+
+// bindAddr sets the lease's address with the remaining time as its lifetime (rem 0: forever).
+func (h wanHost) bindAddr(ctx context.Context, l dhcpc.Lease, rem time.Duration) error {
+	life := uint32(0xffffffff)
+	if rem > 0 {
+		life = uint32(min(rem/time.Second, 0xfffffffe)) // #nosec G115 -- bounded
+	}
+	return h.w.AddrLease(ctx, h.idx, l.Addr, life, life)
 }
 
 // Drop removes the default route and the address; one already gone is fine.
