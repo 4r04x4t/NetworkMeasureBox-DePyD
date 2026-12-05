@@ -352,8 +352,10 @@ func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener, fo *ookla
 	if err != nil {
 		return routerd.RunDeps{}
 	}
+	links := runner.SysLinks{Src: netx.SystemSources()}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state, fo)}
+		Links: links, Resolve: routedResolve(lookup(netx.SystemSources()), links.Route), // LOGFIX 7c: was unset
+		General: engineSet(read, netx.SystemSources(), state, fo)}
 }
 
 // GeneralLimits are the iPerf3 engine's limits on the general build: the brief's limits for the

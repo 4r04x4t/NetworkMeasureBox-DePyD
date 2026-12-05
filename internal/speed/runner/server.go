@@ -40,7 +40,7 @@ func (r *Runner) runServer(j *job, s server, plan speed.Plan, conf speedconf.Set
 	}
 	switch reason {
 	case "":
-	case speed.ReasonDNSFailed:
+	case speed.ReasonDNSFailed, reasonNoRoute:
 		r.storeResult(j, rowBase{host: s.host, ts: ts, m0: m0}, speed.Result{Reason: reason}, nil)
 		return false
 	default:
@@ -61,9 +61,9 @@ func (r *Runner) runServer(j *job, s server, plan speed.Plan, conf speedconf.Set
 // its family and the link's class (brief M-04a D5, D6). The reason says why it cannot run.
 func (r *Runner) prepare(ctx context.Context, s server) (target, speed.Reason) {
 	t := target{s: s}
-	addr, ok := r.resolve(ctx, s.host)
-	if !ok {
-		return t, speed.ReasonDNSFailed
+	addr, reason := r.resolve(ctx, s.host)
+	if reason != "" {
+		return t, reason
 	}
 	t.addr = addr
 	family := 4
@@ -82,22 +82,28 @@ func (r *Runner) prepare(ctx context.Context, s server) (target, speed.Reason) {
 	return t, ""
 }
 
+// reasonNoRoute is the row reason of a name with addresses only in an unrouted family.
+const reasonNoRoute speed.Reason = "no_route"
+
 // resolve gives the server's address: a literal as it is, a name through Resolve (the first
-// address), or nothing.
-func (r *Runner) resolve(ctx context.Context, host string) (netip.Addr, bool) {
+// address); else the reason (dns_failed, or no_route).
+func (r *Runner) resolve(ctx context.Context, host string) (netip.Addr, speed.Reason) {
 	if a, err := netip.ParseAddr(host); err == nil && a.Zone() == "" {
-		return a.Unmap(), true
+		return a.Unmap(), ""
 	}
 	if r.o.Resolve == nil {
-		return netip.Addr{}, false
+		return netip.Addr{}, speed.ReasonDNSFailed
 	}
 	ctx, cancel := r.o.Clock.WithTimeout(ctx, resolveBound)
 	defer cancel()
 	addrs, err := r.o.Resolve(ctx, host)
-	if err != nil || len(addrs) == 0 || !addrs[0].IsValid() {
-		return netip.Addr{}, false
+	if err != nil {
+		return netip.Addr{}, lookupReason(err)
 	}
-	return addrs[0].Unmap(), true
+	if len(addrs) == 0 || !addrs[0].IsValid() {
+		return netip.Addr{}, speed.ReasonDNSFailed
+	}
+	return addrs[0].Unmap(), ""
 }
 
 // capSkip writes the skipped row of an admission that refused the run, at most once per link,

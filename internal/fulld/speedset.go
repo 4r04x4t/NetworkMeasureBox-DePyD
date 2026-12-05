@@ -197,3 +197,38 @@ func fastComConfig(hasAES bool) fastcom.Config {
 func aesHardware() bool {
 	return cpu.X86.HasAES && cpu.X86.HasPCLMULQDQ || cpu.ARM64.HasAES && cpu.ARM64.HasPMULL
 }
+
+// routedResolve is the runner's name lookup for iPerf3 servers (LOGFIX 7c; before it was not
+// set and every named server was dns_failed): IPv4 first, then IPv6, each only when the box has
+// a default route of that family. A name that has addresses only in an unrouted family is
+// runner.ErrNoRoute, not a DNS failure.
+func routedResolve(look runner.LookupFunc, route func(family int) (string, error)) runner.ResolveFunc {
+	families := []struct {
+		network string
+		family  int
+	}{{"ip4", 4}, {"ip6", 6}}
+	return func(ctx context.Context, host string) ([]netip.Addr, error) {
+		var unrouted []string
+		var last error
+		for _, f := range families {
+			if _, err := route(f.family); err != nil {
+				unrouted = append(unrouted, f.network)
+				continue
+			}
+			addrs, err := look(ctx, f.network, host)
+			if err == nil && len(addrs) > 0 {
+				return addrs, nil
+			}
+			last = err
+		}
+		for _, network := range unrouted {
+			if addrs, err := look(ctx, network, host); err == nil && len(addrs) > 0 {
+				return nil, runner.ErrNoRoute
+			}
+		}
+		if last == nil {
+			last = errors.New("fulld: the name has no address")
+		}
+		return nil, last
+	}
+}
