@@ -1492,7 +1492,6 @@
   "dashboard.auto_manual": "Mérés: csak kézi",
   "dashboard.auto_cron": "Mérés: cron {cron}",
   "dashboard.auto_interval": "Mérés: motoronkénti időköz",
-  "dashboard.auto_gate": "kapu {kbps} kb/s",
   "dashboard.auto_ookla": "Ookla legfeljebb {safe} percenként",
   "code.reason.traffic_gated": "a vonalon a többi forgalom a forgalomkapu fölött volt",
   "error.not_listed": "nem a beállított iPerf3 szerverek egyike",
@@ -2366,5 +2365,15 @@
   "mail.window": "Időszak",
   "mail.w24h": "Utolsó 24 óra",
   "mail.w7d": "Utolsó 7 nap",
-  "mail.w31d": "Utolsó 31 nap"
+  "mail.w31d": "Utolsó 31 nap",
+  "dashboard.gate_waiting": "vonal mérése",
+  "dashboard.gate_busy": "foglalt {rate} kb/s, kihagyva",
+  "speed.gate_waiting": "Kapu: mérés, határ {kbps} kb/s",
+  "speed.gate_idle": "Kapu: csendes, {rate} kb/s",
+  "speed.gate_busy": "Kapu: foglalt, {rate}/{kbps} kb/s, kihagyva",
+  "speed.gate_last_skip": "kihagyva {time}",
+  "dashboard.auto_gate": "kapu {kbps} kb/s",
+  "code.reason.ookla_terms_not_accepted": "az Ookla feltételei nincsenek elfogadva",
+  "code.reason.ookla_not_installed": "az Ookla motor nincs telepítve",
+  "code.reason.no_route": "nincs útvonal a kiszolgálóhoz"
 }

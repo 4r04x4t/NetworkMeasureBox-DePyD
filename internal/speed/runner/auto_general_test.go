@@ -361,3 +361,38 @@ func TestOoklaSafePlan(t *testing.T) {
 		t.Fatalf("a longer Ookla interval was shortened: %d", got.OoklaIntervalMin)
 	}
 }
+
+// LOGFIX 6: the gate's wait, its outcome and the rates are logged, and its state shows; before,
+// the only trace was the skipped row.
+func TestGateLogsAndState(t *testing.T) {
+	m, _ := newAuto(t, Auto{Gate: Gate{Mode: GateFixed, Kbps: 1000}})
+	m.edit(lsOnly)
+	m.links.mu.Lock()
+	m.links.step = 3_000_000
+	m.links.mu.Unlock()
+	m.r.Start()
+	m.passGate(2*time.Minute, time.Minute)
+	if g := m.r.Status().Gate; g.State != GateStateBusy || g.LastGatedTS == 0 {
+		t.Fatalf("gate %+v", g)
+	}
+	m.links.mu.Lock()
+	m.links.step = 100
+	m.links.mu.Unlock()
+	m.passGate(6*time.Minute, time.Minute)
+	if g := m.r.Status().Gate; g.State != GateStateIdle {
+		t.Fatalf("gate %+v", g)
+	}
+	lines, _ := m.r.TakeLog()
+	seen := map[string]LogLine{}
+	for _, l := range lines {
+		seen[l.Event] = l
+	}
+	for _, ev := range []string{"gate_wait_start", "gate_busy_skip", "gate_idle"} {
+		if _, ok := seen[ev]; !ok {
+			t.Fatalf("no %s in %+v", ev, lines)
+		}
+	}
+	if v := seen["gate_busy_skip"].Values; len(v) != 4 || v[1].Value != int64(8000) || v[2].Value != int64(1000) || v[3].Value != "librespeed" {
+		t.Fatalf("busy values %+v", v)
+	}
+}

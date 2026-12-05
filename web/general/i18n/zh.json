@@ -1492,7 +1492,6 @@
   "dashboard.auto_manual": "测量：仅手动",
   "dashboard.auto_cron": "测量：cron {cron}",
   "dashboard.auto_interval": "测量：按引擎间隔",
-  "dashboard.auto_gate": "闸门 {kbps} kb/s",
   "dashboard.auto_ookla": "Ookla 最多每 {safe} 分钟",
   "code.reason.traffic_gated": "线路上的其他流量高于流量闸门",
   "error.not_listed": "不是已配置的 iPerf3 服务器之一",
@@ -2366,5 +2365,15 @@
   "mail.window": "时段",
   "mail.w24h": "最近 24 小时",
   "mail.w7d": "最近 7 天",
-  "mail.w31d": "最近 31 天"
+  "mail.w31d": "最近 31 天",
+  "dashboard.gate_waiting": "正在测量线路",
+  "dashboard.gate_busy": "繁忙 {rate} kb/s，已跳过",
+  "speed.gate_waiting": "闸门：测量中，上限 {kbps} kb/s",
+  "speed.gate_idle": "闸门：空闲，{rate} kb/s",
+  "speed.gate_busy": "闸门：繁忙，{rate}/{kbps} kb/s，已跳过",
+  "speed.gate_last_skip": "已跳过 {time}",
+  "dashboard.auto_gate": "闸门 {kbps} kb/s",
+  "code.reason.ookla_terms_not_accepted": "未接受 Ookla 条款",
+  "code.reason.ookla_not_installed": "未安装 Ookla 引擎",
+  "code.reason.no_route": "没有到服务器的路由"
 }

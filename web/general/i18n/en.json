@@ -1492,7 +1492,6 @@
   "dashboard.auto_manual": "Measuring: manual only",
   "dashboard.auto_cron": "Measuring: cron {cron}",
   "dashboard.auto_interval": "Measuring: each engine's interval",
-  "dashboard.auto_gate": "gate {kbps} kb/s",
   "dashboard.auto_ookla": "Ookla at most every {safe} min",
   "code.reason.traffic_gated": "other traffic on the line was above the traffic gate",
   "error.not_listed": "not one of the configured iPerf3 servers",
@@ -2366,5 +2365,15 @@
   "mail.window": "Period",
   "mail.w24h": "Last 24 hours",
   "mail.w7d": "Last 7 days",
-  "mail.w31d": "Last 31 days"
+  "mail.w31d": "Last 31 days",
+  "dashboard.gate_waiting": "measuring the line",
+  "dashboard.gate_busy": "busy {rate} kb/s, skipped",
+  "speed.gate_waiting": "Gate: measuring, limit {kbps} kb/s",
+  "speed.gate_idle": "Gate: quiet, {rate} kb/s",
+  "speed.gate_busy": "Gate: busy, {rate}/{kbps} kb/s, test skipped",
+  "speed.gate_last_skip": "skipped {time}",
+  "dashboard.auto_gate": "gate {kbps} kb/s",
+  "code.reason.ookla_terms_not_accepted": "the Ookla terms are not accepted",
+  "code.reason.ookla_not_installed": "the Ookla engine is not installed",
+  "code.reason.no_route": "no route to the server"
 }

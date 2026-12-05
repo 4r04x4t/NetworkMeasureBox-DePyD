@@ -231,6 +231,8 @@ async function autoBadge() {
     ? c.t('dashboard.auto_cron', { cron: c.str(s.cron) }) : c.t('dashboard.auto_interval')];
   const g = obj(a.gate);
   if (num(g.effective_kbps)) parts.push(c.t('dashboard.auto_gate', { kbps: g.effective_kbps }));
+  if (g.state === 'waiting') parts.push(c.t('dashboard.gate_waiting'));
+  if (g.state === 'busy') parts.push(c.t('dashboard.gate_busy', { rate: num(obj(g.last).rate_kbps) ? g.last.rate_kbps : '?' }));
   const o = obj(a.ookla);
   if (o.used === true) parts.push(c.t('dashboard.auto_ookla', { safe: num(o.safe_min) ? o.safe_min : 60 }));
   c.bind(n.auto, parts.join(' · '));
