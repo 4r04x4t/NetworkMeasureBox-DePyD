@@ -68,6 +68,9 @@ type GeneralOptions struct {
 	PinDial func(link string) speed.DialFunc
 	// Best is the iPerf3 schedule's best public server (package MISCGAPS a); nil: none.
 	Best BestServer
+	// WAN reads the gateway's WAN byte counters, rx+tx (UPnP; package GAPS-4); false: not
+	// readable. nil: none.
+	WAN func(ctx context.Context) (uint64, bool)
 }
 
 // BestServer is the "best server" option of the iPerf3 schedule: whether the owner turned it

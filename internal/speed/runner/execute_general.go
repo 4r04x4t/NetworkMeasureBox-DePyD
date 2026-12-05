@@ -261,12 +261,14 @@ func (r *Runner) runHTTPEngine(j *job, e speed.Engine, t target, family int, dea
 	req := speed.Request{Dial: bd.dial, Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
 		Link: speed.Link{Name: t.link}, Plan: speed.Plan{Direction: speed.DirectionBoth}, Meter: &speed.Meter{}}
 	r.attempt(e.Code())
+	wan := r.wanStart(j.ctx)
 	res, ran := r.safeRunWith(ctx, e, req)
 	r.settle(e.Code(), res, ran)
 	samp := stop()
+	wan = r.wanEnd(j.ctx, wan)
 	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
 		engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(), resets: samp.Resets()}
-	res.RawJSON = r.withCross(res.RawJSON, u, m0)
+	res.RawJSON = r.withCross(res.RawJSON, u, m0, wan)
 	u.counted = budget.Count(u.engine, u.counter)
 	if !v.Budget.Unlimited {
 		u.budgetMax = &v.Budget.MaxBytes

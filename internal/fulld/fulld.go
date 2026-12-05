@@ -36,6 +36,7 @@ import (
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/upnpwan"
 	"nmb/internal/web/gui"
 	"nmb/internal/web/lite"
 	"nmb/internal/web/login"
@@ -311,6 +312,8 @@ func (p Places) Speed() routerd.SpeedDeps {
 	if best := p.bestPicker(clock.New(nil, nil)); best != nil {                                      // the composition root's real clock, as Web's
 		run.General.Best = best // package MISCGAPS a
 	}
+	wan := &upnpwan.Reader{Clock: clock.New(nil, nil), Route: readProcRoute} // package GAPS-4: the gateway's WAN counters
+	run.General.WAN = wan.Bytes
 	return routerd.SpeedDeps{
 		Enabled: true,
 		// root's file with the web page's override over it (S-02d's settings area, S-02w)

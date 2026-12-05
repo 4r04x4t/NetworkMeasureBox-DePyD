@@ -38,6 +38,9 @@ type Figure struct {
 	OtherBytes uint64 `json:"other_bytes"`
 	OtherBps   int64  `json:"other_bps"`
 	Disturbed  bool   `json:"disturbed"`
+	// WANOtherBytes is what the gateway's WAN counters (UPnP, package GAPS-4) moved beyond the
+	// engine's payload: other devices' traffic the box's own link does not see; nil: not read.
+	WANOtherBytes *uint64 `json:"wan_other_bytes,omitempty"`
 }
 
 // Input is what the runner knows after a run.
@@ -47,6 +50,8 @@ type Input struct {
 	EngineBytes  uint64        // the engine's own payload, both directions
 	EngineRan    bool          // the engine returned a result, so its bytes are known
 	Elapsed      time.Duration // monotonic time from the first to the last counter read
+	WANBytes     uint64        // the gateway's WAN rx+tx delta over the run (UPnP)
+	WANKnown     bool          // both WAN reads answered
 }
 
 // Of is the figure of a run; ok false when it was not measured (counter unreadable, engine
@@ -64,6 +69,16 @@ func Of(in Input) (Figure, bool) {
 	allowance := uint64(math.Min(float64(in.EngineBytes)*OverheadShare, math.MaxUint64/2))
 	if other > allowance {
 		f.Disturbed = rate(other-allowance, secs) >= DisturbedBps
+	}
+	if in.WANKnown {
+		var wan uint64
+		if in.WANBytes > in.EngineBytes {
+			wan = in.WANBytes - in.EngineBytes
+		}
+		f.WANOtherBytes = &wan
+		if wan > allowance {
+			f.Disturbed = f.Disturbed || rate(wan-allowance, secs) >= DisturbedBps
+		}
 	}
 	return f, true
 }
@@ -92,9 +107,10 @@ func FromRaw(raw []byte) (Figure, bool) {
 		OtherBytes *uint64 `json:"other_bytes"`
 		OtherBps   *int64  `json:"other_bps"`
 		Disturbed  *bool   `json:"disturbed"`
+		WAN        *uint64 `json:"wan_other_bytes"`
 	}
 	if json.Unmarshal(m, &p) != nil || p.OtherBytes == nil || p.OtherBps == nil || p.Disturbed == nil || *p.OtherBps < 0 {
 		return Figure{}, false
 	}
-	return Figure{OtherBytes: *p.OtherBytes, OtherBps: *p.OtherBps, Disturbed: *p.Disturbed}, true
+	return Figure{OtherBytes: *p.OtherBytes, OtherBps: *p.OtherBps, Disturbed: *p.Disturbed, WANOtherBytes: p.WAN}, true
 }

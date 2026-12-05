@@ -96,3 +96,22 @@ func FuzzFromRaw(f *testing.F) {
 		}
 	})
 }
+
+// GAPS-4 item 5: the gateway's WAN counters show other devices' traffic the box's link does not
+// see; not read, the member is absent.
+func TestWANOther(t *testing.T) {
+	in := Input{CounterBytes: 1000, CounterKnown: true, EngineBytes: 1000, EngineRan: true, Elapsed: 10 * time.Second}
+	f, ok := Of(in)
+	if !ok || f.WANOtherBytes != nil || f.Disturbed {
+		t.Fatalf("no WAN read: %+v", f)
+	}
+	in.WANKnown, in.WANBytes = true, 1000+50_000_000 // 40 Mbit/s of others over 10 s
+	f, ok = Of(in)
+	if !ok || f.WANOtherBytes == nil || *f.WANOtherBytes != 50_000_000 || !f.Disturbed {
+		t.Fatalf("WAN other traffic: %+v", f)
+	}
+	raw, _ := json.Marshal(map[string]Figure{Member: f})
+	if back, ok := FromRaw(raw); !ok || back.WANOtherBytes == nil || *back.WANOtherBytes != 50_000_000 {
+		t.Fatalf("read back %+v", back)
+	}
+}
