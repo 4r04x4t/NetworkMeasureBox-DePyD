@@ -174,7 +174,7 @@ func CallWifiReq(ctx context.Context, dial Dial, clk clock.Clock, r WifiRequest)
 	}
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(clk.Wall().Add(wifiOpBound + ioBound))
-	b, _ := json.Marshal(r)
+	b, _ := json.Marshal(r) // #nosec G117 -- the passphrase goes to netd's root-only socket, the purpose of the call
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return WifiReply{}, err
 	}

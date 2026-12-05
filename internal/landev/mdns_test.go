@@ -21,7 +21,7 @@ func answer(qr bool, name string, addr [4]byte, ttl uint32) []byte {
 	b := []byte{0, 0, flags, 0, 0, 0, 0, 1, 0, 0, 0, 0}
 	start := len(b)
 	for _, l := range splitLabels(name) {
-		b = append(append(b, byte(len(l))), l...)
+		b = append(append(b, byte(len(l))), l...) // #nosec G115 -- small test values; a Linux uid fits uint32
 	}
 	if len(b) == start {
 		b = append(b, 0xc0, 12) // a pointer to itself: a loop

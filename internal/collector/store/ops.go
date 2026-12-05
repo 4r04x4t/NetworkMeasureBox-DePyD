@@ -124,7 +124,7 @@ func (s *Store) texts(sql string, args ...any) ([]string, error) {
 // link), so the copy is the owner's alone. It runs beside a serving server: the copy is one
 // read transaction.
 func (s *Store) Backup(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600) // #nosec G304 -- the operator's backup target, created new, no link followed
 	if err != nil {
 		return fmt.Errorf("store: backup: %w", err)
 	}

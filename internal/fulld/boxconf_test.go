@@ -79,18 +79,18 @@ func boxPlaces(t *testing.T) Places {
 	if err := os.Mkdir(filepath.Join(p.StateRoot, folderName), stateMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(p.StateRoot, folderName), stateMode); err != nil {
+	if err := os.Chmod(filepath.Join(p.StateRoot, folderName), stateMode); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	p.ConfFolder = t.TempDir()
-	if err := os.Chmod(p.ConfFolder, 0o755); err != nil {
+	if err := os.Chmod(p.ConfFolder, 0o755); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	conf := filepath.Join(p.ConfFolder, speedconf.FileName)
-	if err := os.WriteFile(conf, []byte("[web]\nenabled = true\nactions = all\n"), 0o644); err != nil {
+	if err := os.WriteFile(conf, []byte("[web]\nenabled = true\nactions = all\n"), 0o644); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
-	if err := os.Chmod(conf, 0o644); err != nil {
+	if err := os.Chmod(conf, 0o644); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	return p

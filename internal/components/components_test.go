@@ -40,7 +40,7 @@ func (f *fakeSys) exec(_ time.Duration, prog string, args, _ []string) ([]byte, 
 		}
 	}
 	if prog == Dnf || prog == AptGet || prog == RpmOstree {
-		_ = os.WriteFile(filepath.Join(f.root, "usr/bin", args[len(args)-1]), []byte("x"), 0o755)
+		_ = os.WriteFile(filepath.Join(f.root, "usr/bin", args[len(args)-1]), []byte("x"), 0o755) // #nosec G306 -- the mode the code under test expects of a fixture
 	}
 	return nil, 0, nil
 }
@@ -50,7 +50,7 @@ func newTree(t *testing.T, osID string) (*Applier, *fakeSys) {
 	t.Helper()
 	root := t.TempDir()
 	for _, d := range []string{"usr/bin", "usr/sbin", "usr/local/bin", "etc/systemd/system", "etc/sysusers.d", "var/lib/nmb-components", "var/backups", "proc/sys/kernel/random"} {
-		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 			t.Fatal(err)
 		}
 	}
@@ -76,10 +76,10 @@ func newTree(t *testing.T, osID string) (*Applier, *fakeSys) {
 func write(t *testing.T, root, rel, s string) {
 	t.Helper()
 	p := filepath.Join(root, rel)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 }
@@ -220,7 +220,7 @@ func TestSymlinkedTargetRefused(t *testing.T) {
 	if r.Outcome != OutRefused || r.Reason != "unsafe_target" {
 		t.Fatalf("%+v", r)
 	}
-	if b, _ := os.ReadFile(secret); string(b) != "keep" {
+	if b, _ := os.ReadFile(secret); string(b) != "keep" { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Error("the link was followed")
 	}
 	if len(f.calls) > 0 && strings.Contains(strings.Join(f.calls, " "), "daemon-reload") {
@@ -230,7 +230,7 @@ func TestSymlinkedTargetRefused(t *testing.T) {
 
 func TestWritableFolderRefused(t *testing.T) {
 	a, _ := newTree(t, "ubuntu")
-	if err := os.Chmod(filepath.Join(a.M.Root, "etc/sysusers.d"), 0o777); err != nil {
+	if err := os.Chmod(filepath.Join(a.M.Root, "etc/sysusers.d"), 0o777); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if r, _ := a.Run(want(ActInstall, "proxy")); r.Reason != "unsafe_target" {

@@ -117,7 +117,7 @@ func announce(t *testing.T, c *net.UDPConn, name string, addr netip.Addr) {
 	t.Helper()
 	b := []byte{0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0}
 	for _, label := range []string{name[:len(name)-len(".local")], "local"} {
-		b = append(append(b, byte(len(label))), label...)
+		b = append(append(b, byte(len(label))), label...) // #nosec G115 -- small test values; a Linux uid fits uint32
 	}
 	b = append(b, 0, 0, 1, 0x80, 1)
 	b = binary.BigEndian.AppendUint32(b, 120)

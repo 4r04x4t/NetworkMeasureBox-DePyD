@@ -4,6 +4,7 @@ package trace
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"net/netip"
 	"os"
@@ -146,7 +147,7 @@ func (p *sockProber) packet(seq uint16) []byte {
 		if p.v6 {
 			p.send[0] = icmp6Echo
 		}
-		p.send[echoSeqOffset], p.send[echoSeqOffset+1] = byte(seq>>8), byte(seq)
+		binary.BigEndian.PutUint16(p.send[echoSeqOffset:], seq)
 	}
 	return p.send
 }

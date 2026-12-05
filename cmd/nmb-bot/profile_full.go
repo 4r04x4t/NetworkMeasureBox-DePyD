@@ -37,7 +37,7 @@ import (
 // (LoadCredential=; systemd.exec(5): $CREDENTIALS_DIRECTORY is /run/credentials/<unit>; the
 // path is fixed here so that the program reads no variable), nmbd's user.
 const (
-	secretPath     = "/etc/nmb/bot-secret"
+	secretPath     = "/etc/nmb/bot-secret" // #nosec G101 -- the secret file's path, not the secret
 	credentialsDir = "/run/credentials/nmb-bot.service"
 	passwdPath     = "/etc/passwd"
 	passwdMax      = 1 << 20

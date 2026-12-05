@@ -30,7 +30,7 @@ func Load(dir string) (*Snapshot, error) {
 }
 
 func readFile(path string) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- the collector's own settings folder, no link followed
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) {
 			return nil, ErrNotRegular
@@ -54,7 +54,7 @@ func readFile(path string) ([]byte, error) {
 // fsync of the folder. Run as root, the new file keeps the folder's owner, so the service
 // user can still read it.
 func Update(dir string, fn func(*Snapshot) (*Snapshot, error)) error {
-	d, err := os.Open(dir)
+	d, err := os.Open(dir) // #nosec G304 -- the collector's own settings folder
 	if err != nil {
 		return fmt.Errorf("settings: open folder: %w", err)
 	}

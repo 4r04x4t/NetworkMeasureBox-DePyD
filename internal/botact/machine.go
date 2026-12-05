@@ -30,7 +30,7 @@ const (
 	WantName   = "want"
 	TokenName  = "token"
 	StateDir   = "/var/lib/nmb-botact" // the helper's StateDirectory (0755): results 0644
-	secretPath = "/etc/nmb/bot-secret"
+	secretPath = "/etc/nmb/bot-secret" // #nosec G101 -- the secret file's path, not the secret
 	botProg    = "/usr/bin/nmb-bot"
 	systemctl  = "/usr/bin/systemctl"
 	journalctl = "/usr/bin/journalctl"

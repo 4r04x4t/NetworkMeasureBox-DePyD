@@ -105,7 +105,7 @@ func TestTrustedListReachesTheServer(t *testing.T) {
 	if err := os.Mkdir(p.ConfFolder, 0o755); err != nil { // #nosec G301 -- the settings folder's mode
 		t.Fatal(err)
 	}
-	if err := os.Chmod(p.ConfFolder, 0o755); err != nil { // whatever the umask (002 on the Pi)
+	if err := os.Chmod(p.ConfFolder, 0o755); err != nil { // #nosec G302 -- the mode the code under test expects, whatever the umask (002 on the Pi)
 		t.Fatal(err)
 	}
 	write := func(text string) {

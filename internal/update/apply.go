@@ -216,7 +216,7 @@ func (a *Applier) waitHealthy(ctx context.Context, commit string) bool {
 // writeExec writes path new (0755, synced), replacing a leftover.
 func writeExec(path string, data []byte) error {
 	_ = os.Remove(path)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755) // #nosec G302 G304 -- a program file must be executable; the updater's own staging path
 	if err != nil {
 		return err
 	}
@@ -234,7 +234,7 @@ func writeExec(path string, data []byte) error {
 }
 
 func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- a folder of the updater's own paths, opened for fsync
 		_ = d.Sync()
 		_ = d.Close()
 	}

@@ -43,7 +43,7 @@ func shareBed(t *testing.T, web map[string]string, ownRoute bool) *bed {
 	sn.Routes = routes
 	cn := filepath.Join(t.TempDir(), "net")
 	for _, l := range []string{"wlp1", "eth0", "eth1"} {
-		if err := os.MkdirAll(filepath.Join(cn, l), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(cn, l), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 			t.Fatal(err)
 		}
 	}

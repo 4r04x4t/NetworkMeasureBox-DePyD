@@ -329,7 +329,13 @@ func appendLine(p, line string) error {
 	return err
 }
 
-func fsMode(m int) os.FileMode { return os.FileMode(m) & os.ModePerm }
+// fsMode is the permission bits of a mode number; anything outside them is dropped.
+func fsMode(m int) os.FileMode {
+	if m < 0 || m > int(os.ModePerm) {
+		m &= int(os.ModePerm)
+	}
+	return os.FileMode(uint32(m)) & os.ModePerm
+}
 
 // ReadWant reads nmbd's request (nil when there is none).
 func (m Machine) ReadWant() []byte {

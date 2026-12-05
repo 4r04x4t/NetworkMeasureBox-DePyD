@@ -32,11 +32,11 @@ func bech32Kind(addr string) (string, int, int) {
 	gen := [5]uint32{0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3}
 	var vals []uint32
 	for _, c := range hrp {
-		vals = append(vals, uint32(c)>>5)
+		vals = append(vals, uint32(c)>>5) // #nosec G115 -- small test values; a Linux uid fits uint32
 	}
 	vals = append(vals, 0)
 	for _, c := range hrp {
-		vals = append(vals, uint32(c)&31)
+		vals = append(vals, uint32(c)&31) // #nosec G115 -- small test values; a Linux uid fits uint32
 	}
 	var values []int
 	for _, c := range data {
@@ -45,7 +45,7 @@ func bech32Kind(addr string) (string, int, int) {
 			return "", -1, -1
 		}
 		values = append(values, v)
-		vals = append(vals, uint32(v))
+		vals = append(vals, uint32(v)) // #nosec G115 -- small test values; a Linux uid fits uint32
 	}
 	chk := uint32(1)
 	for _, v := range vals {

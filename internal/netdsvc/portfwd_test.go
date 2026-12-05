@@ -75,7 +75,7 @@ func TestLoopForward(t *testing.T) {
 		t.Fatalf("router: %+v", a)
 	}
 	var kept []firewall.PortForward
-	if b, err := os.ReadFile(file); err != nil || json.Unmarshal(b, &kept) != nil || len(kept) != 1 {
+	if b, err := os.ReadFile(file); err != nil || json.Unmarshal(b, &kept) != nil || len(kept) != 1 { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatalf("file: %v %v", kept, err)
 	}
 	if a := l.ForwardCall(ctx, ForwardRequest{Op: OpForwardSet}); !a.Applied || a.Active != 0 {

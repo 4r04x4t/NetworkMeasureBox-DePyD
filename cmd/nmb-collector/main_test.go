@@ -29,7 +29,7 @@ func TestTokenLifecycle(t *testing.T) {
 	if code, _, _ := runCmd(t, dir, "token-add", "bad name"); code != exitRefused {
 		t.Errorf("bad name: %d, want refused", code)
 	}
-	data, _ := os.ReadFile(dir + "/collector.json")
+	data, _ := os.ReadFile(dir + "/collector.json") // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if strings.Contains(string(data), strings.TrimSpace(key)) {
 		t.Fatal("the key itself is in collector.json")
 	}
@@ -97,7 +97,7 @@ func TestNmbdHasNoCollectorServer(t *testing.T) {
 
 func goDeps(t *testing.T, tags, pkg string) string {
 	t.Helper()
-	cmd := exec.Command("go", "list", "-deps", "-tags", tags, pkg)
+	cmd := exec.Command("go", "list", "-deps", "-tags", tags, pkg) // #nosec G204 -- the test's own fixed command
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux")
 	out, err := cmd.Output()
 	if err != nil {

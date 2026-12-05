@@ -78,7 +78,7 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	if err := os.Chmod(Home, homeMode); err != nil {
+	if err := os.Chmod(Home, homeMode); err != nil { // #nosec G302 -- the service home folder needs x for its group
 		return refuse("home_mode", err)
 	}
 	clk := clock.New(nil, nil)

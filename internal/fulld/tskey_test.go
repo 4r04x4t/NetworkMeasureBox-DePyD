@@ -62,7 +62,7 @@ func checkKeyLogin(t *testing.T, c keyCase) {
 	if _, err := os.Lstat(f); (err == nil) != c.kept {
 		t.Fatalf("file kept %v, want %v", err == nil, c.kept)
 	}
-	if b, err := os.ReadFile(src); c.link && (err != nil || string(b) != fakeKey) {
+	if b, err := os.ReadFile(src); c.link && (err != nil || string(b) != fakeKey) { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatal("the link's target was touched")
 	}
 	if strings.Contains(out.String()+errb.String(), "kFAKE") {

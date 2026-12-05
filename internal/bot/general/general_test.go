@@ -307,7 +307,7 @@ func slept(t *testing.T, r tg.Result) time.Duration {
 func TestReadCredential(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, CredentialName)
@@ -347,7 +347,7 @@ func checkCredentialPlace(t *testing.T, dir string, uid uint32) {
 	if _, why := ReadCredential(dir, uid+1); why != secret.ReasonWrongOwner {
 		t.Errorf("another owner: %q", why)
 	}
-	if err := os.Chmod(dir, 0o770); err != nil {
+	if err := os.Chmod(dir, 0o770); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if _, why := ReadCredential(dir, uid); why != secret.ReasonMode {

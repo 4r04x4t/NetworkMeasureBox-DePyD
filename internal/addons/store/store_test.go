@@ -48,7 +48,7 @@ func (m *memFiles) Read() ([]byte, error) { return m.b, nil }
 func (m *memFiles) Write(b []byte) error  { m.b = append([]byte(nil), b...); m.writes++; return nil }
 
 func official(t *testing.T, id string) []byte {
-	b, err := os.ReadFile(filepath.Join("../../../addons/theme", id+".json"))
+	b, err := os.ReadFile(filepath.Join("../../../addons/theme", id+".json")) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestSignedBadge(t *testing.T) {
 func TestInstallNeverChoosesAndSelect(t *testing.T) {
 	b := newBed(t)
 	o, _ := b.st.MakeOffer(ctx, "s1", official(t, "navy"), nil)
-	b.st.Install(ctx, "s1", o.Handle, true, false)
+	_, _, _ = b.st.Install(ctx, "s1", o.Handle, true, false)
 	if _, ok := b.st.Active(ctx); ok {
 		t.Fatal("an install chose the theme")
 	}
@@ -161,7 +161,7 @@ func TestInstallNeverChoosesAndSelect(t *testing.T) {
 	if b.st.Select(ctx, "teal-slate") == nil || b.st.Select(ctx, "amoled") != nil {
 		t.Fatal("select of a missing theme / the built-in look")
 	}
-	b.st.Select(ctx, "navy")
+	_ = b.st.Select(ctx, "navy")
 	if unchosen, err := b.st.Remove(ctx, "navy"); err != nil || !unchosen {
 		t.Fatal("TestRemoveInUse")
 	}
@@ -184,7 +184,7 @@ func TestOfferOtherSessionAndExpiry(t *testing.T) {
 		t.Fatal("TestOfferExpires")
 	}
 	for i := 0; i < MaxOffers+2; i++ {
-		b.st.MakeOffer(ctx, "s1", official(t, "navy"), nil)
+		_, _ = b.st.MakeOffer(ctx, "s1", official(t, "navy"), nil)
 		b.clk.Advance(time.Second)
 	}
 	if _, _, offers, _ := b.st.List(ctx, "s1"); len(offers) != MaxOffers {
@@ -226,15 +226,15 @@ func TestInstallLimit(t *testing.T) {
 func TestFallbackBrokenAndNoChild(t *testing.T) {
 	b := newBed(t)
 	o, _ := b.st.MakeOffer(ctx, "s1", official(t, "navy"), nil)
-	b.st.Install(ctx, "s1", o.Handle, true, false)
-	b.st.Select(ctx, "navy")
+	_, _, _ = b.st.Install(ctx, "s1", o.Handle, true, false)
+	_ = b.st.Select(ctx, "navy")
 	// a stored file changed on disk: the checker refuses it; listed as broken, never deleted
 	b.files.b = bytes.Replace(b.files.b, []byte(`#38bdf8`), []byte(`#000000`), -1)
 	again, _ := New(Deps{Files: b.files, Checker: &procChecker{}, Clock: b.clk})
 	if _, ok := again.Active(ctx); ok || again.Broken() != 1 {
 		t.Fatal("TestFallbackBroken")
 	}
-	again.Select(ctx, "amoled")
+	_ = again.Select(ctx, "amoled")
 	if !strings.Contains(string(b.files.b), "navy") {
 		t.Fatal("a save dropped a broken file")
 	}
@@ -262,7 +262,7 @@ func TestSocketChecker(t *testing.T) {
 				return
 			}
 			check.Run(c, c)
-			c.Close()
+			_ = c.Close()
 		}
 	}()
 	r, err := SocketChecker{Path: path}.Check(ctx, format.KindTheme, official(t, "navy"))

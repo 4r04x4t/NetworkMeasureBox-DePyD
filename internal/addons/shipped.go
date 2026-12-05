@@ -96,7 +96,7 @@ func ReadRegular(path string, most int) ([]byte, error) { return readRegular(pat
 func ReadRootRegular(path string, most int) ([]byte, error) { return readRegular(path, most, true) }
 
 func readRegular(path string, most int, rootOnly bool) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY|syscall.O_CLOEXEC, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY|syscall.O_CLOEXEC, 0) // #nosec G304 -- a regular file only, no link followed, size bounded
 	if err != nil {
 		return nil, err
 	}

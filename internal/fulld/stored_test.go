@@ -92,7 +92,7 @@ func mkdir0700(t *testing.T, d string) {
 	if err := os.Mkdir(d, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(d, 0o700); err != nil {
+	if err := os.Chmod(d, 0o700); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 }

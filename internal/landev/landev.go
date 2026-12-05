@@ -4,6 +4,7 @@ package landev
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -149,8 +150,8 @@ func Targets(sc Scope) ([]netip.Addr, []string, error) {
 func lastAddr(p netip.Prefix) netip.Addr {
 	b := p.Addr().As4()
 	host := uint32(1)<<(32-p.Bits()) - 1
-	v := (uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])) | host
-	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
+	binary.BigEndian.PutUint32(b[:], binary.BigEndian.Uint32(b[:])|host)
+	return netip.AddrFrom4(b)
 }
 
 // Scanner runs one scan at a time: one probe per target, paced, so the kernel resolves each

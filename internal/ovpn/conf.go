@@ -3,6 +3,7 @@
 package ovpn
 
 import (
+	"encoding/binary"
 	"errors"
 	"net/netip"
 	"path"
@@ -159,6 +160,7 @@ func (c ServerConf) pushes(w *writer) {
 
 // mask is the dotted IPv4 netmask of a prefix length (Check keeps it in 0..32).
 func mask(bits int) string {
-	m := ^uint32(0) << (32 - bits)
-	return netip.AddrFrom4([4]byte{byte(m >> 24), byte(m >> 16), byte(m >> 8), byte(m)}).String()
+	var b [4]byte
+	binary.BigEndian.PutUint32(b[:], ^uint32(0)<<(32-bits))
+	return netip.AddrFrom4(b).String()
 }

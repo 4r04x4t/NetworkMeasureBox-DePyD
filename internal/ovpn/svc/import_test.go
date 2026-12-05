@@ -55,7 +55,7 @@ func TestImportPythonPKI(t *testing.T) {
 		t.Fatal("CA not kept", err)
 	}
 	_ = filepath.Walk(g.s.Store.Dir, func(p string, fi os.FileInfo, _ error) error {
-		if b, _ := os.ReadFile(p); fi.Mode().IsRegular() && strings.Contains(string(b), "PHONE-PRIVATE-KEY") {
+		if b, _ := os.ReadFile(p); fi.Mode().IsRegular() && strings.Contains(string(b), "PHONE-PRIVATE-KEY") { // #nosec G122 G304 -- the test's own temp folder; no other writer races the walk
 			t.Fatal("client key imported")
 		}
 		return nil

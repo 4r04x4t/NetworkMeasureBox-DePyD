@@ -13,7 +13,7 @@ import (
 )
 
 func write(t *testing.T, dir, name, body string) {
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 }
@@ -33,7 +33,7 @@ func TestReadShippedRefusals(t *testing.T) {
 	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "link.json")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(dir, "dir.json"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "dir.json"), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if err := syscall.Mkfifo(filepath.Join(dir, "fifo.json"), 0o644); err != nil {

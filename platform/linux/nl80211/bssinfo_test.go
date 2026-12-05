@@ -10,11 +10,11 @@ import (
 
 // rsn is an RSN element with the given 00-0F-AC key management suites.
 func rsn(akm ...byte) []byte {
-	b := []byte{1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, byte(len(akm)), 0}
+	b := []byte{1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, byte(len(akm)), 0} // #nosec G115 -- small test values; a Linux uid fits uint32
 	for _, a := range akm {
 		b = append(b, 0x00, 0x0f, 0xac, a)
 	}
-	return append([]byte{ieRSN, byte(len(b))}, b...)
+	return append([]byte{ieRSN, byte(len(b))}, b...) // #nosec G115 -- small test values; a Linux uid fits uint32
 }
 
 func TestSecurityOf(t *testing.T) {

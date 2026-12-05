@@ -45,7 +45,7 @@ func TestResetOwnFilesAndRequest(t *testing.T) {
 	if err := r.Root([]string{maint.PartLogin, maint.PartVPN}); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(state, maintFolder, "want"))
+	b, err := os.ReadFile(filepath.Join(state, maintFolder, "want")) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	w, perr := maint.ParseWant(b)
 	if err != nil || perr != nil || w.Action != maint.ActFactoryReset || len(w.Clear) != 2 || w.By != maint.ByWeb {
 		t.Fatalf("%s %v %v", b, err, perr)
@@ -75,16 +75,16 @@ func TestResetPagesFailFirst(t *testing.T) {
 func TestNoteCrash(t *testing.T) {
 	p := storedPlaces(t)
 	run := filepath.Join(p.RunRoot, folderName)
-	if err := os.Chmod(p.RunRoot, 0o755); err != nil {
+	if err := os.Chmod(p.RunRoot, 0o755); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(run, 0o750); err != nil || os.Chmod(run, 0o750) != nil {
+	if err := os.Mkdir(run, 0o750); err != nil || os.Chmod(run, 0o750) != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if p.lastCrash() != nil {
 		t.Fatal("a trace without a file")
 	}
-	trace := "panic: http://user:hunter2pass@example.com/x\ngoroutine 1 [running]:\n"
+	trace := "panic: http://user:hunter2pass@example.com/x\ngoroutine 1 [running]:\n" // #nosec G101 -- test data, no real credential
 	if err := os.WriteFile(filepath.Join(run, lastCrashFile), []byte(trace), 0o600); err != nil {
 		t.Fatal(err)
 	}

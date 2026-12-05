@@ -97,7 +97,7 @@ func TestVectors(t *testing.T) {
 func TestMissingMemberAndOrder(t *testing.T) {
 	in := `{"format": "nmb-theme/1", "name": "x", "version": "1", "tokens": 1, "css": "a", "colors": {"bg": "red"}}`
 	r := CheckTheme([]byte(in))
-	if len(r.Issues) != 8 || CodeWord(r.Issues[0].Code) != "missing_member" || r.Issues[0].At != uint16(len(in)-1) {
+	if len(r.Issues) != 8 || CodeWord(r.Issues[0].Code) != "missing_member" || r.Issues[0].At != uint16(len(in)-1) { // #nosec G115 -- small test values; a Linux uid fits uint32
 		t.Fatalf("got %s", codes(r))
 	}
 	if CodeWord(r.Issues[1].Code) != "color" {
@@ -205,7 +205,7 @@ func TestThemeFilesPass(t *testing.T) {
 		t.Fatalf("official theme files: %d", len(files))
 	}
 	for _, f := range files {
-		b, _ := os.ReadFile(f)
+		b, _ := os.ReadFile(f) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		r := CheckTheme(b)
 		if !r.Accepted() || !bytes.Equal(Canonical(&r.Theme), b) || r.Theme.Licence == 0 ||
 			filepath.Base(f) != r.Theme.ID+".json" {
@@ -223,7 +223,7 @@ func TestThemePackagesPass(t *testing.T) {
 		t.Fatalf("theme packages: %d", len(files))
 	}
 	for _, f := range files {
-		b, _ := os.ReadFile(f)
+		b, _ := os.ReadFile(f) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		r := CheckTheme(b)
 		x := r.Theme
 		if !r.Accepted() || !x.Package || x.CSS == "" || filepath.Base(f) != x.ID+".nmbtheme" || Word(Layouts(), x.Layout) != want[x.ID] {

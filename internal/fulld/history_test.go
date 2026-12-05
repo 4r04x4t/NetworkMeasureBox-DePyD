@@ -301,7 +301,7 @@ func TestReportFromStore(t *testing.T) {
 		Speeds: []store.Speedtest{speedRow(speedstore.Row{TS: t0.Add(-30 * time.Minute).UnixMilli(), Trigger: "manual", Status: "ok", Engine: "librespeed"})}}); err != nil {
 		t.Fatal(err)
 	}
-	src := speedconf.Source{Folder: t.TempDir(), Owner: uint32(os.Getuid())}
+	src := speedconf.Source{Folder: t.TempDir(), Owner: uint32(os.Getuid())} // #nosec G115 -- small test values; a Linux uid fits uint32
 	start, end := t0.Add(-24*time.Hour).UnixMilli(), t0.UnixMilli()
 	d, err := loadDossier(t.Context(), st, ispConf{src: src}, start, end, end)
 	if err != nil || len(d.Minutes) != 2 || len(d.Speed) != 1 || len(d.Targets) < 1 {

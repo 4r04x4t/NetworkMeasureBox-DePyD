@@ -65,7 +65,7 @@ func installSelf(t *testing.T) *Program {
 	}
 	defer func() { _ = src.Close() }()
 	dir := t.TempDir()
-	dst, err := os.OpenFile(filepath.Join(dir, ooni.ProgramName), os.O_CREATE|os.O_WRONLY, 0o700)
+	dst, err := os.OpenFile(filepath.Join(dir, ooni.ProgramName), os.O_CREATE|os.O_WRONLY, 0o700) // #nosec G302 G304 -- the mode the code under test expects of a fixture
 	if err != nil {
 		t.Fatal(err)
 	}

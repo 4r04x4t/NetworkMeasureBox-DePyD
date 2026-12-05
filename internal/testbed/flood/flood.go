@@ -23,7 +23,7 @@ func SYN(src netip.Addr, dst netip.AddrPort, n int) (int, error) {
 	to := &unix.SockaddrInet4{Addr: dst.Addr().As4()}
 	sent := 0
 	for i := range n {
-		seg := make([]byte, 20)
+		seg := make([]byte, synLen)
 		binary.BigEndian.PutUint16(seg[0:], uint16(20000+i%40000)) // #nosec G115 -- bounded
 		binary.BigEndian.PutUint16(seg[2:], dst.Port())
 		binary.BigEndian.PutUint32(seg[4:], uint32(i)*7919) // #nosec G115 -- any sequence number
@@ -60,8 +60,11 @@ func Echo(dst netip.Addr, n int) (int, error) {
 	return sent, nil
 }
 
+// synLen is the bare SYN header the flood sends (no options); tcpSum is only used for it.
+const synLen = 20
+
 func tcpSum(src, dst [4]byte, seg []byte) uint16 {
-	ph := append(append(append([]byte{}, src[:]...), dst[:]...), 0, unix.IPPROTO_TCP, 0, byte(len(seg)))
+	ph := append(append(append([]byte{}, src[:]...), dst[:]...), 0, unix.IPPROTO_TCP, 0, synLen)
 	return sum(seg, partial(ph))
 }
 

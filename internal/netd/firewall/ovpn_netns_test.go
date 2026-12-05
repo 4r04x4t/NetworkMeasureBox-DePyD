@@ -80,7 +80,7 @@ func ovpnFiles(dir, run string, set ovpn.Settings, dns netip.Addr) ([]byte, erro
 
 // startIn starts a program in node n; the caller stops it.
 func startIn(n *netns.Node, bin string, args ...string) (*exec.Cmd, error) {
-	cmd := exec.Command(bin, args...) // #nosec G204 -- the test's own openvpn and files
+	cmd := exec.Command(bin, args...) // #nosec G204 G702 -- the test's own openvpn and files
 	err := n.Do(func() error { return cmd.Start() })
 	return cmd, err
 }

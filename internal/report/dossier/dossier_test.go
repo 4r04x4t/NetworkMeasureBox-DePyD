@@ -40,7 +40,7 @@ func TestCatalogue(t *testing.T) {
 				t.Errorf("%s %s: the Hungarian text", l, k)
 			}
 		}
-		raw, _ := os.ReadFile("i18n/" + l + ".json")
+		raw, _ := os.ReadFile("i18n/" + l + ".json") // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		if !strings.HasSuffix(string(raw), "}\n") {
 			t.Errorf("%s: no trailing newline", l)
 		}

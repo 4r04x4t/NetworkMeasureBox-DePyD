@@ -171,7 +171,7 @@ func TestImportPythonStagedAndImportedAtStart(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(state, historyFolder), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	me := func() (uint32, uint32, string) { return uint32(os.Getuid()), uint32(os.Getgid()), "" }
+	me := func() (uint32, uint32, string) { return uint32(os.Getuid()), uint32(os.Getgid()), "" } // #nosec G115 -- small test values; a Linux uid fits uint32
 	d := PyImportDeps{UID: rootUID, Places: Places{Known: true, StateRoot: state}, Daemon: me}
 	src := pyFixture(t, t0)
 	var out, errOut bytes.Buffer

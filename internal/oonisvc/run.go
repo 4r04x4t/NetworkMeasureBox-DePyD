@@ -122,7 +122,7 @@ func (r *Runner) one(ctx context.Context, req Request, id, exp string) bool {
 	defer func() { _ = f.Close() }()
 	out := filepath.Join(r.Reports, ooni.ReportName(id, exp))
 	code := r.Start(ctx, f, Args(r.Home, out, exp, req.URL, req.Upload))
-	if err := os.Chmod(out, reportMode); err != nil && !os.IsNotExist(err) {
+	if err := os.Chmod(out, reportMode); err != nil && !os.IsNotExist(err) { // #nosec G302 -- reportMode lets nmbd's group read the report (component contract)
 		r.Logf("ooni_svc_report_mode")
 	}
 	r.Logf("ooni_svc_ran " + exp + " exit=" + strconv.Itoa(code))
@@ -150,10 +150,10 @@ func Args(home, out, exp, url string, upload bool) []string {
 func (r *Runner) finish(run ooni.Run) {
 	b, _ := json.Marshal(run) // plain types
 	path := filepath.Join(r.Reports, ooni.RunName(run.ID))
-	if err := os.WriteFile(path, b, reportMode); err != nil {
+	if err := os.WriteFile(path, b, reportMode); err != nil { // #nosec G306 -- reportMode lets nmbd's group read the record (component contract)
 		r.Logf("ooni_svc_run_record_failed")
 	} else {
-		_ = os.Chmod(path, reportMode) // the unit's UMask would narrow it
+		_ = os.Chmod(path, reportMode) // #nosec G302 -- reportMode lets nmbd's group read the record; the unit's UMask would narrow it
 	}
 	r.prune()
 	r.mu.Lock()

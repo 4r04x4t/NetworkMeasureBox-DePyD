@@ -44,7 +44,7 @@ func newKitTree(t *testing.T, osRelease string, bins ...string) *kitRun {
 	}
 	d := t.TempDir()
 	r := &kitRun{root: filepath.Join(d, "root"), bins: filepath.Join(d, "bin"), log: filepath.Join(d, "stub.log")}
-	files := map[string]string{
+	files := map[string]string{ // #nosec G101 -- test data, no real credential
 		"etc/os-release": osRelease, "etc/passwd": "root:x:0:0::/root:/bin/sh\n", "etc/group": "root:x:0:\n",
 		"proc/sys/kernel/seccomp/actions_avail": "kill_process kill_thread trap errno log allow\n",
 		"proc/sys/net/ipv4/ping_group_range":    "1\t0\n",
@@ -52,7 +52,7 @@ func newKitTree(t *testing.T, osRelease string, bins ...string) *kitRun {
 	for name, body := range files {
 		writeT(t, filepath.Join(r.root, name), body, 0o644)
 	}
-	if err := os.MkdirAll(filepath.Join(r.root, "etc/sysctl.d"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(r.root, "etc/sysctl.d"), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	for _, b := range bins {
@@ -68,7 +68,7 @@ func newKitTree(t *testing.T, osRelease string, bins ...string) *kitRun {
 
 func writeT(t *testing.T, p, body string, mode os.FileMode) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte(body), mode); err != nil {
@@ -79,7 +79,7 @@ func writeT(t *testing.T, p, body string, mode os.FileMode) {
 // run starts one kit script with stdin not a terminal.
 func (r *kitRun) run(t *testing.T, script string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("bash", append([]string{filepath.Join(installDir, script)}, args...)...)
+	cmd := exec.Command("bash", append([]string{filepath.Join(installDir, script)}, args...)...) // #nosec G204 -- the test's own fixed command
 	cmd.Stdin = bytes.NewReader(nil)
 	out, err := cmd.CombinedOutput()
 	r.out, r.code = string(out), 0
@@ -200,7 +200,7 @@ func (r *kitRun) noPassword(t *testing.T) {
 		t.Error("the run set a web password")
 	}
 	for _, s := range []string{"install.sh", "install-steps.sh", "enable.sh", "update.sh", "lib.sh", "choose.sh"} {
-		b, _ := os.ReadFile(filepath.Join(installDir, s))
+		b, _ := os.ReadFile(filepath.Join(installDir, s)) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		if strings.Contains(string(b), "--web-password") || strings.Contains(string(b), "read -rs") {
 			t.Errorf("%s sets or asks for a password", s)
 		}

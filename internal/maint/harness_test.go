@@ -38,19 +38,19 @@ func TestHarnessUnderHelperSandbox(t *testing.T) {
 		t.Fatalf("owner %d mode %v", st.Uid, fi.Mode())
 	}
 	bin := filepath.Join(base, "bin")
-	if err := os.Mkdir(bin, 0o755); err != nil {
+	if err := os.Mkdir(bin, 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	for name, body := range map[string]string{binName: "crashing", prevName: "previous"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 			t.Fatal(err)
 		}
 	}
 	if err := swapPrevious(bin); err != nil {
 		t.Fatalf("tier 3 under the sandbox: %v", err)
 	}
-	now, _ := os.ReadFile(filepath.Join(bin, binName))
-	kept, _ := os.ReadFile(filepath.Join(bin, failedName))
+	now, _ := os.ReadFile(filepath.Join(bin, binName))     // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
+	kept, _ := os.ReadFile(filepath.Join(bin, failedName)) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if string(now) != "previous" || string(kept) != "crashing" {
 		t.Fatalf("after the swap: %q %q", now, kept)
 	}

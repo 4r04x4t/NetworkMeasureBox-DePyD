@@ -92,7 +92,7 @@ func tsKeyReason(err error) string {
 
 // readKeyFile reads a key file: a regular file (no link), at most tsKeyMax bytes, one key.
 func readKeyFile(path string) (string, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the key file of nmbd's own folder, no link followed
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) {
 			return "", errors.New("a link, not a file")
@@ -120,7 +120,7 @@ func readKeyFile(path string) (string, error) {
 // shred overwrites the file's bytes with zeros, syncs and removes it, then syncs its folder.
 // A link is removed, not followed.
 func shred(path string) {
-	if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); err == nil {
+	if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); err == nil { // #nosec G304 -- the key file of nmbd's own folder, no link followed
 		if st, err := f.Stat(); err == nil && st.Mode().IsRegular() {
 			_, _ = f.Write(make([]byte, min(st.Size(), 4096)))
 			_ = f.Sync()

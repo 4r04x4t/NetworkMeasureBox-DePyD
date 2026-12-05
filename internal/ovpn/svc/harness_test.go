@@ -51,7 +51,7 @@ func TestHarnessTunnel(t *testing.T) {
 	if code != "" {
 		t.Fatal(code)
 	}
-	if err := os.WriteFile(filepath.Join(out, "phone.ovpn"), []byte(is.Profile), 0o644); err != nil { // #nosec G306 -- read by the harness's client
+	if err := os.WriteFile(filepath.Join(out, "phone.ovpn"), []byte(is.Profile), 0o644); err != nil { // #nosec G306 G703 -- read by the harness's client
 		t.Fatal(err)
 	}
 	if !waitOnline(t, s, true, 60*time.Second) {

@@ -54,7 +54,7 @@ func Fetch(ctx context.Context, get Getter, dir string, a Asset) error {
 	case !ok:
 		return ErrHash
 	}
-	if err := os.Chmod(tmp.Name(), 0o500); err != nil {
+	if err := os.Chmod(tmp.Name(), 0o500); err != nil { // #nosec G302 -- an executable must be r-x; owner-only
 		return fmt.Errorf("ooni: mode: %w", err)
 	}
 	return os.Rename(tmp.Name(), dst)

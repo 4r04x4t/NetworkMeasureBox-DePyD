@@ -23,7 +23,7 @@ import (
 // Reason codes of this engine (brief M-07 3.10; proposals for F-04b's list, B3).
 const (
 	ReasonPageUnreachable speed.Reason = "fastcom_page_unreachable"
-	ReasonTokenMissing    speed.Reason = "fastcom_token_missing"
+	ReasonTokenMissing    speed.Reason = "fastcom_token_missing" // #nosec G101 -- a reason code, not a credential
 	ReasonRefused         speed.Reason = "fastcom_refused"
 	ReasonAPIError        speed.Reason = "fastcom_api_error"
 	ReasonNoServers       speed.Reason = "fastcom_no_servers"

@@ -262,7 +262,7 @@ func (c *Client) LoginAuthKey(ctx context.Context, key string) error {
 	if !ValidAuthKey(key) {
 		return ErrBadAuthKey
 	}
-	body, err := json.Marshal(startOptions{AuthKey: key})
+	body, err := json.Marshal(startOptions{AuthKey: key}) // #nosec G117 -- the key goes to tailscaled's local socket only, the purpose of the call
 	if err != nil {
 		return err
 	}

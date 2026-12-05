@@ -46,7 +46,7 @@ func TestHarnessUnit(t *testing.T) {
 		os.Chmod(tok, 0) != nil || os.Chmod(dir, 0) != nil {
 		t.Fatal("setup")
 	}
-	defer func() { _ = os.Chmod(dir, 0o700) }()
+	defer func() { _ = os.Chmod(dir, 0o700) }()                                              // #nosec G302 -- the mode the code under test expects of a fixture
 	b, why := secret.ReadBytes(tok, secret.Owner{UID: uint32(os.Getuid())}, TokenMax, 0o077) // #nosec G115 -- a uid is never negative
 	if why != "" || strings.TrimSpace(string(b)) != "123:abc" {
 		t.Fatalf("token file: %q %q", b, why)

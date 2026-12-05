@@ -15,7 +15,7 @@ import (
 func writeRootConf(t *testing.T, p Places, text string) {
 	t.Helper()
 	conf := filepath.Join(p.ConfFolder, speedconf.FileName)
-	if err := os.WriteFile(conf, []byte("[web]\nenabled = true\nactions = all\n"+text), 0o644); err != nil {
+	if err := os.WriteFile(conf, []byte("[web]\nenabled = true\nactions = all\n"+text), 0o644); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 }

@@ -41,7 +41,7 @@ func TestRun(t *testing.T) {
 
 // unitKeys reads Key=Value lines of a unit file.
 func unitKeys(t *testing.T, name string) map[string]string {
-	f, err := os.Open(filepath.Join("../../../packaging/systemd", name))
+	f, err := os.Open(filepath.Join("../../../packaging/systemd", name)) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if err != nil {
 		t.Fatal(err)
 	}

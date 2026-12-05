@@ -12,16 +12,16 @@ func fakeLink(t *testing.T, root, link, driver, vendor, devtype string) {
 	t.Helper()
 	classNet := filepath.Join(root, "class", "net")
 	dir := filepath.Join(classNet, link)
-	must(t, os.MkdirAll(dir, 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, "uevent"), []byte("INTERFACE="+link+"\nDEVTYPE="+devtype+"\n"), 0o644))
+	must(t, os.MkdirAll(dir, 0o755))                                                                                // #nosec G301 -- the mode the code under test expects of a fixture
+	must(t, os.WriteFile(filepath.Join(dir, "uevent"), []byte("INTERFACE="+link+"\nDEVTYPE="+devtype+"\n"), 0o644)) // #nosec G306 -- the mode the code under test expects of a fixture
 	if driver == "" {
 		return
 	}
 	usbdev := filepath.Join(root, "devices", link+"-dev")
 	intf := filepath.Join(usbdev, "1-1:1.0")
-	must(t, os.MkdirAll(intf, 0o755))
-	must(t, os.WriteFile(filepath.Join(usbdev, "idVendor"), []byte(vendor+"\n"), 0o644))
-	must(t, os.WriteFile(filepath.Join(intf, "uevent"), []byte("DEVTYPE=usb_interface\nDRIVER="+driver+"\n"), 0o644))
+	must(t, os.MkdirAll(intf, 0o755))                                                                                 // #nosec G301 -- the mode the code under test expects of a fixture
+	must(t, os.WriteFile(filepath.Join(usbdev, "idVendor"), []byte(vendor+"\n"), 0o644))                              // #nosec G306 -- the mode the code under test expects of a fixture
+	must(t, os.WriteFile(filepath.Join(intf, "uevent"), []byte("DEVTYPE=usb_interface\nDRIVER="+driver+"\n"), 0o644)) // #nosec G306 -- the mode the code under test expects of a fixture
 	must(t, os.Symlink(intf, filepath.Join(dir, "device")))
 }
 
@@ -86,7 +86,7 @@ func FuzzUevent(f *testing.F) {
 	f.Add("DRIVER=cdc_ncm\nX=1")
 	f.Fuzz(func(t *testing.T, s string) {
 		p := filepath.Join(t.TempDir(), "u")
-		if os.WriteFile(p, []byte(s), 0o644) != nil {
+		if os.WriteFile(p, []byte(s), 0o644) != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 			return
 		}
 		_ = ueventValue(p, "DRIVER")

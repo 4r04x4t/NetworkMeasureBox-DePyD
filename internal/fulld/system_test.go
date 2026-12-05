@@ -91,10 +91,10 @@ func TestBotPeer(t *testing.T) {
 		t.Fatalf("peers %v, want %v", got, want)
 	}
 	for name, f := range map[string]*fakeMachine{
-		"bot is root":  {uid: 1234, gid: 1, passwd: "nmb-bot:x:0:0::/:/x\n"},
-		"bot is nmbd":  {uid: 1234, gid: 1, passwd: "nmb-bot:x:1234:1::/:/x\n"},
+		"bot is root":  {uid: 1234, gid: 1, passwd: "nmb-bot:x:0:0::/:/x\n"},    // #nosec G101 -- test data, no real credential
+		"bot is nmbd":  {uid: 1234, gid: 1, passwd: "nmb-bot:x:1234:1::/:/x\n"}, // #nosec G101 -- test data, no real credential
 		"no user file": {uid: 1234, gid: 1, passwdErr: os.ErrNotExist},
-		"bad number":   {uid: 1234, gid: 1, passwd: "nmb-bot:x:-5:1::/:/x\n"},
+		"bad number":   {uid: 1234, gid: 1, passwd: "nmb-bot:x:-5:1::/:/x\n"}, // #nosec G101 -- test data, no real credential
 	} {
 		if got := systemOn(f.machine()).Peers(); len(got) != 2 || got[1234] != routerd.Component {
 			t.Errorf("%s: peers %v", name, got)

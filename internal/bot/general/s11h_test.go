@@ -49,7 +49,7 @@ func TestSetSecretKeepsToken(t *testing.T) {
 	if code := set("language\n"); code != 1 {
 		t.Fatal("a line without = taken")
 	}
-	if err := os.Chmod(path, 0o640); err != nil {
+	if err := os.Chmod(path, 0o640); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if code := set("name = X\n"); code != 1 || !strings.Contains(errOut.String(), "mode") {
@@ -209,7 +209,7 @@ func TestSummaryHour(t *testing.T) {
 func privateDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	return dir

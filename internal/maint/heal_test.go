@@ -279,7 +279,7 @@ func TestSettingFiles(t *testing.T) {
 	if err := restoreSettingIn(dir, "bot-settings.conf", []byte("a = 1\n")); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(outside); string(b) != "x" {
+	if b, _ := os.ReadFile(outside); string(b) != "x" { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatal("wrote through the link")
 	}
 	b, err := readSettingIn(dir, "bot-settings.conf")
@@ -295,20 +295,20 @@ func TestSettingFiles(t *testing.T) {
 // the success needs root and runs in the sandbox harness).
 func TestSwapPreviousRefusals(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, binName), []byte("new"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, binName), []byte("new"), 0o755); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if err := swapPrevious(dir); !errors.Is(err, ErrNoPrevious) {
 		t.Fatalf("no previous: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, prevName), []byte("old"), 0o775); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, prevName), []byte("old"), 0o775); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
-	_ = os.Chmod(filepath.Join(dir, prevName), 0o775)
+	_ = os.Chmod(filepath.Join(dir, prevName), 0o775) // #nosec G302 -- the mode the code under test expects of a fixture
 	if err := swapPrevious(dir); !errors.Is(err, ErrNoPrevious) {
 		t.Fatalf("group-writable previous: %v", err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, binName)); string(b) != "new" {
+	if b, _ := os.ReadFile(filepath.Join(dir, binName)); string(b) != "new" { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatal("binary changed on a refusal")
 	}
 }
