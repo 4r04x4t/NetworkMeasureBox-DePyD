@@ -155,11 +155,11 @@ func TestControlPlaneInNamespace(t *testing.T) {
 	})
 }
 
-// pppMissing is why the session test cannot run: no /dev/ppp node is a missing host device (a
-// host run accepts it, the full gate does not); a node that cannot be opened is a module not
-// loaded.
+// pppMissing is why the session test cannot run: no /dev/ppp node, or one this user may not
+// open, is a missing host device (a host run accepts it, the full gate does not); a node whose
+// driver is absent (ENODEV, ENXIO) is a module not loaded.
 func pppMissing(err error) tier.Reason {
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
 		return tier.ReasonHostToolMissing
 	}
 	return tier.ReasonModuleNotLoaded
