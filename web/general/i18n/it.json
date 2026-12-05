@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Modello rifiutato: non valido, oltre 150 caratteri o spazio esaurito.",
   "network.adblock_allowed": "consentito",
   "network.adblock_log_title": "Query recenti",
-  "network.adblock_log_note": "Le ultime 2000 query con l'indirizzo di ogni dispositivo. Solo in memoria; disattivare il registro lo svuota.",
+  "network.adblock_log_note": "Le ultime 2000 query; i dispositivi compaiono con gli stessi codici anonimi delle statistiche, mai con l'indirizzo. Solo in memoria; disattivare il registro lo svuota.",
   "network.adblock_log_switch_on": "Attiva il registro",
   "network.adblock_log_switch_off": "Disattiva il registro",
   "network.uplinks_title": "Collegamenti uplink",

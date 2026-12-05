@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Model refuzat: invalid, peste 150 de caractere sau fără spațiu liber.",
   "network.adblock_allowed": "permis",
   "network.adblock_log_title": "Interogări recente",
-  "network.adblock_log_note": "Ultimele 2000 de interogări cu adresa fiecărui dispozitiv. Doar în memorie; oprirea jurnalului îl golește.",
+  "network.adblock_log_note": "Ultimele 2000 de interogări; dispozitivele apar cu aceleași coduri anonime ca în statistici, niciodată cu adresa. Doar în memorie; oprirea jurnalului îl golește.",
   "network.adblock_log_switch_on": "Pornește jurnalul",
   "network.adblock_log_switch_off": "Oprește jurnalul",
   "network.uplinks_title": "Legături de ieșire (uplink)",

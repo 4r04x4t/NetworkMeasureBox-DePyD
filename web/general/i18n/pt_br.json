@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Padrão recusado: inválido, com mais de 150 caracteres ou sem espaço.",
   "network.adblock_allowed": "permitido",
   "network.adblock_log_title": "Consultas recentes",
-  "network.adblock_log_note": "As últimas 2000 consultas com o endereço de cada dispositivo. Apenas na memória; desativar o registro o esvazia.",
+  "network.adblock_log_note": "As últimas 2000 consultas; os dispositivos aparecem com os mesmos códigos anônimos das estatísticas, nunca com endereços. Apenas na memória; desativar o registro o esvazia.",
   "network.adblock_log_switch_on": "Ativar o registro",
   "network.adblock_log_switch_off": "Desativar o registro",
   "network.uplinks_title": "Conexões uplink",

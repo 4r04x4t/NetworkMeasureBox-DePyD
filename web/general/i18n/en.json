@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Pattern refused: not valid, over 150 characters, or no room left.",
   "network.adblock_allowed": "allowed",
   "network.adblock_log_title": "Recent queries",
-  "network.adblock_log_note": "The last 2000 queries with each device's address. Kept in memory only; switching the log off empties it.",
+  "network.adblock_log_note": "The last 2000 queries; devices appear as the same anonymous codes as in the statistics, never as addresses. Kept in memory only; switching the log off empties it.",
   "network.adblock_log_switch_on": "Switch the log on",
   "network.adblock_log_switch_off": "Switch the log off",
   "network.uplinks_title": "Uplinks",

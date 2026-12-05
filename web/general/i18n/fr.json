@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Motif refusé : invalide, plus de 150 caractères ou plus de place.",
   "network.adblock_allowed": "autorisé",
   "network.adblock_log_title": "Requêtes récentes",
-  "network.adblock_log_note": "Les 2000 dernières requêtes avec l'adresse de chaque appareil. En mémoire seulement ; désactiver le journal le vide.",
+  "network.adblock_log_note": "Les 2000 dernières requêtes ; les appareils apparaissent sous les mêmes codes anonymes que dans les statistiques, jamais sous leur adresse. En mémoire seulement ; désactiver le journal le vide.",
   "network.adblock_log_switch_on": "Activer le journal",
   "network.adblock_log_switch_off": "Désactiver le journal",
   "network.uplinks_title": "Liaisons montantes",

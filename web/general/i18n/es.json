@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Patrón rechazado: no válido, de más de 150 caracteres o sin espacio libre.",
   "network.adblock_allowed": "permitido",
   "network.adblock_log_title": "Consultas recientes",
-  "network.adblock_log_note": "Las últimas 2000 consultas con la dirección de cada dispositivo. Solo en memoria; al apagar el registro se vacía.",
+  "network.adblock_log_note": "Las últimas 2000 consultas; los dispositivos aparecen con los mismos códigos anónimos que en las estadísticas, nunca con direcciones. Solo en memoria; al apagar el registro se vacía.",
   "network.adblock_log_switch_on": "Activar el registro",
   "network.adblock_log_switch_off": "Desactivar el registro",
   "network.uplinks_title": "Enlaces de subida (uplinks)",

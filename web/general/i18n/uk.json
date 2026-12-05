@@ -1919,7 +1919,7 @@
   "network.adblock_regex_refused": "Шаблон відхилено: недійсний, довший за 150 символів або немає місця.",
   "network.adblock_allowed": "дозволено",
   "network.adblock_log_title": "Останні запити",
-  "network.adblock_log_note": "Останні 2000 запитів з адресою пристрою. Лише в пам’яті; вимкнення очищає.",
+  "network.adblock_log_note": "Останні 2000 запитів; пристрої показано тими самими анонімними кодами, що й у статистиці, ніколи адресами. Лише в пам’яті; вимкнення очищає.",
   "network.adblock_log_switch_on": "Увімкнути журнал",
   "network.adblock_log_switch_off": "Вимкнути журнал",
   "network.uplinks_title": "Висхідні канали",
