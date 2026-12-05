@@ -390,14 +390,16 @@ func validRevision(v string) bool {
 	return true
 }
 
-// routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
+// routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat,
+// or on the image's RAM store (a tmpfs the image's nmb-ramdata mounts there when no stick is
+// plugged; package RTIMG).
 // It is used at several places and kept out of line (the build's size).
 //
 //go:noinline
 func routerMount() speedstore.Mount {
 	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
 	return speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},
-		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic}
+		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic, AltFSType: speedstore.TmpfsMagic}
 }
 
 // startResults is --results and --outages of the router build (packages SPD-1, M-02a): the same three statements as

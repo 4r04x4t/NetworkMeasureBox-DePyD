@@ -222,6 +222,24 @@ func TestMountChecks(t *testing.T) {
 			t.Errorf("%s: opened", name)
 		}
 	}
+	// RTIMG: the second type (the image's RAM store) is taken, and only when it is set.
+	alt := m
+	alt.Ops, alt.Statfs, alt.AltFSType = &otherDevice{Ops: sysOps()}, fakeStatfs(TmpfsMagic), TmpfsMagic
+	if d, err := alt.Open(); err != nil {
+		t.Errorf("tmpfs with AltFSType: %v", err)
+	} else {
+		_ = d.Close()
+	}
+	alt.Ops, alt.AltFSType = &otherDevice{Ops: sysOps()}, 0
+	if d, err := alt.Open(); err == nil {
+		_ = d.Close()
+		t.Error("tmpfs without AltFSType: opened")
+	}
+	alt.Ops, alt.FSType, alt.AltFSType = &otherDevice{Ops: sysOps()}, 0, TmpfsMagic
+	if d, err := alt.Open(); err == nil {
+		_ = d.Close()
+		t.Error("AltFSType without FSType: opened")
+	}
 	// A link at the mount point (to a folder on the flash) is refused, not followed.
 	real := filepath.Join(parent, "elsewhere")
 	if err := os.Rename(filepath.Join(parent, "nmb-data"), real); err != nil {
