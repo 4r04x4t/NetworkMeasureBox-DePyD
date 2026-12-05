@@ -136,18 +136,31 @@ func TestUploadInstallSelect(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &o) != nil || w.Code != 200 || len(o.Offer) != 32 || o.Signed || o.Colors["bg"] != "#0b101b" {
 		t.Fatalf("offer: %d %s", w.Code, w.Body)
 	}
-	if w := b.send("POST", "/api/theme/install", `{"offer":"`+o.Offer+`","confirm":"YES"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "unsigned_needs_trust") {
-		t.Fatalf("unsigned without trust: %d %s", w.Code, w.Body)
-	}
-	if w := b.send("POST", "/api/theme/install", `{"offer":"`+o.Offer+`","confirm":"YES","trust":true}`); w.Code != 200 {
-		t.Fatalf("install: %d %s", w.Code, w.Body)
-	}
+	installUnsigned(t, b, o.Offer)
 	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"id":"amoled"`) {
 		t.Fatalf("an install chose: %s", w.Body)
 	}
 	if w := b.send("POST", "/api/theme/select", `{"id":"navy"}`); w.Code != 200 {
 		t.Fatalf("select: %d %s", w.Code, w.Body)
 	}
+	checkChosenNavy(t, b)
+}
+
+// installUnsigned: an unsigned offer is refused without the trust tick and installed with it.
+func installUnsigned(t *testing.T, b *bed, offer string) {
+	t.Helper()
+	if w := b.send("POST", "/api/theme/install", `{"offer":"`+offer+`","confirm":"YES"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "unsigned_needs_trust") {
+		t.Fatalf("unsigned without trust: %d %s", w.Code, w.Body)
+	}
+	if w := b.send("POST", "/api/theme/install", `{"offer":"`+offer+`","confirm":"YES","trust":true}`); w.Code != 200 {
+		t.Fatalf("install: %d %s", w.Code, w.Body)
+	}
+}
+
+// checkChosenNavy: the chosen theme is active and listed in use; a theme not installed cannot be
+// chosen; removing the chosen one unchooses it.
+func checkChosenNavy(t *testing.T, b *bed) {
+	t.Helper()
 	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"scheme":"dark"`) || !strings.Contains(w.Body.String(), `"accent":"#38bdf8"`) {
 		t.Fatalf("active: %s", w.Body)
 	}
@@ -222,15 +235,7 @@ func TestPackageUploadAndSheet(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &o) != nil || w.Code != 200 {
 		t.Fatalf("offer of a %d-byte package: %d %s", len(pkg), w.Code, w.Body)
 	}
-	if w := b.send("GET", "/api/theme/offer.css?offer="+o.Offer, ""); w.Code != 200 || !strings.Contains(w.Body.String(), ".card{border-radius: 0}") ||
-		!strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
-		t.Fatalf("preview: %d %s", w.Code, w.Header())
-	}
-	for _, h := range []string{strings.Repeat("0", 32), "../../etc", strings.ToUpper(o.Offer)} {
-		if w := b.send("GET", "/api/theme/offer.css?offer="+h, ""); w.Code == 200 {
-			t.Fatalf("preview of %q: %d", h, w.Code)
-		}
-	}
+	checkOfferPreview(t, b, o.Offer)
 	for _, rq := range [][2]string{{"/api/theme/install", `{"offer":"` + o.Offer + `","confirm":"YES","trust":true}`}, {"/api/theme/select", `{"id":"navy"}`}} {
 		if w := b.send("POST", rq[0], rq[1]); w.Code != 200 {
 			t.Fatalf("%s: %d %s", rq[0], w.Code, w.Body)
@@ -250,12 +255,54 @@ func TestPackageUploadAndSheet(t *testing.T) {
 	}
 }
 
+// checkOfferPreview: the offered package's sheet is served under the document policy, and only
+// for its own handle.
+func checkOfferPreview(t *testing.T, b *bed, offer string) {
+	t.Helper()
+	if w := b.send("GET", "/api/theme/offer.css?offer="+offer, ""); w.Code != 200 || !strings.Contains(w.Body.String(), ".card{border-radius: 0}") ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("preview: %d %s", w.Code, w.Header())
+	}
+	for _, h := range []string{strings.Repeat("0", 32), "../../etc", strings.ToUpper(offer)} {
+		if w := b.send("GET", "/api/theme/offer.css?offer="+h, ""); w.Code == 200 {
+			t.Fatalf("preview of %q: %d", h, w.Code)
+		}
+	}
+}
+
 // ADDONS-FIX: the shipped files are listed with their colours (no built-in package any more);
 // a shipped file is offered and installed as an upload: unsigned needs the trust tick; then it
 // can be chosen, is served, and can be removed. A name outside the grammar is refused.
 func TestShippedExtensions(t *testing.T) {
 	b := newBed(t)
 	b.signIn()
+	checkShippedListed(t, b)
+	w := b.send("POST", "/api/theme/shipped/offer", `{"name":"gaming-router.nmbtheme"}`)
+	var o struct{ Offer string }
+	_ = json.Unmarshal(w.Body.Bytes(), &o)
+	handle := o.Offer
+	if w.Code != 200 || len(handle) != 32 || !strings.Contains(w.Body.String(), `"signed":false`) {
+		t.Fatalf("offer: %d %s", w.Code, w.Body)
+	}
+	installUnsigned(t, b, handle)
+	if w := b.send("POST", "/api/theme/select", `{"id":"gaming-router"}`); w.Code != 200 {
+		t.Fatalf("select: %d %s", w.Code, w.Body)
+	}
+	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"icons":"solid"`) {
+		t.Fatalf("active: %s", w.Body)
+	}
+	if w := b.send("GET", "/api/theme/shipped", ""); !strings.Contains(w.Body.String(), `"installed":"1.0.0"`) {
+		t.Fatalf("installed version not listed: %s", w.Body)
+	}
+	if w := b.send("POST", "/api/theme/remove", `{"id":"gaming-router","confirm":"YES"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"unchosen":true`) {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+}
+
+// checkShippedListed: the shipped files are listed with their colours, none is built in or
+// chosen before an install, and a name outside the grammar is not offered.
+func checkShippedListed(t *testing.T, b *bed) {
+	t.Helper()
 	w := b.send("GET", "/api/theme/shipped", "")
 	for _, want := range []string{`"file":"gaming-router.nmbtheme"`, `"file":"navy.json"`, `"state":"shipped"`, `"bg":"#0b101b"`} {
 		if !strings.Contains(w.Body.String(), want) {
@@ -272,30 +319,5 @@ func TestShippedExtensions(t *testing.T) {
 		if w := b.send("POST", "/api/theme/shipped/offer", `{"name":"`+bad+`"}`); w.Code == 200 {
 			t.Fatalf("name %q offered: %s", bad, w.Body)
 		}
-	}
-	w = b.send("POST", "/api/theme/shipped/offer", `{"name":"gaming-router.nmbtheme"}`)
-	var o struct{ Offer string }
-	_ = json.Unmarshal(w.Body.Bytes(), &o)
-	handle := o.Offer
-	if w.Code != 200 || len(handle) != 32 || !strings.Contains(w.Body.String(), `"signed":false`) {
-		t.Fatalf("offer: %d %s", w.Code, w.Body)
-	}
-	if w := b.send("POST", "/api/theme/install", `{"offer":"`+handle+`","confirm":"YES"}`); w.Code == 200 || !strings.Contains(w.Body.String(), "unsigned_needs_trust") {
-		t.Fatalf("unsigned without trust: %d %s", w.Code, w.Body)
-	}
-	if w := b.send("POST", "/api/theme/install", `{"offer":"`+handle+`","confirm":"YES","trust":true}`); w.Code != 200 {
-		t.Fatalf("install: %d %s", w.Code, w.Body)
-	}
-	if w := b.send("POST", "/api/theme/select", `{"id":"gaming-router"}`); w.Code != 200 {
-		t.Fatalf("select: %d %s", w.Code, w.Body)
-	}
-	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"icons":"solid"`) {
-		t.Fatalf("active: %s", w.Body)
-	}
-	if w := b.send("GET", "/api/theme/shipped", ""); !strings.Contains(w.Body.String(), `"installed":"1.0.0"`) {
-		t.Fatalf("installed version not listed: %s", w.Body)
-	}
-	if w := b.send("POST", "/api/theme/remove", `{"id":"gaming-router","confirm":"YES"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"unchosen":true`) {
-		t.Fatalf("remove: %d %s", w.Code, w.Body)
 	}
 }

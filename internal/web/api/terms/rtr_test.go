@@ -74,15 +74,22 @@ func TestRTRTerms(t *testing.T) {
 	if w := b.do("GET", "/api/speed/terms", "", false); !strings.Contains(w.Body.String(), `"rtr":{"state":"accepted","service":"c01.netztest.at","version":7`) {
 		t.Fatalf("%s", w.Body)
 	}
+	checkRTRWithdraw(t, b)
+	b.rtr.down = true
+	if w := b.do("GET", "/api/speed/terms/rtr/terms", "", false); errCode(w) != server.CodeUnavailable {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+// checkRTRWithdraw: a withdraw needs the typed confirm word, then clears the acceptance with an
+// audit line.
+func checkRTRWithdraw(t *testing.T, b *bed) {
+	t.Helper()
 	if w := b.do("POST", "/api/speed/terms/rtr/withdraw", `{"current_password":"`+password+`"}`, true); w.Code < 400 || !b.rtr.st.Accepted {
 		t.Fatal("withdrawn without confirm")
 	}
 	if w := b.do("POST", "/api/speed/terms/rtr/withdraw", `{"confirm":"withdraw","current_password":"`+password+`"}`, true); w.Code != 200 ||
 		b.rtr.st.Accepted || b.audits[1] != "web_rtr_withdraw:c01.netztest.at" {
 		t.Fatalf("%d %v", w.Code, b.audits)
-	}
-	b.rtr.down = true
-	if w := b.do("GET", "/api/speed/terms/rtr/terms", "", false); errCode(w) != server.CodeUnavailable {
-		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }

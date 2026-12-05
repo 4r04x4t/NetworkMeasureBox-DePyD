@@ -100,16 +100,7 @@ func TestArea(t *testing.T) {
 		b.saved.Token != colToken || !b.saved.Enabled || b.u.wakes != 1 {
 		t.Fatalf("save: %d %s %+v", w.Code, w.Body, b.saved)
 	}
-	for _, bad := range []string{`{"url":"http://c.example"}`, `{"url":"https://u:p@c.example"}`, `{"token":"a b"}`,
-		`{"share_diagnostics":true}`, `{"allow_remote_control":true}`, `{"interval_min":1}`, `{"case_id":"a\u0001"}`} {
-		before := b.saved
-		if w := b.send("POST", "/api/collector/save", bad); w.Code != 400 || b.saved != before {
-			t.Errorf("%s: %d %s", bad, w.Code, w.Body)
-		}
-	}
-	if w := b.send("POST", "/api/collector/save", `{"share_diagnostics":true}`); !strings.Contains(w.Body.String(), "not_available") {
-		t.Fatalf("consent: %s", w.Body)
-	}
+	checkSaveRefusals(t, b)
 	if w := b.send("POST", "/api/collector/send", `{}`); w.Code != 200 || b.u.sends != 1 || strings.Contains(w.Body.String(), colToken) {
 		t.Fatalf("send: %d %s", w.Code, w.Body)
 	}
@@ -135,5 +126,21 @@ func TestFingerprintSave(t *testing.T) {
 	}
 	if w := b.send("POST", "/api/collector/save", `{"fingerprint":""}`); w.Code != 200 || b.saved.Fingerprint != "" {
 		t.Fatalf("clear: %d", w.Code)
+	}
+}
+
+// checkSaveRefusals: http, a user in the address, bad values and the two consents are refused and
+// change nothing; a consent answers not_available.
+func checkSaveRefusals(t *testing.T, b *bed) {
+	t.Helper()
+	for _, bad := range []string{`{"url":"http://c.example"}`, `{"url":"https://u:p@c.example"}`, `{"token":"a b"}`,
+		`{"share_diagnostics":true}`, `{"allow_remote_control":true}`, `{"interval_min":1}`, `{"case_id":"a\u0001"}`} {
+		before := b.saved
+		if w := b.send("POST", "/api/collector/save", bad); w.Code != 400 || b.saved != before {
+			t.Errorf("%s: %d %s", bad, w.Code, w.Body)
+		}
+	}
+	if w := b.send("POST", "/api/collector/save", `{"share_diagnostics":true}`); !strings.Contains(w.Body.String(), "not_available") {
+		t.Fatalf("consent: %s", w.Body)
 	}
 }

@@ -172,6 +172,17 @@ func TestSave(t *testing.T) {
 	if len(b.wrote)+len(b.conf) != 0 || b.staged != "" {
 		t.Fatalf("a refused save wrote: %v %v %q", b.wrote, b.conf, b.staged)
 	}
+	checkSaveStagesToken(t, b)
+	b.staged = ""
+	if w := b.do("POST", "/api/telegram/save", saveBody("", "Box", password), true); w.Code != 202 || b.staged != "" || strings.Contains(b.wrote[1], `"token"`) {
+		t.Fatalf("settings only: %d %q %s", w.Code, b.staged, b.wrote[1])
+	}
+}
+
+// checkSaveStagesToken: an accepted save stages the token in its own file; the request the helper
+// reads holds neither the token nor the password.
+func checkSaveStagesToken(t *testing.T, b *bed) {
+	t.Helper()
 	w := b.do("POST", "/api/telegram/save", saveBody(tok, "Home box", password), true)
 	if w.Code != 202 || b.staged != tok || len(b.wrote) != 1 || b.conf[0] != "hu|Home box|failed" {
 		t.Fatalf("%d %s %q %v", w.Code, w.Body, b.staged, b.conf)
@@ -182,10 +193,6 @@ func TestSave(t *testing.T) {
 	}
 	if b.audits[0] != "web_telegram_save" || b.events[0] != "telegram_bot_save" {
 		t.Fatalf("%v %v", b.audits, b.events)
-	}
-	b.staged = ""
-	if w := b.do("POST", "/api/telegram/save", saveBody("", "Box", password), true); w.Code != 202 || b.staged != "" || strings.Contains(b.wrote[1], `"token"`) {
-		t.Fatalf("settings only: %d %q %s", w.Code, b.staged, b.wrote[1])
 	}
 }
 

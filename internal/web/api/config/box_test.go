@@ -100,20 +100,7 @@ func TestBoxKeysWeb(t *testing.T) {
 	if a.status != 200 {
 		t.Fatalf("set: %d %s", a.status, a.body)
 	}
-	m := a.json(t)
-	apply := m["apply"].(map[string]any)
-	reload := apply["reload"].([]any)
-	if !slices.Contains(reload, any("report")) || !slices.Contains(reload, any("speed")) {
-		t.Fatalf("apply %v", apply)
-	}
-	for _, line := range b.audits {
-		if strings.Contains(line, "SECRET") {
-			t.Fatalf("a value in the audit: %s", line)
-		}
-	}
-	if bs.m["isp.account_id"] != "SECRET-4711" {
-		t.Fatalf("stored %v", bs.m)
-	}
+	checkSetApplyAudit(t, b, bs, a)
 	if a := b.set(`"isp.contract_up_mbps":"50","speedtest.automated_engine":"carrier-pigeon"`); a.status != 400 || bs.writes != 1 {
 		t.Fatalf("a refused member saved: %d writes %d", a.status, bs.writes)
 	}
@@ -129,6 +116,26 @@ func TestBoxKeysWeb(t *testing.T) {
 		if slices.Contains(config.BoxKeys(), e.Key) && e.State != config.StateEditable {
 			t.Errorf("%s: %s", e.Key, e.State)
 		}
+	}
+}
+
+// checkSetApplyAudit: the answer names what applies the keys; the audit holds no value; the
+// personal key is stored.
+func checkSetApplyAudit(t *testing.T, b *bed, bs *botStore, a answer) {
+	t.Helper()
+	m := a.json(t)
+	apply := m["apply"].(map[string]any)
+	reload := apply["reload"].([]any)
+	if !slices.Contains(reload, any("report")) || !slices.Contains(reload, any("speed")) {
+		t.Fatalf("apply %v", apply)
+	}
+	for _, line := range b.audits {
+		if strings.Contains(line, "SECRET") {
+			t.Fatalf("a value in the audit: %s", line)
+		}
+	}
+	if bs.m["isp.account_id"] != "SECRET-4711" {
+		t.Fatalf("stored %v", bs.m)
 	}
 }
 

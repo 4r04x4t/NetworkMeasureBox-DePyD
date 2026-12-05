@@ -117,6 +117,16 @@ func TestPublicResults(t *testing.T) {
 		strings.Contains(w.Body.String(), KindSpeedDetailed) {
 		t.Fatalf("report %d", w.Code)
 	}
+	checkPublicCSV(t, b)
+	if strings.Join(b.csvKinds, ",") != "ping,speed,outages" {
+		t.Fatalf("kinds %v", b.csvKinds)
+	}
+}
+
+// checkPublicCSV: the three public CSV files are served, no other, and the owner's route stays
+// closed.
+func checkPublicCSV(t *testing.T, b *publicBed) {
+	t.Helper()
 	for _, k := range publicKinds() {
 		if w := b.get("/api/results/csv/" + k); w.Code != 200 {
 			t.Fatalf("%s: %d", k, w.Code)
@@ -129,8 +139,5 @@ func TestPublicResults(t *testing.T) {
 	}
 	if w := b.get("/api/report/csv/speed"); w.Code != http.StatusUnauthorized {
 		t.Fatalf("the owner's route opened: %d", w.Code)
-	}
-	if strings.Join(b.csvKinds, ",") != "ping,speed,outages" {
-		t.Fatalf("kinds %v", b.csvKinds)
 	}
 }

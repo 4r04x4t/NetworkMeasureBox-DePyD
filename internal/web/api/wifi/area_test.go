@@ -70,18 +70,7 @@ func TestStationRoutes(t *testing.T) {
 	if err := a.Register(&r); err != nil || len(r.got) != 4 {
 		t.Fatalf("%d routes %v", len(r.got), err)
 	}
-	want := map[string][2]string{RouteScan: {"/api/wifi/scan", ""}, RouteConnect: {"/api/wifi/connect", memberPassword},
-		RouteDisconnect: {"/api/wifi/disconnect", memberPassword}}
-	for _, rt := range r.got[1:] {
-		w := want[rt.ID]
-		pw := ""
-		if len(rt.Body) == 1 && rt.Body[0].Required {
-			pw = rt.Body[0].Name
-		}
-		if rt.Pattern != w[0] || pw != w[1] || rt.Method != http.MethodPost || rt.Role != server.RoleOwner || rt.Rate != server.RateAction {
-			t.Errorf("route %+v", rt)
-		}
-	}
+	checkStationRoutes(t, r.got[1:])
 	ctx := context.Background()
 	if v, ok := r.got[1].Handler(&server.Request{Ctx: ctx}).Body.(map[string]string); !ok || v["station"] != RouteScan {
 		t.Errorf("scan answer %+v", v)
@@ -92,5 +81,23 @@ func TestStationRoutes(t *testing.T) {
 	}
 	if len(ops) != 2 {
 		t.Errorf("ops %v", ops)
+	}
+}
+
+// checkStationRoutes: scan without a password, connect and disconnect with it, all POST, owner
+// only, action-rated.
+func checkStationRoutes(t *testing.T, got []server.Route) {
+	t.Helper()
+	want := map[string][2]string{RouteScan: {"/api/wifi/scan", ""}, RouteConnect: {"/api/wifi/connect", memberPassword},
+		RouteDisconnect: {"/api/wifi/disconnect", memberPassword}}
+	for _, rt := range got {
+		w := want[rt.ID]
+		pw := ""
+		if len(rt.Body) == 1 && rt.Body[0].Required {
+			pw = rt.Body[0].Name
+		}
+		if rt.Pattern != w[0] || pw != w[1] || rt.Method != http.MethodPost || rt.Role != server.RoleOwner || rt.Rate != server.RateAction {
+			t.Errorf("route %+v", rt)
+		}
 	}
 }
