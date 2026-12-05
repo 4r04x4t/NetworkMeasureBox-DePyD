@@ -190,6 +190,9 @@ func startDaemon(stdout, stderr io.Writer) int {
 // checkTokenMode: --check-token is the general build's web page's (package BOT-LIVE); none here.
 var checkTokenMode command
 
+// pairCodeMode: --pair-code is the general build's web page's; none here.
+var pairCodeMode command
+
 func startPair(stdout, stderr io.Writer) int {
 	applyProfile()
 	return bot.Pair(routerStart(stdout, stderr))

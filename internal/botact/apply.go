@@ -21,8 +21,9 @@ type System interface {
 	Restart() error
 	// SetSecret runs nmb-bot --set-secret with lines on its standard input.
 	SetSecret(lines []byte) error
-	// Pair runs nmb-bot --pair and gives its standard output.
-	Pair() ([]byte, error)
+	// Pair runs nmb-bot --pair-code with the code on its standard input and gives its output:
+	// only the private senders of exactly that code.
+	Pair(code string) ([]byte, error)
 	// Check runs nmb-bot --check and gives its standard output.
 	Check() ([]byte, error)
 	// CheckToken asks Telegram about a token: TokenGood, TokenRefused or TokenUnknown.
@@ -41,6 +42,18 @@ type Store interface {
 	SetLastID(id string) error
 	Save(r Result) error
 	SaveStatus(s Status) error
+	// Pending is the chat that sent the owner's code (ok false: none); root's own file, 0600.
+	Pending() (Pending, bool)
+	SetPending(p Pending) error
+	DropPending()
+}
+
+// Pending is a chat that sent the owner's pairing code and waits for the owner's confirmation
+// until Until. It stays in the helper's own folder; the page sees only its last 4 digits.
+type Pending struct {
+	ID    int64 `json:"id"`
+	Seen  int64 `json:"seen"`
+	Until int64 `json:"until"`
 }
 
 // Pairing waits for the owner's message: PairTries looks, PairGap apart.
@@ -102,6 +115,10 @@ func (a *Applier) do(w Want, r *Result) {
 		err = a.start(r)
 	case ActStop:
 		err = a.Sys.Stop()
+	case ActConfirm:
+		err = a.confirm(r)
+	case ActRemove:
+		err = a.remove(w, r)
 	}
 	if err != nil {
 		r.Outcome, r.Reason = OutFailed, ReasonFailed
@@ -123,7 +140,13 @@ func (a *Applier) Status() Status {
 	defer set.Token.Wipe()
 	if why == "" {
 		s.TokenSet, s.Chats, s.Configured = true, len(set.ChatIDs), set.Usable() == ""
+		for i, id := range set.ChatIDs {
+			s.Paired = append(s.Paired, Paired{Slot: i, Tail: Tail(id)})
+		}
 		s.Language, s.Name, s.NotifySpeed = set.Language, set.Name, set.NotifySpeed
+	}
+	if p, ok := a.Store.Pending(); ok && p.Until >= s.Done {
+		s.Pending = &PendingView{Tail: Tail(p.ID), Seen: p.Seen, Until: p.Until}
 	}
 	s.LastError, s.LastErrorUS = a.Sys.LastError()
 	return s
@@ -167,8 +190,10 @@ func (a *Applier) hasSecret() bool {
 	return why == ""
 }
 
-// pair stops the bot (one reader of Telegram's updates at a time), looks for a private message
-// that is not from a listed chat, adds its id and starts the bot again.
+// pair stops the bot (one reader of Telegram's updates at a time) and looks for exactly one
+// private chat, not listed, that sent the owner's one-time code after it was made. It is not
+// added: it waits for the owner's confirmation (ActConfirm) until the code's end. A chat that
+// writes without the code is never taken (package BOT-LIVE; the old pairing took any sender).
 func (a *Applier) pair(w Want, r *Result) error {
 	set, why := a.Sys.Secret()
 	set.Token.Wipe()
@@ -178,21 +203,45 @@ func (a *Applier) pair(w Want, r *Result) error {
 	if len(set.ChatIDs) >= MaxChats {
 		return refuse(r, ReasonChatsFull)
 	}
+	a.Store.DropPending()
 	if a.Sys.Active() == active {
 		if err := a.Sys.Stop(); err != nil {
 			return err
 		}
 	}
-	id, found := a.lookForChat(w.At, set.ChatIDs)
-	if !found {
-		r.Reason = ReasonNoMessage
-		r.Outcome = OutRefused
-		if len(set.ChatIDs) > 0 {
-			return a.Sys.Start()
+	id, found := a.lookForChat(w, set.ChatIDs)
+	if found {
+		if err := a.Store.SetPending(Pending{ID: id, Seen: a.Now(), Until: w.At + CodeLife}); err != nil {
+			return err
 		}
+		r.Pending = true
+	} else {
+		r.Reason, r.Outcome = ReasonNoMessage, OutRefused
+	}
+	if len(set.ChatIDs) > 0 {
+		return a.Sys.Start()
+	}
+	return nil
+}
+
+// confirm adds the pending chat while its code lasts, then restarts the bot.
+func (a *Applier) confirm(r *Result) error {
+	p, ok := a.Store.Pending()
+	a.Store.DropPending()
+	if !ok || a.Now() > p.Until {
+		return refuse(r, ReasonNoPending)
+	}
+	set, why := a.Sys.Secret()
+	set.Token.Wipe()
+	switch {
+	case why != "":
+		return refuse(r, ReasonNoToken)
+	case len(set.ChatIDs) >= MaxChats:
+		return refuse(r, ReasonChatsFull)
+	case slices.Contains(set.ChatIDs, p.ID):
 		return nil
 	}
-	ids := append(slices.Clone(set.ChatIDs), id)
+	ids := append(slices.Clone(set.ChatIDs), p.ID)
 	if err := a.Sys.SetSecret([]byte("chat_ids = " + joinIDs(ids) + "\n")); err != nil {
 		return err
 	}
@@ -200,9 +249,32 @@ func (a *Applier) pair(w Want, r *Result) error {
 	return a.Sys.Restart()
 }
 
-// lookForChat waits for exactly one new private sender who wrote after the request (two are
-// refused: someone else wrote to the bot at the same time).
-func (a *Applier) lookForChat(asked int64, listed []int64) (int64, bool) {
+// remove takes the chat at Slot off the list when its last digits are Tail (the list the page
+// showed); the last chat stays (the secret file needs one: stop the bot instead).
+func (a *Applier) remove(w Want, r *Result) error {
+	set, why := a.Sys.Secret()
+	set.Token.Wipe()
+	switch {
+	case why != "":
+		return refuse(r, ReasonNoToken)
+	case w.Slot >= len(set.ChatIDs) || Tail(set.ChatIDs[w.Slot]) != w.Tail:
+		return refuse(r, ReasonNoSuchChat)
+	case len(set.ChatIDs) == 1:
+		return refuse(r, ReasonLastChat)
+	}
+	ids := slices.Delete(slices.Clone(set.ChatIDs), w.Slot, w.Slot+1)
+	if err := a.Sys.SetSecret([]byte("chat_ids = " + joinIDs(ids) + "\n")); err != nil {
+		return err
+	}
+	if a.Sys.Active() == active {
+		return a.Sys.Restart()
+	}
+	return nil
+}
+
+// lookForChat waits for exactly one private sender, not listed, of the owner's code who wrote after
+// the request (two are refused: the code reached someone else too).
+func (a *Applier) lookForChat(w Want, listed []int64) (int64, bool) {
 	start := a.Now()
 	for i := range PairTries {
 		if a.Now()-start > PairWindow {
@@ -211,11 +283,11 @@ func (a *Applier) lookForChat(asked int64, listed []int64) (int64, bool) {
 		if i > 0 {
 			a.Sleep(PairGap)
 		}
-		out, err := a.Sys.Pair()
+		out, err := a.Sys.Pair(w.Code)
 		if err != nil {
 			continue
 		}
-		if id, ok := NewChat(out, listed, a.Now()-asked+pairSlack); ok {
+		if id, ok := NewChat(out, listed, a.Now()-w.At+pairSlack); ok {
 			return id, true
 		}
 	}

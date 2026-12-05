@@ -125,8 +125,10 @@ func (m Machine) SetSecret(lines []byte) error {
 	return err
 }
 
-// Pair runs nmb-bot --pair.
-func (m Machine) Pair() ([]byte, error) { return m.exec(nil, botProg(), "--pair") }
+// Pair runs nmb-bot --pair-code with the code on its standard input.
+func (m Machine) Pair(code string) ([]byte, error) {
+	return m.exec([]byte("code = "+code+"\n"), botProg(), "--pair-code")
+}
 
 // Check runs nmb-bot --check; its exit code fails when a chat did not take the message.
 func (m Machine) Check() ([]byte, error) { return m.exec(nil, botProg(), "--check") }

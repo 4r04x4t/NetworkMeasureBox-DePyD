@@ -198,6 +198,13 @@ func startCheck(stdout, stderr io.Writer) int { return general.Check(rootCommand
 // (getMe) about a new token on standard input before storing it.
 var checkTokenMode command = startCheckToken
 
+// pairCodeMode is --pair-code (package BOT-LIVE): the senders of the owner's one-time code only.
+var pairCodeMode command = startPairCode
+
+func startPairCode(stdout, stderr io.Writer) int {
+	return general.PairCode(rootCommand(stdout, stderr), os.Stdin)
+}
+
 func startCheckToken(stdout, stderr io.Writer) int {
 	clk := clock.New(nmbdlink.NewBootSource(), nil)
 	return general.CheckToken(general.TokenCheck{In: os.Stdin, Lock: lock,

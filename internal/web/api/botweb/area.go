@@ -31,6 +31,8 @@ const (
 	RoutePair    = "telegram.pair"
 	RouteTest    = "telegram.test"
 	RouteService = "telegram.service"
+	RouteConfirm = "telegram.confirm"
+	RouteRemove  = "telegram.remove"
 	memberPW     = "current_password"
 	maxBody      = 1024
 	tokenMax     = 128
@@ -100,6 +102,11 @@ func (a *Area) Register(r Registrar) error {
 			server.Field{Name: "notify_speed", Kind: server.KindEnum, Required: true, Enum: []string{secret.NotifyAll, secret.NotifyFailed, secret.NotifyNone}},
 			server.Field{Name: memberPW, Kind: server.KindStr, Required: true, Min: 1, Max: 128}),
 		post(RoutePair, "/api/telegram/pair", a.serveLimited(botact.ActPair)),
+		post(RouteConfirm, "/api/telegram/confirm", a.serveConfirm,
+			server.Field{Name: memberPW, Kind: server.KindStr, Required: true, Min: 1, Max: 128}),
+		post(RouteRemove, "/api/telegram/remove", a.serveRemove,
+			server.Field{Name: "slot", Kind: server.KindInt, Required: true, Min: 0, Max: botact.MaxChats - 1},
+			server.Field{Name: "tail", Kind: server.KindStr, Required: true, Min: 4, Max: 4, Check: botact.TailOK}),
 		post(RouteTest, "/api/telegram/test", a.serveLimited(botact.ActTest)),
 		post(RouteService, "/api/telegram/service", a.serveService,
 			server.Field{Name: "state", Kind: server.KindEnum, Required: true, Enum: []string{botact.ActStart, botact.ActStop}}),
@@ -182,8 +189,59 @@ func (a *Area) serveLimited(action string) server.Handler {
 		}
 		a.last[action] = now
 		a.mu.Unlock()
+		if action == botact.ActPair {
+			return a.askPair()
+		}
 		return a.ask(botact.Want{Action: action})
 	}
+}
+
+// askPair makes the owner's one-time code (package BOT-LIVE) and asks the helper to look for
+// the one chat that sends it; the answer shows the code and its end. Only the owner sees it:
+// the route is the owner's, and the code is not kept or shown again.
+func (a *Area) askPair() server.Answer {
+	code, err := a.code()
+	if err != nil {
+		return refuse(server.CodeInternal, "no random")
+	}
+	ans := a.ask(botact.Want{Action: botact.ActPair, Code: code})
+	if body, ok := ans.Body.(map[string]any); ok && ans.Err == nil {
+		body["code"], body["until"] = code, a.d.Now().Unix()+botact.CodeLife
+	}
+	return ans
+}
+
+// code is CodeLen signs of CodeAlphabet from the kernel's random, without bias (a byte beyond
+// the largest multiple of the alphabet is drawn again).
+func (a *Area) code() (string, error) {
+	n := len(secret.CodeAlphabet)
+	limit := 256 - 256%n
+	out := make([]byte, 0, secret.CodeLen)
+	var p [32]byte
+	for len(out) < secret.CodeLen {
+		if err := a.d.Random(p[:]); err != nil {
+			return "", err
+		}
+		for _, c := range p {
+			if int(c) < limit && len(out) < secret.CodeLen {
+				out = append(out, secret.CodeAlphabet[int(c)%n])
+			}
+		}
+	}
+	return string(out), nil
+}
+
+// serveConfirm adds the chat that sent the code: the owner's password again, as for a save.
+func (a *Area) serveConfirm(r *server.Request) server.Answer {
+	if e := wg.LoginRefusal(r.Confirm([]byte(r.Body.Str(memberPW)))); e != nil {
+		return server.Answer{Err: e}
+	}
+	return a.ask(botact.Want{Action: botact.ActConfirm})
+}
+
+// serveRemove takes a chat off the list by its place and last digits as the page showed them.
+func (a *Area) serveRemove(r *server.Request) server.Answer {
+	return a.ask(botact.Want{Action: botact.ActRemove, Slot: int(r.Body.Int("slot")), Tail: r.Body.Str("tail")})
 }
 
 func (a *Area) serveService(r *server.Request) server.Answer {
