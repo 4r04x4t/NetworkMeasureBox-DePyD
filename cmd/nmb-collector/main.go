@@ -16,6 +16,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"runtime/debug"
 	"time"
@@ -39,16 +40,11 @@ type env struct {
 	stdout io.Writer
 	stderr io.Writer
 	stdin  io.Reader
-	clock  func() time.Time // nil: the wall clock (tests set it)
+	clk    clock.Clock // the command's clock (tests give a fake one)
 }
 
 // now is the command's wall time.
-func (e env) now() time.Time {
-	if e.clock == nil {
-		return time.Now()
-	}
-	return e.clock()
-}
+func (e env) now() time.Time { return e.clk.Wall() }
 
 type command struct {
 	name string
@@ -76,11 +72,11 @@ func commands() []command {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], env{stdout: os.Stdout, stderr: os.Stderr, stdin: os.Stdin}))
+	os.Exit(run(os.Args[1:], env{stdout: os.Stdout, stderr: os.Stderr, stdin: os.Stdin, clk: clock.New(nil, nil),
+		data: os.Getenv("NMB_COLLECTOR_DATA")}))
 }
 
 func run(args []string, e env) int {
-	e.data = os.Getenv("NMB_COLLECTOR_DATA")
 	if e.data == "" {
 		e.data = DefaultData
 	}
