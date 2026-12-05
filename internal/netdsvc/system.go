@@ -253,7 +253,9 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 				return int32(ifi.Index), nil // #nosec G115 -- an interface index
 			}}).
 		WithWANLease(WANLeaseFile, func(link string, mac [6]byte) dhcpc.Prober { return dhcpc.ARPProber(link, mac, clk) }).
-		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile)
+		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile).
+		WithTopo(k.Backend, heldWired(os.DirFS("/")))
+	mc.topoFile = TopoFile
 	mc.WithLAN(mc.net.lanPlan)
 	mc.WithAP(mc.net.apLink, func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: APLeaseFile})

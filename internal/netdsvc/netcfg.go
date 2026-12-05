@@ -16,6 +16,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/config/value"
 	"nmb/internal/netd/lan"
+	"nmb/internal/netd/topo"
 	"nmb/internal/netd/usbwan"
 	wanplan "nmb/internal/netd/wan"
 	"nmb/internal/netd/wifi"
@@ -44,7 +45,7 @@ const (
 )
 
 // NetKeys are the [network] keys the web may set: the ones netd applies.
-var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys, usbwan.Keys, ShareKeys)
+var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys, usbwan.Keys, ShareKeys, topo.Keys)
 
 // netSecret are the keys whose value is never answered.
 var netSecret = map[string]bool{"pppoe_password": true, "wifi_psk": true}
@@ -336,6 +337,11 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 	if !n.plansLoad() {
 		return m.netUndo(ctx, prev, mode.CodeInvalid)
 	}
+	if code := m.topoRefusal(); code != "" {
+		a := m.netUndo(ctx, prev, mode.CodeInvalid)
+		a.Key = code // the first refusal of the topology (topo.Code*)
+		return a
+	}
 	if err := m.reapply(ctx); err != nil {
 		return m.netUndo(ctx, prev, mode.CodeApplyFailed)
 	}
@@ -376,6 +382,9 @@ func (m *ModeCtl) reapply(ctx context.Context) error {
 		return errors.New(code)
 	}
 	defer m.shareSync(ctx) // a share turned on or off by the change
+	if m.ap.clk != nil {
+		defer m.topoSync(ctx, m.ap.clk.Mono()) // passthrough or aggregation changed
+	}
 	if m.sw.Active() != link.ModeRouter {
 		return nil
 	}

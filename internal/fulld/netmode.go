@@ -22,9 +22,10 @@ type netmodeView struct {
 	Dead      any `json:"dead_routes"`
 	DHCP      any `json:"dhcp_server"`
 	Uplinks   any `json:"uplinks"`
-	Choice    any `json:"mode_choice"` // network.mode, in auto with its reason (MODE-AUTO)
-	USB       any `json:"usb_uplink"`  // package USBUP
-	Share     any `json:"wifi_share"`  // package USBUP part 2
+	Choice    any `json:"mode_choice"`            // network.mode, in auto with its reason (MODE-AUTO)
+	USB       any `json:"usb_uplink"`             // package USBUP
+	Share     any `json:"wifi_share"`             // package USBUP part 2
+	Topo      any `json:"lan_topology,omitempty"` // package GAPS-6 item 7
 }
 
 // netmodeArea registers netmode.* over nmb-netd's socket (package N-03 part 3).
@@ -36,7 +37,7 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 				if err != nil {
 					return nil, err
 				}
-				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks, Choice: st.Choice, USB: st.USB, Share: st.Share}, nil
+				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks, Choice: st.Choice, USB: st.USB, Share: st.Share, Topo: st.Topo}, nil
 			},
 			Call: func(ctx context.Context, q netmode.Request) (netmode.Reply, error) {
 				r := netdsvc.ModeRequest{Op: netdsvc.OpModeSet, Mode: q.Mode, LAN: q.LAN, WAN: q.WAN, DMZ: q.DMZ, ChangeID: q.ChangeID}

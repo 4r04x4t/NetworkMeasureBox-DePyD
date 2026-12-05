@@ -36,7 +36,7 @@ func TestGeneralSourcesBuildCleanAndDistIsFresh(t *testing.T) {
 		t.Fatalf("over the pc_pi budget: %v", f)
 	}
 	// printed, not enforced in step 1 (brief 4.3.3 router class, T-U01-21)
-	t.Logf("pc_pi: shell with the largest first page %d B gzip (60000), whole UI %d B gzip (165000), all files %d B; router class within: %v",
+	t.Logf("pc_pi: shell with the largest first page %d B gzip (62000), whole UI %d B gzip (165000), all files %d B; router class within: %v",
 		first, whole, total(out), len(CheckBudgets(s, "router", first, whole)) == 0)
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"-web", generalWeb, "-out", generalDist, "-class", "pc_pi", "-testdata", "", "-check"}, &stdout, &stderr); code != 0 {
