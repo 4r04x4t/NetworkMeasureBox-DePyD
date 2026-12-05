@@ -237,7 +237,7 @@ stage_files() {
 	printf 'ssh key: %s\n' "$fp"
 	chmod 0600 -- "$f/etc/dropbear/authorized_keys" "$f/etc/shadow"
 	chmod 0755 -- "$f/usr/libexec/nmb-data-worker" "$f/usr/libexec/nmb-ssh-guard" "$f/etc/init.d/nmb-guard"
-	chmod 0755 -- "$f/usr/sbin/nmb-wifi"
+	chmod 0755 -- "$f/usr/sbin/nmb-wifi" "$f/usr/sbin/nmb-guest-probe"
 	chmod 0644 -- "$f/etc/hotplug.d/net/50-nmb-mob" "$f/usr/libexec/nmb-wifi-state"
 	mkdir -m 0755 -- "$f/mnt" "$f/mnt/nmb-data"
 	local commit=${version##*.g}

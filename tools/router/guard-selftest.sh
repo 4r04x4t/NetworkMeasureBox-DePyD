@@ -222,6 +222,8 @@ plant_renders() {
 #   usr/sbin/nmb-wifi              the owner's command, never run at boot or from hotplug: only the
 #                                  reboot and network-restart rules (its set waits a bounded time,
 #                                  switches the radio and asks netifd for the address)
+#   usr/sbin/nmb-guest-probe       the owner's command too (GAPS-6): only the reboot and
+#                                  network-restart rules (it pings the guest and WAN gateways)
 #   usr/libexec/nmb-data-worker, etc/hotplug.d/block/50-nmb-data
 #                                  the data stick's worker and its hook: not the sleep rule (the
 #                                  bounded fsck and mount waits, the hook's grace second, RT-1043a3)
@@ -240,7 +242,7 @@ boot_text() {
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
-		[ "$rel" != usr/sbin/nmb-wifi ] || continue
+		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe) continue ;; esac
 		grep -nHE -- "$boot" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		grep -nHE -- "$varcmd" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		case "$rel" in usr/libexec/nmb-data-worker | etc/hotplug.d/block/50-nmb-data) continue ;; esac
