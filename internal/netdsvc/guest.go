@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,6 +94,7 @@ type guestCtl struct {
 	dhcp      *guestDHCP
 	last      *probereach.Report
 	probes    sync.Mutex
+	portal    *portalCtl // the captive portal of the guest link (portal.go)
 }
 
 type guestDHCP struct {
@@ -176,6 +178,7 @@ func (g *guestCtl) run(ctx context.Context) {
 			return
 		case <-t.C():
 			g.sync(ctx)
+			g.followPortal(ctx)
 		}
 	}
 }
@@ -393,6 +396,9 @@ func (h guestHost) Drop(ctx context.Context, l dhcpc.Lease) {
 
 // guestVerb answers a guest verb.
 func (s *Server) guestVerb(line []byte) []byte {
+	if strings.HasPrefix(opOf(line), "portal.") {
+		return s.portalVerb(line)
+	}
 	var r WifiRequest
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
@@ -422,5 +428,22 @@ func newGuest(n *netCtl, k kernel, wired func() string, clk clock.Clock, logf fu
 	st := wifi.New(wifi.Paths{Dir: GuestDir, Root: "/", Binary: wpaBinary()}, clk, nil, idx)
 	return &guestCtl{st: st, plan: n.guestPlan, saved: &savedStore{file: GuestSavedFile}, stateFile: GuestStateFile, w: k.Backend, k: k.Backend,
 		open: func(link string) (dhcpc.Conn, error) { return dhcpc.Open(link) }, wired: wired, scan: scanOf,
-		ping: probereach.Ping, dial: probereach.Dial, clk: clk, logf: logf}
+		ping: probereach.Ping, dial: probereach.Dial, clk: clk, logf: logf, portal: newPortal(clk, logf)}
+}
+
+// followPortal tells the portal check the guest link while it holds a lease (portal.go).
+func (g *guestCtl) followPortal(ctx context.Context) {
+	if g.portal == nil {
+		return
+	}
+	var l portalLink
+	g.mu.Lock()
+	if g.dhcp != nil {
+		if s := g.dhcp.c.Status(); s.Lease != nil {
+			l = portalLink{Name: g.dhcp.link, DNS: s.Lease.DNS, API: s.Lease.Captive, Network: g.st.Refresh(ctx).SSID}
+		}
+	}
+	g.mu.Unlock()
+	l.Uplink = l.Name != "" && g.wired() == ""
+	g.portal.follow(ctx, l)
 }

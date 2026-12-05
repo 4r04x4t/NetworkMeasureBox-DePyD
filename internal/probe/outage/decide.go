@@ -154,6 +154,9 @@ func (d *Detector) downSince() (start clock.Mono, wall int64, starter int, ok bo
 // cause is decided at the start: a gateway that is not down and answered within the threshold
 // before now says the loss lies beyond it. A gateway that was not measured says nothing.
 func (d *Detector) cause(now clock.Mono) string {
+	if d.cfg.Portal != nil && d.cfg.Portal() {
+		return CausePortal
+	}
 	for i := range d.t {
 		t, q := &d.t[i], &d.t[i].q
 		down := q.n >= MinProbes && q.last.Sub(q.first) >= d.cfg.Threshold

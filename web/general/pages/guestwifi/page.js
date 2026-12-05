@@ -18,6 +18,10 @@ const ERR = { not_running: 'guest.e_not_running', failed: 'guest.e_failed', bad_
   open_not_ticked: 'guest.e_open', not_saved: 'guest.e_not_saved', saved_full: 'guest.e_saved_full',
   save_failed: 'guest.e_failed', busy: 'guest.e_busy', not_connected: 'guest.e_not_connected', plan_invalid: 'guest.off_plan' };
 
+const PSTATE = { open: 'guest.portal_open', portal: 'guest.portal_held', offline: 'guest.portal_offline' };
+const PEV = { detected: 'guest.pe_detected', expired: 'guest.pe_expired', passed: 'guest.pe_passed',
+  auto_login: 'guest.pe_auto', auto_refused: 'guest.pe_refused', manual_login: 'guest.pe_manual' };
+
 function clear(e) {
   while (e.firstChild) e.removeChild(e.firstChild);
 }
@@ -61,6 +65,10 @@ function build() {
     c.button(c.t('guest.probe'), () => send('/probe')), w.probe,
     c.add(c.el('p', 'hint'), c.t('guest.more') + ' ', link('/network/devices', c.t('guest.devices')), ' · ',
       link('/network/capture', c.t('guest.capture')))));
+  w.portal = c.el('dl');
+  w.relay = c.el('div');
+  w.events = c.el('ul');
+  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('guest.portal_title')), w.portal, w.relay, w.events));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('guest.networks')),
     c.add(c.el('table'), c.add(c.el('thead'), head), w.scan), c.el('h3', '', c.t('guest.saved')), w.saved, join));
 }
@@ -132,8 +140,111 @@ function fill(v) {
   fillScan(v.scan);
 }
 
+// The captive portal of the guest link (GAPS-6 item 6): its state always; the relay (the portal's
+// page in a frame without scripts, and the box's own form for the user's values) only when the
+// box offers it. The box never accepts or pays on the user's behalf.
+function fillPortal(v) {
+  const w = n.w;
+  clear(w.portal);
+  clear(w.relay);
+  clear(w.events);
+  const ck = c.obj(v.check);
+  c.add(w.portal, c.el('dt', '', c.t('guest.state')), c.said('dd', PSTATE[c.str(ck.state)] || 'guest.portal_unknown'));
+  if (c.str(ck.state) !== 'portal') return;
+  if (c.str(ck.portal_url)) row(w.portal, c.t('guest.portal_url'), c.str(ck.portal_url));
+  if (c.str(v.mac)) row(w.portal, c.t('guest.portal_mac'), c.str(v.mac));
+  if (!v.offered) {
+    c.add(w.relay, c.said('p', 'guest.portal_not_offered'));
+    return;
+  }
+  c.add(w.relay, c.said('p', 'guest.portal_warn'), c.button(c.t('guest.portal_show'), showPage));
+  if (v.saved_login) {
+    const auto = v.auto ? c.button(c.t('guest.portal_auto_off'), () => portal('/auto', { on: false }))
+      : c.button(c.t('guest.portal_auto_on'), () => portal('/auto', { on: true }));
+    c.add(w.relay, c.add(c.el('p', 'actions'), auto, c.button(c.t('guest.portal_forget'), () => portal('/forget'))));
+  }
+  for (const e of c.arr(v.events).map(c.obj).slice(-5)) {
+    c.add(w.events, c.add(c.el('li'), c.el('time', '', stamp(e.ts)), c.said('span', PEV[c.str(e.what)] || 'guest.pe_detected'),
+      c.el('code', '', c.str(e.reason))));
+  }
+}
+
+function stamp(ts) {
+  return new Date(c.num(ts)).toLocaleString();
+}
+
+async function showPage() {
+  const mine = c;
+  let v;
+  try {
+    v = c.obj(await c.post('/api/wifi/guest/portal/page', {}));
+  } catch (e) {
+    if (c === mine && n) c.say(n.w.msg, e.key || 'guest.unreachable');
+    return;
+  }
+  if (c !== mine || !n) return;
+  const w = n.w;
+  clear(w.relay);
+  if (c.str(v.error)) {
+    c.add(w.relay, c.said('p', 'guest.portal_failed'));
+    return;
+  }
+  const pg = c.obj(v.page);
+  const f = c.el('iframe', 'portal-frame');
+  f.setAttribute('sandbox', '');
+  f.setAttribute('referrerpolicy', 'no-referrer');
+  f.src = '/api/wifi/guest/portal/frame';
+  c.add(w.relay, c.said('p', 'guest.portal_warn'), f);
+  if (pg.payment) c.add(w.relay, c.said('p', 'guest.portal_payment'));
+  if (pg.human) c.add(w.relay, c.said('p', 'guest.portal_human'));
+  c.arr(pg.forms).map(c.obj).forEach((fm, i) => { if (c.str(fm.action)) c.add(w.relay, form(fm, i, !pg.payment && !pg.human)); });
+}
+
+function form(fm, i, canSave) {
+  const box = c.el('div', 'login');
+  const inputs = [];
+  let go = '';
+  for (const x of c.arr(fm.fields).map(c.obj)) {
+    const type = c.str(x.type);
+    if (type === 'submit' && !go) go = c.str(x.name);
+    if (type === 'hidden' || type === 'submit' || type === 'radio') continue;
+    const e = c.el('input');
+    e.type = ['password', 'checkbox', 'email', 'tel', 'number'].includes(type) ? type : 'text';
+    e.maxLength = 256;
+    e.autocomplete = 'off';
+    inputs.push([c.str(x.name), e]);
+    const lab = c.str(x.label) || c.str(x.name);
+    c.add(box, e.type === 'checkbox' ? c.add(c.el('label', '', e, ' ' + lab)) : c.add(c.el('label', '', lab), e));
+  }
+  const save = c.el('input');
+  save.type = 'checkbox';
+  if (canSave) c.add(box, c.add(c.el('label', '', save, ' ' + c.t('guest.portal_save'))));
+  c.add(box, c.button(c.t('guest.portal_send'), () => {
+    const values = {};
+    for (const [name, e] of inputs) {
+      if (e.type === 'checkbox') { if (e.checked) values[name] = 'on'; } else values[name] = e.value;
+      e.value = '';
+    }
+    if (go) values[go] = '';
+    portal('/submit', { form: i, values: JSON.stringify(values), save: canSave && save.checked });
+  }));
+  return box;
+}
+
+async function portal(path, body) {
+  const mine = c;
+  try {
+    const v = c.obj(await c.post('/api/wifi/guest/portal' + path, body || {}));
+    if (c === mine && n) c.say(n.w.msg, c.str(v.error) ? 'guest.portal_failed' : '');
+  } catch (e) {
+    if (c === mine && n) c.say(n.w.msg, e.key || 'guest.unreachable');
+  }
+  if (c === mine && n) load();
+}
+
 function load() {
   c.load('/api/wifi/guest/saved', (v) => fillSaved(v.saved), () => {});
+  c.load('/api/wifi/guest/portal', fillPortal, () => {});
   return c.load('/api/wifi/guest', fill, (e) => c.say(n.w.msg, e.key || 'guest.unreachable'));
 }
 

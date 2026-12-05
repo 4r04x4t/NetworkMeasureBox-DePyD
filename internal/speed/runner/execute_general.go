@@ -41,6 +41,11 @@ func (r *Runner) executeSet(j *job, conf speedconf.Settings) bool {
 		r.finish(j, outcomeSkipped, ReasonTrafficGated)
 		return true
 	}
+	if PortalHeld() { // GAPS-6 item 6: a captive portal holds the uplink, not the line
+		r.noteRow(j, ReasonCaptivePortal)
+		r.finish(j, outcomeSkipped, ReasonCaptivePortal)
+		return true
+	}
 	if j.gen.label == "" {
 		j.gen.label = plan[0]
 	}

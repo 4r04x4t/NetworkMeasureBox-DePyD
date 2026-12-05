@@ -115,6 +115,15 @@ func wifiArea(dial netdsvc.Dial, clk clock.Clock) area {
 		if err != nil {
 			return err
 		}
+		err = a.WithPortal(func(ctx context.Context, r wifi.PortalRequest) (any, []byte, error) {
+			v, err := netdsvc.CallPortal(ctx, dial, clk, netdsvc.PortalRequest{Op: r.Op, Form: r.Form, Values: r.Values, Save: r.Save, On: r.On})
+			page := v.HTML
+			v.HTML = nil // the page goes only to the sandboxed frame
+			return v, page, err
+		}, gp.Audit)
+		if err != nil {
+			return err
+		}
 		return a.Register(srv)
 	}
 }

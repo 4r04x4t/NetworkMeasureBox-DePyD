@@ -47,6 +47,7 @@ type Area struct {
 	op     Op
 	client *Client
 	guest  *Client
+	portal *portalArea
 	mu     sync.Mutex
 }
 
@@ -74,6 +75,7 @@ func (a *Area) Register(r Registrar) error {
 	}
 	routes = append(routes, a.clientRoutes()...)
 	routes = append(routes, a.guestRoutes()...)
+	routes = append(routes, a.portalRoutes()...)
 	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err

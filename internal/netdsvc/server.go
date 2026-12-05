@@ -56,6 +56,8 @@ type Server struct {
 	Station func(ctx context.Context, r WifiRequest) WifiReply
 	// Guest runs the guest receiver verbs (guest.go); nil: refused.
 	Guest func(ctx context.Context, r WifiRequest) GuestReply
+	// Portal runs the captive portal verbs of the guest link (portal.go); nil: refused.
+	Portal func(ctx context.Context, r PortalRequest) PortalReply
 	// Forward sets the port forwards (firewall.forward.set); nil: refused.
 	Forward func(ctx context.Context, r ForwardRequest) ForwardReply
 	// Flood keeps the page's flood settings (firewall.flood.set); nil: refused.
@@ -130,7 +132,7 @@ func (s *Server) handle(c *net.UnixConn) {
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "log."):
 		b = s.logVerb(line)
-	case strings.HasPrefix(opOf(line), "guest."):
+	case strings.HasPrefix(opOf(line), "guest."), strings.HasPrefix(opOf(line), "portal."):
 		b = s.guestVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "wifi."):

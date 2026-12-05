@@ -19,6 +19,8 @@ type Lease struct {
 	Time   time.Duration // 0: infinite
 	// T1 and T2 are the renewing and rebinding times (the server's when 0 < T1 < T2 < Time).
 	T1, T2 time.Duration
+	// Captive is the captive portal API URI of option 114 (RFC 8910), "" when none was sent.
+	Captive string
 }
 
 // Conn is the client's socket: broadcast (to the limited broadcast) or unicast sends, blocking
@@ -292,7 +294,7 @@ func leaseOf(a answer) Lease {
 	if bits < 1 || bits > 32 {
 		bits = 32
 	}
-	l := Lease{Addr: netip.PrefixFrom(a.yiaddr, bits), DNS: a.dns, Server: a.serverID, Time: a.lease, T1: a.t1, T2: a.t2}
+	l := Lease{Addr: netip.PrefixFrom(a.yiaddr, bits), DNS: a.dns, Server: a.serverID, Time: a.lease, T1: a.t1, T2: a.t2, Captive: a.captive}
 	for _, r := range a.routers {
 		if r != a.yiaddr && l.Addr.Masked().Contains(r) {
 			l.Router = r

@@ -18,6 +18,9 @@ type Document struct {
 	FileName string // the download name: [A-Za-z0-9._-] only, else no name is given
 	Inline   bool   // shown in the browser (the dossier); false: saved
 	Bytes    []byte
+	// Sandbox: the bytes are a foreign page (a captive portal's, GAPS-6 item 6) shown in a frame
+	// of the Web UI: cspPortal (no script, no form, no request, an opaque origin). DocHTML only.
+	Sandbox bool
 }
 
 // The document types.
@@ -34,6 +37,12 @@ const (
 // cspDocument is the dossier's policy: no script, no request of any kind; its own inline style
 // and inline SVG only.
 const cspDocument = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; " +
+	"base-uri 'none'; form-action 'none'"
+
+// cspPortal is a foreign page's policy: the sandbox without any token (no script, no form, no
+// plugin, no navigation of the Web UI, an origin of its own), nothing loaded but its inline
+// style and data: images, framed only by the Web UI itself.
+const cspPortal = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; " +
 	"base-uri 'none'; form-action 'none'"
 
 func safeFileName(n string) bool {
@@ -57,6 +66,11 @@ func writeDocument(x *exchange, d Document) {
 	h.Set("Content-Type", d.Type)
 	h.Set("Cache-Control", cacheNever)
 	h.Set("Content-Security-Policy", cspDocument)
+	if d.Sandbox && d.Type == DocHTML {
+		h.Set("Content-Security-Policy", cspPortal)
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "SAMEORIGIN") // the Web UI's own frame only
+	}
 	h.Set("Vary", "Accept-Encoding")
 	disp := "attachment"
 	if d.Inline && d.Type != DocPCAP {

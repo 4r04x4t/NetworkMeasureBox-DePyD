@@ -61,9 +61,12 @@ const (
 const (
 	CauseAllLost        = "all_targets_lost"
 	CauseGatewayAnswers = "internet_lost_gateway_answers"
-	SrcMono             = "mono"
-	SrcBoot             = "boottime"
-	SrcWall             = "wall_uncertain"
+	// CausePortal: the uplink was behind a captive portal when the outage began (GAPS-6 item 6):
+	// the portal, not the line, held the traffic; reports never count it as the line's outage.
+	CausePortal = "captive_portal"
+	SrcMono     = "mono"
+	SrcBoot     = "boottime"
+	SrcWall     = "wall_uncertain"
 	// EndProbeStopped: the row ends at its last proven loss because the probe stopped; what
 	// the line did after it is not known.
 	EndProbeStopped = "probe_stopped"
@@ -94,6 +97,8 @@ type Config struct {
 	// target is still in flight (echo timeout / interval, and some); 0: DefaultWindow. Past it
 	// the oldest outcome is applied without waiting (order.go).
 	Window int
+	// Portal says whether the uplink is behind a captive portal now; nil: never.
+	Portal func() bool
 }
 
 // Kind is what an event tells.

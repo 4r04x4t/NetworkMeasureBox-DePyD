@@ -73,7 +73,7 @@ func (a ask) build() []byte {
 	if a.host != "" && len(a.host) <= 63 {
 		b = append(append(b, 12, byte(len(a.host))), a.host...) // #nosec G115 -- at most 63
 	}
-	b = append(b, 55, 7, 1, 3, 6, 28, 51, 58, 59)
+	b = append(b, 55, 8, 1, 3, 6, 28, 51, 58, 59, 114) // 114: captive portal URI (RFC 8910)
 	b = append(b, 255)
 	for len(b) < minLen {
 		b = append(b, 0)
@@ -101,6 +101,7 @@ type answer struct {
 	dns      []netip.Addr
 	lease    time.Duration // 0: infinite
 	t1, t2   time.Duration
+	captive  string // option 114, already checked by captiveURI
 }
 
 var errBad = errors.New("dhcpc: malformed")
@@ -165,6 +166,8 @@ func (r *reading) take(a *answer, code byte, v []byte) bool {
 		r.t1 = u32(v)
 	case 59:
 		r.t2 = u32(v)
+	case 114:
+		a.captive = captiveURI(v)
 	}
 	return true
 }
@@ -236,4 +239,18 @@ func newXID() uint32 {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
 	return binary.BigEndian.Uint32(b[:])
+}
+
+// captiveURI is option 114 (RFC 8910 2.1): an https URI of printable ASCII, else nothing. The
+// value is a hint only: the portal check still decides (internal/netd/portal).
+func captiveURI(v []byte) string {
+	if len(v) < len("https://x") || len(v) > 255 || string(v[:8]) != "https://" {
+		return ""
+	}
+	for _, c := range v {
+		if c <= ' ' || c > '~' {
+			return ""
+		}
+	}
+	return string(v)
 }
