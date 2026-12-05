@@ -145,7 +145,7 @@ func AllowedFiles() []FilePlace {
 			"TestNTPHotplugMarker sources a copy of the package's /etc/hotplug.d/ntp/90-nmbd with sh, as hotplug-call does, its marker moved into t.TempDir; PATH is passed on so sh finds rm and mv (FIX-clock)"},
 		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
 			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
-	}, rootHelperFiles()...)
+	}, slices.Concat(rootHelperFiles(), realTierFiles())...)
 }
 
 // rootHelperFiles are the real program runners of the root helpers and services (GATE-5): each is
@@ -350,5 +350,34 @@ func literalPlacesB() []Place {
 		{"netd/uplink", KindTest, []string{RuleLiteral}, "GATE-4: the uplink's gateway is private (RFC 1918) and its probe target a public DNS server by design; the probe is faked"},
 		{"platform/linux/nft", KindTest, []string{RuleLiteral}, "GATE-4: rule expressions name private and link-local prefixes (RFC 1918, fc00::/7, fe80::/10) as set elements; only encoded, nothing is sent"},
 		{"tools/general/fullprobe", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the probe must not follow; never opened"},
+	}
+}
+
+// realTierFiles are netns and harness tests (tier.Netns, tier.Harness): they drive a real kernel,
+// real sockets or a real daemon, which a fake clock cannot move, so they wait in real time, each
+// wait with its own limit. Each entry relaxes only the real-clock calls the file makes (GATE-5).
+func realTierFiles() []FilePlace {
+	const why = "waits, each with its own limit, for a real kernel, socket or daemon of its tier (GATE-5)"
+	return []FilePlace{
+		{"internal/adblock/serve/harness_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/adblock/svc/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/fulld/uplink_netns_test.go", []string{RuleRealClock + ":time.Now"}, why},
+		{"internal/netd/dhcpc/netns_test.go", []string{RuleRealClock + ":time.After", RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/dhcpd/netns_test.go", []string{RuleRealClock + ":time.NewTicker"}, why},
+		{"internal/netd/firewall/flood_harness_test.go", []string{RuleRealClock + ":context.WithTimeout"}, why},
+		{"internal/netd/firewall/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/firewall/ovpn_netns_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/pppoe/harness_test.go", []string{RuleRealClock + ":context.WithTimeout", RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/pppoe/netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/wifi/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/automode_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/dnstest_netns_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/failover_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/mdns_netns_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/usbup_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/wan_netns_test.go", []string{RuleRealClock + ":time.After"}, why},
+		{"internal/oonisvc/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/ovpn/svc/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"platform/linux/nft/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
 	}
 }
