@@ -32,7 +32,7 @@ func TestTSUIStatusAndPrefs(t *testing.T) {
 func applyPrefs(t *testing.T, c *Client, f *fakeAPI) {
 	t.Helper()
 	off, on := false, true
-	if err := c.Apply(context.Background(), Change{RunSSH: &off, AcceptDNS: &on}, time.Now()); err != nil {
+	if err := c.Apply(context.Background(), Change{RunSSH: &off, AcceptDNS: &on}, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	m := f.lastPatch()
