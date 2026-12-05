@@ -241,7 +241,7 @@ func newStation(n *netCtl, router func() bool, clk clock.Clock, logf func(string
 		}
 		return ifi.Index, nil
 	}
-	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, nil, idx)
+	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, clk, nil, idx)
 	c := &stationCtl{st: st, plan: n.wifiPlan, router: router, saved: &savedStore{file: SavedFile}, clk: clk, logf: logf,
 		pendFile: WifiPendingFile}
 	c.restorePending()
