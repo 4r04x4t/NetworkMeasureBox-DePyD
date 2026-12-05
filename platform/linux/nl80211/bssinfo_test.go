@@ -112,6 +112,13 @@ func TestDecodeWiphys(t *testing.T) {
 	if len(r1.Bands) != 1 || r1.Bands[0] != "6ghz" || r1.APAndSTA {
 		t.Fatalf("radio 1: %+v", r1)
 	}
+	checkWiphyCombinations(t)
+}
+
+// checkWiphyCombinations: two slots of either type on two channels are AP and station, not on one
+// channel; a broken combination list is refused.
+func checkWiphyCombinations(t *testing.T) {
+	t.Helper()
 	either := []nl.Message{msg(t, 3, func(b *nl.Builder) {
 		b.Uint32(attrWiphy, 2).Nest(attrCombinations, func(x *nl.Builder) {
 			comb(x, 1, 2, 2, []uint16{2, iftypeStation, iftypeAP})
