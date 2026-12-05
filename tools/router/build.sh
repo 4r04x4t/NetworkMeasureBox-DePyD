@@ -168,7 +168,7 @@ step_mem() {
 }
 
 step_test() {
-	go test -p "$NMB_GATE_JOBS" -count=1 -tags router -exec qemu-mips-static ./...
+	go test -p "$NMB_GATE_JOBS" -count=1 -timeout 30m -tags router -exec qemu-mips-static ./...
 	# The helper's build (tag nmbprobe): its own tests, big-endian.
 	go test -p "$NMB_GATE_JOBS" -count=1 -tags "$PROBE_TAGS" -exec qemu-mips-static -run "$PROBE_TESTS" ./tools/router/daemonprobe ./internal/routerd
 }
