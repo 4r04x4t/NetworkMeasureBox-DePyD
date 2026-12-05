@@ -18,6 +18,21 @@ import (
 
 // S-11h: --set-secret with lines that name no token keeps the stored token and every key the
 // input does not name; a key the input names is replaced; without a stored file the token is
+// checkFirstAndChange: without a stored file the token is required; with it the first set and a
+// change are taken.
+func checkFirstAndChange(t *testing.T, set func(string) int, errOut *bytes.Buffer) {
+	t.Helper()
+	if code := set("chat_ids = 4242\n"); code != 1 || !strings.Contains(errOut.String(), "no_token") {
+		t.Fatalf("no stored file, no token: %d %q", code, errOut.String())
+	}
+	if code := set(bottest.SecretFile("chat_ids = 4242", "language = de")); code != 0 {
+		t.Fatalf("first: %d %s", code, errOut.String())
+	}
+	if code := set("chat_ids = 4242, 4243\nname = Keller\n"); code != 0 {
+		t.Fatalf("change: %d %s", code, errOut.String())
+	}
+}
+
 // required; a stored file that is not as it must be is not merged.
 func TestSetSecretKeepsToken(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits
@@ -29,25 +44,16 @@ func TestSetSecretKeepsToken(t *testing.T) {
 	set := func(text string) int {
 		return SetSecret(SecretInput{In: strings.NewReader(text)}, owner, path, ok, &out, &errOut)
 	}
-	if code := set("chat_ids = 4242\n"); code != 1 || !strings.Contains(errOut.String(), "no_token") {
-		t.Fatalf("no stored file, no token: %d %q", code, errOut.String())
-	}
-	if code := set(bottest.SecretFile("chat_ids = 4242", "language = de")); code != 0 {
-		t.Fatalf("first: %d %s", code, errOut.String())
-	}
-	if code := set("chat_ids = 4242, 4243\nname = Keller\n"); code != 0 {
-		t.Fatalf("change: %d %s", code, errOut.String())
-	}
+	checkFirstAndChange(t, set, &errOut)
 	s, why := secret.Read(path, owner)
 	if why != "" || !s.Token.Set() || len(s.ChatIDs) != 2 || s.Language != "de" || s.Name != "Keller" {
 		t.Fatalf("merged: %+v %s", s, why)
 	}
 	s.Token.Wipe()
-	if code := set("chat_ids = 4242, 4242\n"); code != 1 {
-		t.Fatal("a bad value taken")
-	}
-	if code := set("language\n"); code != 1 {
-		t.Fatal("a line without = taken")
+	for _, bad := range []string{"chat_ids = 4242, 4242\n", "language\n"} { // a bad value, a line without =
+		if code := set(bad); code != 1 {
+			t.Fatalf("%q taken", bad)
+		}
 	}
 	if err := os.Chmod(path, 0o640); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)

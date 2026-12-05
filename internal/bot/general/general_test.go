@@ -434,6 +434,17 @@ func TestLookupUID(t *testing.T) {
 	}
 }
 
+// forbiddenUnitLine: root, a capability, an environment, a writable path or another runtime
+// folder.
+func forbiddenUnitLine(k string) bool {
+	for _, p := range []string{"User=root", "AmbientCapabilities=C", "CapabilityBoundingSet=C", "Environment", "ReadWritePaths"} {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	return strings.HasPrefix(k, "RuntimeDirectory") && k != "RuntimeDirectory=nmb-bot" && k != "RuntimeDirectoryMode=0711"
+}
+
 // The unit: own user, nmbd's group, the credential, no capability, the hardening of the other
 // services, started only with the secret file.
 func TestUnit(t *testing.T) {
@@ -464,9 +475,7 @@ func TestUnit(t *testing.T) {
 		}
 	}
 	for _, k := range keys {
-		if strings.HasPrefix(k, "User=root") || strings.HasPrefix(k, "AmbientCapabilities=C") || strings.HasPrefix(k, "CapabilityBoundingSet=C") ||
-			strings.HasPrefix(k, "Environment") || strings.HasPrefix(k, "ReadWritePaths") ||
-			strings.HasPrefix(k, "RuntimeDirectory") && k != "RuntimeDirectory=nmb-bot" && k != "RuntimeDirectoryMode=0711" {
+		if forbiddenUnitLine(k) {
 			t.Errorf("unit has %q", k)
 		}
 	}

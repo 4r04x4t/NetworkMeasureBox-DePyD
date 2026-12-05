@@ -109,7 +109,17 @@ func TestServiceActionsConfirm(t *testing.T) {
 	if got := b.rec.take(); s.saves != 1 || !strings.Contains(got[0].Text, "slot 3") {
 		t.Fatalf("%d %+v", s.saves, got)
 	}
-	tap = tapOf(t, b, s, "/purge 30", "/purge go ")
+	checkPurgeTapExpires(t, b, s)
+	checkStrangerSeesNothing(t, b)
+	if s.actions() != 3 {
+		t.Fatalf("actions %d", s.actions())
+	}
+}
+
+// checkPurgeTapExpires: an expired tap purges nothing; a fresh one purges once.
+func checkPurgeTapExpires(t *testing.T, b *bed, s *svcNmbd) {
+	t.Helper()
+	tap := tapOf(t, b, s, "/purge 30", "/purge go ")
 	b.clk.Advance(confirmFor + time.Second)
 	b.press(tap, bottest.ChatA)
 	if len(s.purges) != 0 {
@@ -120,6 +130,11 @@ func TestServiceActionsConfirm(t *testing.T) {
 	if got := b.rec.take(); len(s.purges) != 1 || s.purges[0] != 30 || !strings.Contains(got[len(got)-1].Text, "Deleted 9") {
 		t.Fatalf("%v %+v", s.purges, got)
 	}
+}
+
+// checkStrangerSeesNothing: a stranger's commands show no unit, size or button.
+func checkStrangerSeesNothing(t *testing.T, b *bed) {
+	t.Helper()
 	for _, c := range []string{"/tasks", "/kill nmb-wg", "/backup", "/purge 30"} {
 		b.b.Handle(context.Background(), msg(bottest.ChatB, c, time.Second), now(), true)
 		for _, m := range b.rec.take() {
@@ -130,9 +145,6 @@ func TestServiceActionsConfirm(t *testing.T) {
 		if kb := b.rec.lastKeys(); len(kb) != 0 {
 			t.Fatalf("stranger %s got buttons %v", c, kb)
 		}
-	}
-	if s.actions() != 3 {
-		t.Fatalf("actions %d", s.actions())
 	}
 }
 

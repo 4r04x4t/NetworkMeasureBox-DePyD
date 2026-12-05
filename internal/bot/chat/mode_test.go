@@ -63,7 +63,13 @@ func TestModeCommand(t *testing.T) {
 	if len(m.chosen) != 1 || m.chosen[0] != "router" || len(keep) != 1 || keep[0][0].Data != "/mode keep 0a1b" {
 		t.Fatalf("chosen %v keys %v", m.chosen, keep)
 	}
-	b.press(keep[0][0].Data, bottest.ChatA)
+	checkKeepAndRefusal(t, b, m, keep[0][0].Data)
+}
+
+// checkKeepAndRefusal: Keep keeps the change; nmbd's refusal of the next one is said.
+func checkKeepAndRefusal(t *testing.T, b *bed, m *modeNmbd, keepData string) {
+	t.Helper()
+	b.press(keepData, bottest.ChatA)
 	if got := b.rec.take(); len(m.kept) != 1 || !strings.Contains(got[len(got)-1].Text, "Kept") {
 		t.Fatalf("kept %v %+v", m.kept, got)
 	}
