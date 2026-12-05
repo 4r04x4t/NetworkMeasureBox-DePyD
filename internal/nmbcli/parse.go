@@ -46,6 +46,10 @@ func commands() []command {
 		{name: "run", minArg: 1, maxArg: 2, write: true, route: routeRoot, flags: "yes",
 			help: "run ACTION [K=V]     run one action (root; --yes where asked)"},
 		{name: "update", route: routeRoot, flags: "apply yes", help: "update [--apply --yes] check for a release, or install it (root)"},
+		{name: "terms list", write: true, route: routeRoot, help: "terms list           each engine's terms state and link (root)"},
+		{name: "terms show", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "terms show ENGINE    the terms of ookla, rtr or ooni (root)"},
+		{name: "terms accept", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "terms accept ENGINE  show the terms, accept by typing yes (root, terminal)"},
+		{name: "terms withdraw", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "terms withdraw ENGINE withdraw the acceptance (root)"},
 		{name: "donate", route: routeLocal, help: "donate               the project's donation addresses"},
 		{name: "menu", route: routeLocal, help: "menu                 a numbered menu of these commands (terminal)"},
 		{name: "version", route: routeLocal, help: "version              the program's version"},
@@ -246,6 +250,10 @@ func checkArgs(c call) error {
 		}
 	case "run":
 		return checkRun(c)
+	case "terms show", "terms accept", "terms withdraw":
+		if !slices.Contains(termsEngines(), c.arg) {
+			return fmt.Errorf("%s: unknown engine %q (one of: %s)", c.name, c.arg, strings.Join(termsEngines(), ", "))
+		}
 	}
 	return nil
 }
@@ -254,3 +262,6 @@ func checkArgs(c call) error {
 func plainName(s string) bool {
 	return s != "" && len(s) <= maxName && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-_") == ""
 }
+
+// termsEngines are the engines with terms (fulld.TermsEngines; nmbcli does not import fulld).
+func termsEngines() []string { return []string{"ookla", "rtr", "ooni"} }

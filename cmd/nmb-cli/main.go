@@ -69,6 +69,17 @@ func socket(state sandbox.Outcome) nmbcli.Socket {
 			// --yes: nmb-cli asked for it already (update --apply --yes, run update.apply --yes).
 			return guard(e, func(sandbox.Proof) int { return fulld.UpdateSystem(op, true, rootCall(), nil, o, e) })
 		},
+		Terms: func(op, engine string, in io.Reader, o, e io.Writer) int {
+			return guard(e, func(sandbox.Proof) int { return fulld.TermsSystem(op, engine, rootCallArgs(), in, o, e) })
+		},
+	}
+}
+
+// rootCallArgs asks the daemon one verb with its args as root's CLI.
+func rootCallArgs() func(ctx context.Context, verb string, args, out any) error {
+	clk, folder := clock.New(nil, nil), fulld.System().Folder()
+	return func(ctx context.Context, verb string, args, out any) error {
+		return routerd.CallRoot(ctx, clk, folder, verb, args, out)
 	}
 }
 

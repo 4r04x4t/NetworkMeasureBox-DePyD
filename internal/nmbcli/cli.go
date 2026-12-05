@@ -21,6 +21,7 @@ package nmbcli
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // Exit codes (docs/cli/nmb-cli.md).
@@ -49,6 +50,8 @@ type Socket struct {
 	Config  func(op ConfigOp, arg string, stdout, stderr io.Writer) int
 	// Update is nmbd --update-check (apply false) or --update-apply --yes (apply true).
 	Update func(apply bool, stdout, stderr io.Writer) int
+	// Terms is nmb-cli terms: list, show, accept or withdraw one engine's terms (root).
+	Terms func(op, engine string, stdin io.Reader, stdout, stderr io.Writer) int
 }
 
 // Deps are everything the program takes from outside.
@@ -145,6 +148,14 @@ func viaSocket(d Deps, c call) int {
 		return s.Config(ConfigSet, c.arg, o, e)
 	case "update":
 		return s.Update(c.opt.apply, o, e)
+	case "terms list", "terms show", "terms withdraw":
+		return s.Terms(strings.TrimPrefix(c.name, "terms "), c.arg, d.Stdin, o, e)
+	case "terms accept":
+		if !d.StdinTerminal { // the owner types yes; a pipe or a script cannot accept terms
+			_, _ = fmt.Fprintln(e, "nmb-cli: terms accept: refused: needs a terminal (the owner types yes)")
+			return ExitFailure
+		}
+		return s.Terms("accept", c.arg, d.Stdin, o, e)
 	default: // run: parse checked the action
 		return runAction(d, c)
 	}
