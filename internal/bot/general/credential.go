@@ -55,7 +55,7 @@ func ReadCredential(dir string, uid uint32) (secret.Settings, secret.Reason) {
 	}
 	f := os.NewFile(uintptr(fd), CredentialName) // #nosec G115 -- a descriptor fits uintptr
 	defer func() { _ = f.Close() }()
-	if why := checkFD(fd, uid, syscall.S_IFREG, groupOthersAll); why != "" {
+	if why := checkCredFile(fd, uid); why != "" {
 		return secret.Settings{}, why
 	}
 	data, err := io.ReadAll(io.LimitReader(f, secret.MaxBytes+1))
@@ -67,6 +67,32 @@ func ReadCredential(dir string, uid uint32) (secret.Settings, secret.Reason) {
 		return secret.Settings{}, secret.ReasonOversized
 	}
 	return secret.Parse(data)
+}
+
+// credGroupRead is the one group bit the credential may have: systemd (259 and 262 seen,
+// package BOT-LIVE) hands LoadCredential= copies over as root:root 0440 and lets the service's
+// user read them through an ACL. Every other group bit and every bit for others is refused.
+const credGroupRead = 0o040
+
+// checkCredFile is checkFD for the credential file, with group read taken only in systemd's
+// own form (owner root, group root).
+func checkCredFile(fd int, uid uint32) secret.Reason {
+	if why := checkFD(fd, uid, syscall.S_IFREG, groupOthersAll&^credGroupRead); why != "" {
+		return why
+	}
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		return secret.ReasonIO
+	}
+	return credGroupOK(st.Mode, st.Uid, st.Gid)
+}
+
+// credGroupOK: a group-readable credential must be root's in root's group.
+func credGroupOK(mode, uid, gid uint32) secret.Reason {
+	if mode&credGroupRead != 0 && (uid != 0 || gid != 0) {
+		return secret.ReasonMode
+	}
+	return ""
 }
 
 // checkFD is the fstat check: kind, owner (uid or root), no bit of refuse.
