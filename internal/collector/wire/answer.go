@@ -47,6 +47,9 @@ const (
 
 var commandEngines = []string{"ookla", "rtr", "cloudflare", "fastcom", "all"}
 
+// CommandEngines are the engines a "speedtest" command may name (a copy).
+func CommandEngines() []string { return append([]string(nil), commandEngines...) }
+
 // Command is one command handed to a box. Engine and ServerID belong to "speedtest" only;
 // ServerID 0 means none.
 type Command struct {
