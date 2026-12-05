@@ -138,43 +138,58 @@ func (s Settings) Endpoint() string { return strings.TrimRight(s.URL, "/") + "/a
 // left out, so a bad line never changes the setting.
 func Apply(s Settings, m map[string]string) Settings {
 	for k, v := range m {
-		if set, ok := applyKeys[k]; ok {
+		if set := applyKey(k); set != nil {
 			set(&s, strings.TrimSpace(v))
 		}
 	}
 	return s
 }
 
-// applyKeys sets one key's value when it is valid and leaves the setting as it is otherwise.
-var applyKeys = map[string]func(*Settings, string){
-	"enabled":              applyFlag("enabled"),
-	"share_diagnostics":    applyFlag("share_diagnostics"),
-	"allow_remote_control": applyFlag("allow_remote_control"),
-	"url": func(s *Settings, v string) {
-		if v == "" || ValidURL(v) {
-			s.URL = v
+// applyKey is the setter of key k (nil for an unknown key): it sets a valid value and leaves the
+// setting as it is otherwise.
+func applyKey(k string) func(*Settings, string) {
+	switch k {
+	case "enabled", "share_diagnostics", "allow_remote_control":
+		return applyFlag(k)
+	case "interval_min":
+		return func(s *Settings, v string) {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= MinInterval && n <= MaxInterval {
+				s.IntervalMin = n
+			}
 		}
-	},
-	"token": func(s *Settings, v string) {
-		if v == "" || ValidToken(v) {
-			s.Token = v
+	}
+	return applyTextKey(k)
+}
+
+// applyTextKey is the setter of a text key (nil for an unknown key).
+func applyTextKey(k string) func(*Settings, string) {
+	switch k {
+	case "url":
+		return func(s *Settings, v string) {
+			if v == "" || ValidURL(v) {
+				s.URL = v
+			}
 		}
-	},
-	"fingerprint": func(s *Settings, v string) {
-		if len(v) <= MaxPin && printable(v) {
-			s.Fingerprint = v // kept as given: an invalid one makes Ready false, so nothing is sent
+	case "token":
+		return func(s *Settings, v string) {
+			if v == "" || ValidToken(v) {
+				s.Token = v
+			}
 		}
-	},
-	"case_id": func(s *Settings, v string) {
-		if ValidCaseID(v) {
-			s.CaseID = v
+	case "fingerprint":
+		return func(s *Settings, v string) {
+			if len(v) <= MaxPin && printable(v) {
+				s.Fingerprint = v // kept as given: an invalid one makes Ready false, so nothing is sent
+			}
 		}
-	},
-	"interval_min": func(s *Settings, v string) {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= MinInterval && n <= MaxInterval {
-			s.IntervalMin = n
+	case "case_id":
+		return func(s *Settings, v string) {
+			if ValidCaseID(v) {
+				s.CaseID = v
+			}
 		}
-	},
+	}
+	return nil
 }
 
 func applyFlag(k string) func(*Settings, string) {
