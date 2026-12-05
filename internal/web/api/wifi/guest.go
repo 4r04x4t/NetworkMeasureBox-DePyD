@@ -23,6 +23,8 @@ const (
 	RouteGuestActivate   = "wifi.guest.saved.activate"
 	RouteGuestDelete     = "wifi.guest.saved.delete"
 	RouteGuestProbe      = "wifi.guest.probe"
+	RouteGuestOn         = "wifi.guest.on"
+	RouteGuestOff        = "wifi.guest.off"
 	auditGuest           = "web_wifi_guest"
 )
 
@@ -31,6 +33,7 @@ var guestOps = map[string]string{
 	RouteGuest: "guest.status", RouteGuestScan: "guest.scan", RouteGuestConnect: "guest.connect",
 	RouteGuestDisconnect: "guest.disconnect", RouteGuestJoin: "guest.join", RouteGuestSaved: "guest.saved",
 	RouteGuestActivate: "guest.saved.activate", RouteGuestDelete: "guest.saved.delete", RouteGuestProbe: "guest.probe",
+	RouteGuestOn: "guest.on", RouteGuestOff: "guest.off",
 }
 
 // WithGuest adds the guest receiver routes; c.Call gets a ClientRequest whose Op is netd's verb.
@@ -62,6 +65,7 @@ func (a *Area) guestRoutes() []server.Route {
 		post(RouteGuestScan, "/scan", nil), post(RouteGuestConnect, "/connect", nil), post(RouteGuestDisconnect, "/disconnect", nil),
 		post(RouteGuestJoin, "/join", join), post(RouteGuestActivate, "/saved/activate", []server.Field{ssid}),
 		post(RouteGuestDelete, "/saved/delete", []server.Field{ssid}), post(RouteGuestProbe, "/probe", nil),
+		post(RouteGuestOn, "/on", nil), post(RouteGuestOff, "/off", nil),
 	}
 }
 

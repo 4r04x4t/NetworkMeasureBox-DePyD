@@ -27,8 +27,8 @@ func parseWifi(args []string) (string, error) {
 		return "", errors.New("--wifi takes one of scan, connect, disconnect, status (or guest-<verb>, guest-probe) and no other option")
 	}
 	switch verb {
-	case "scan", "connect", "disconnect", "status", "guest-scan", "guest-connect", "guest-disconnect", "guest-status", "guest-probe":
+	case "scan", "connect", "disconnect", "status", "guest-scan", "guest-connect", "guest-disconnect", "guest-status", "guest-probe", "guest-on", "guest-off":
 		return verb, nil
 	}
-	return "", errors.New("--wifi is scan, connect, disconnect, status, guest-scan, guest-connect, guest-disconnect, guest-status or guest-probe")
+	return "", errors.New("--wifi is scan, connect, disconnect, status, guest-scan, guest-connect, guest-disconnect, guest-status, guest-probe, guest-on or guest-off")
 }

@@ -54,7 +54,8 @@ function build() {
     c.el('th', '', c.t('guest.col_security')), c.el('th', ''));
   c.add(c.root, c.el('h1', '', c.t('page.guestwifi.title')));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('p', 'muted', c.t('guest.hint')), w.msg, w.state,
-    c.add(c.el('p', 'actions'), c.button(c.t('guest.connect'), () => send('/connect')),
+    c.add(c.el('p', 'actions'), c.button(c.t('guest.on'), () => send('/on')), c.button(c.t('guest.off'), () => send('/off')),
+      c.button(c.t('guest.connect'), () => send('/connect')),
       c.button(c.t('guest.disconnect'), () => send('/disconnect')), c.button(c.t('guest.scan'), () => send('/scan')))));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('guest.probe_title')), c.el('p', 'muted', c.t('guest.probe_hint')),
     c.button(c.t('guest.probe'), () => send('/probe')), w.probe,

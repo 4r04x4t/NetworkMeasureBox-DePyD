@@ -6,16 +6,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"slices"
 	"sync"
 	"time"
 
 	"nmb/internal/clock"
-	"nmb/internal/config/speedconf"
 	"nmb/internal/netd/dhcpc"
 	probereach "nmb/internal/netd/reach"
 	"nmb/internal/netd/wifi"
@@ -39,9 +36,14 @@ const (
 	OpGuestActivate   = "guest.saved.activate"
 	OpGuestDelete     = "guest.saved.delete"
 	OpGuestProbe      = "guest.probe"
+	OpGuestOn         = "guest.on"  // switch the receiver on (netd's own state, over [guest_wifi] enabled)
+	OpGuestOff        = "guest.off" // switch it off
 	// GuestDir is the receiver's own wpa_supplicant folder; GuestSavedFile its saved networks.
 	GuestDir       = "/run/nmb-netd/guest"
 	GuestSavedFile = "/var/lib/nmb-netd/guest-saved.json" // #nosec G101 -- a path, not a credential
+	// GuestStateFile is the page's switch and the network last joined (its name only).
+	GuestStateFile = "/var/lib/nmb-netd/guest-state.json"
+	guestStateMax  = 512
 	guestProbeN    = 5
 	guestProbeMax  = 40 * time.Second
 )
@@ -70,25 +72,27 @@ type GuestReply struct {
 // guestCtl keeps the receiver on [guest_wifi]: its own wpa_supplicant, a DHCP client on the
 // guest link while it is connected, and the last probe round.
 type guestCtl struct {
-	st     *wifi.Station
-	plan   func() (wifi.GuestPlan, error)
-	saved  *savedStore
-	w      WANWriter
-	open   OpenDHCP
-	k      guestKernel
-	wired  func() string // the measuring (wired) link
-	scan   func(ctx context.Context, iface string) []nl80211.BSS
-	ping   probereach.Pinger
-	dial   probereach.Dialer
-	clk    clock.Clock
-	logf   func(string)
-	mu     sync.Mutex
-	cur    wifi.GuestPlan
-	set    bool
-	err    error
-	dhcp   *guestDHCP
-	last   *probereach.Report
-	probes sync.Mutex
+	st   *wifi.Station
+	plan func(on *bool) (wifi.GuestPlan, error)
+	// stateFile keeps GuestState ("": not kept).
+	stateFile string
+	saved     *savedStore
+	w         WANWriter
+	open      OpenDHCP
+	k         guestKernel
+	wired     func() string // the measuring (wired) link
+	scan      func(ctx context.Context, iface string) []nl80211.BSS
+	ping      probereach.Pinger
+	dial      probereach.Dialer
+	clk       clock.Clock
+	logf      func(string)
+	mu        sync.Mutex
+	cur       wifi.GuestPlan
+	set       bool
+	err       error
+	dhcp      *guestDHCP
+	last      *probereach.Report
+	probes    sync.Mutex
 }
 
 type guestDHCP struct {
@@ -101,7 +105,7 @@ type guestDHCP struct {
 func (g *guestCtl) sync(ctx context.Context) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	p, err := g.plan()
+	p, err := g.effective()
 	g.err = err
 	if err == nil && g.set && p.Station.Sum == g.cur.Station.Sum {
 		g.followLocked(ctx)
@@ -197,6 +201,9 @@ func (g *guestCtl) call(ctx context.Context, r WifiRequest) GuestReply {
 	} else {
 		rep.Error = g.verb(ctx, r, &rep)
 	}
+	if r.Op == OpGuestOn || r.Op == OpGuestOff {
+		g.sync(ctx)
+	}
 	g.mu.Lock()
 	g.followLocked(ctx)
 	g.fillLocked(ctx, &rep)
@@ -214,6 +221,8 @@ func (g *guestCtl) verb(ctx context.Context, r WifiRequest, rep *GuestReply) str
 	switch r.Op {
 	case OpGuestStatus:
 		return ""
+	case OpGuestOn, OpGuestOff:
+		return g.switchLocked(r.Op == OpGuestOn)
 	case OpGuestSaved:
 		rep.Saved = g.saved.view()
 		return ""
@@ -231,7 +240,8 @@ func (g *guestCtl) verb(ctx context.Context, r WifiRequest, rep *GuestReply) str
 		if !ok {
 			return ErrCodeNotSaved
 		}
-		err = g.st.Join(ctx, n)
+		err = g.st.Join(ctx, g.cur.Network(n))
+		g.remember(n.SSID, err)
 	case OpGuestJoin:
 		n, code := joinNet(r)
 		if code != "" {
@@ -243,7 +253,8 @@ func (g *guestCtl) verb(ctx context.Context, r WifiRequest, rep *GuestReply) str
 			}
 		}
 		g.stopDHCPLocked() // a new network: a new lease
-		err = g.st.Join(ctx, n)
+		err = g.st.Join(ctx, g.cur.Network(n))
+		g.remember(n.SSID, err)
 	}
 	return stationCode(err)
 }
@@ -395,59 +406,8 @@ func (s *Server) guestVerb(line []byte) []byte {
 }
 
 func isGuestOp(op string) bool {
-	return slices.Contains([]string{OpGuestStatus, OpGuestScan, OpGuestConnect, OpGuestDisconnect, OpGuestJoin, OpGuestSaved,
+	return slices.Contains([]string{OpGuestOn, OpGuestOff, OpGuestStatus, OpGuestScan, OpGuestConnect, OpGuestDisconnect, OpGuestJoin, OpGuestSaved,
 		OpGuestActivate, OpGuestDelete, OpGuestProbe}, op)
-}
-
-// CallGuest sends one guest verb and reads netd's answer.
-func CallGuest(ctx context.Context, dial Dial, clk clock.Clock, r WifiRequest) (GuestReply, error) {
-	c, err := dial(ctx)
-	if err != nil {
-		return GuestReply{}, err
-	}
-	defer func() { _ = c.Close() }()
-	_ = c.SetDeadline(clk.Wall().Add(guestProbeMax + wifiOpBound + ioBound))
-	b, _ := json.Marshal(r) // #nosec G117 -- the passphrase goes to netd's root-only socket, the purpose of the call
-	if _, err := c.Write(append(b, '\n')); err != nil {
-		return GuestReply{}, err
-	}
-	var a struct {
-		GuestReply
-		Refused string `json:"refused"`
-	}
-	if err := json.NewDecoder(c).Decode(&a); err != nil {
-		return GuestReply{}, err
-	}
-	if a.Refused != "" {
-		return GuestReply{}, ErrRefused
-	}
-	return a.GuestReply, nil
-}
-
-// guestPlan reads [guest_wifi], the regulatory domain and the [wifi] manage interface.
-func (n *netCtl) guestPlan() (wifi.GuestPlan, error) {
-	gs, c1 := speedconf.SectionValues(n.root, "guest_wifi", wifi.KeysGuest)
-	ws, c2 := speedconf.SectionValues(n.root, "wifi", wifi.KeysWifi)
-	for _, c := range []string{c1, c2} {
-		if c != "" {
-			return wifi.GuestPlan{}, fmt.Errorf("settings: %s", c)
-		}
-	}
-	nv, _, err := netValues(n.root, n.store, []string{"wifi_country_code"})
-	if err != nil {
-		return wifi.GuestPlan{}, err
-	}
-	return wifi.LoadGuest(gs, nv, ws["manage"], os.DirFS("/"))
-}
-
-// scanOf is the kernel's scan list of iface.
-func scanOf(ctx context.Context, iface string) []nl80211.BSS {
-	for _, x := range ReadWifi(ctx).Ifaces {
-		if x.Name == iface {
-			return x.Scan
-		}
-	}
-	return nil
 }
 
 // newGuest is the system's receiver.
@@ -460,7 +420,7 @@ func newGuest(n *netCtl, k kernel, wired func() string, clk clock.Clock, logf fu
 		return ifi.Index, nil
 	}
 	st := wifi.New(wifi.Paths{Dir: GuestDir, Root: "/", Binary: wpaBinary()}, clk, nil, idx)
-	return &guestCtl{st: st, plan: n.guestPlan, saved: &savedStore{file: GuestSavedFile}, w: k.Backend, k: k.Backend,
+	return &guestCtl{st: st, plan: n.guestPlan, saved: &savedStore{file: GuestSavedFile}, stateFile: GuestStateFile, w: k.Backend, k: k.Backend,
 		open: func(link string) (dhcpc.Conn, error) { return dhcpc.Open(link) }, wired: wired, scan: scanOf,
 		ping: probereach.Ping, dial: probereach.Dial, clk: clk, logf: logf}
 }

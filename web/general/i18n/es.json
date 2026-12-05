@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "no hay ruta al servidor",
   "page.guestwifi.title": "Receptor de Wi-Fi de invitados",
   "guest.hint": "La caja sigue en su LAN cableada y además se une como cliente, con una segunda radio, al Wi-Fi de invitados de su router, para medirlo. Nunca es un punto de acceso. Actívelo en Ajustes (Wi-Fi de invitados) e indique la red, o únase a una abajo.",
-  "guest.off_disabled": "Apagado: actívelo en Ajustes (Wi-Fi de invitados).",
+  "guest.off_disabled": "Apagado: pulse Activar o actívelo en nmb.conf ([guest_wifi]).",
   "guest.off_no_radio": "Apagado: no hay interfaz inalámbrica libre.",
   "guest.off_in_use": "Apagado: esta radio ya lleva el enlace Wi-Fi o el punto de acceso.",
   "guest.off_plan": "Apagado: los ajustes del Wi-Fi de invitados no son válidos.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Usar",
   "guest.forget": "Olvidar",
   "guest.unreachable": "El servicio de red no responde.",
-  "guest.probing": "Comprobando…"
+  "guest.probing": "Comprobando…",
+  "guest.on": "Activar",
+  "guest.off": "Desactivar"
 }

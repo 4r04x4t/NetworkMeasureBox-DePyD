@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "no route to the server",
   "page.guestwifi.title": "Guest Wi-Fi receiver",
   "guest.hint": "The box stays on its wired LAN and also joins your upstream router's guest Wi-Fi as a client on a second radio, to measure it. It is never an access point. Switch it on and name the network in Settings (Guest Wi-Fi), or join one below.",
-  "guest.off_disabled": "Off: switch it on in Settings (Guest Wi-Fi).",
+  "guest.off_disabled": "Off: press Switch on, or enable it in nmb.conf ([guest_wifi]).",
   "guest.off_no_radio": "Off: no free wireless interface.",
   "guest.off_in_use": "Off: this radio already carries the Wi-Fi uplink or the access point.",
   "guest.off_plan": "Off: the guest Wi-Fi settings are not valid.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Use",
   "guest.forget": "Forget",
   "guest.unreachable": "The network daemon does not answer.",
-  "guest.probing": "Checking…"
+  "guest.probing": "Checking…",
+  "guest.on": "Switch on",
+  "guest.off": "Switch off"
 }

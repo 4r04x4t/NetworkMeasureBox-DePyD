@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "nicio rută către server",
   "page.guestwifi.title": "Receptor Wi-Fi pentru oaspeți",
   "guest.hint": "Cutia rămâne în LAN-ul cu fir și se conectează în plus, ca client pe un al doilea radio, la Wi-Fi-ul pentru oaspeți al routerului, pentru a-l măsura. Nu este niciodată punct de acces. Porniți-l în Setări (Wi-Fi oaspeți) și indicați rețeaua, sau conectați-vă la una mai jos.",
-  "guest.off_disabled": "Oprit: porniți-l în Setări (Wi-Fi oaspeți).",
+  "guest.off_disabled": "Oprit: apăsați Pornește sau activați-l în nmb.conf ([guest_wifi]).",
   "guest.off_no_radio": "Oprit: nicio interfață wireless liberă.",
   "guest.off_in_use": "Oprit: acest radio poartă deja legătura Wi-Fi sau punctul de acces.",
   "guest.off_plan": "Oprit: setările Wi-Fi pentru oaspeți nu sunt valide.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Folosește",
   "guest.forget": "Uită",
   "guest.unreachable": "Serviciul de rețea nu răspunde.",
-  "guest.probing": "Se verifică…"
+  "guest.probing": "Se verifică…",
+  "guest.on": "Pornește",
+  "guest.off": "Oprește"
 }

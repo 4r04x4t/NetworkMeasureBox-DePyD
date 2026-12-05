@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "nessuna rotta verso il server",
   "page.guestwifi.title": "Ricevitore Wi-Fi ospiti",
   "guest.hint": "Il box resta sulla LAN cablata e si collega anche, come client con una seconda radio, al Wi-Fi ospiti del router a monte, per misurarlo. Non è mai un access point. Attivalo in Impostazioni (Wi-Fi ospiti) e indica la rete, oppure collegati a una qui sotto.",
-  "guest.off_disabled": "Spento: attivalo in Impostazioni (Wi-Fi ospiti).",
+  "guest.off_disabled": "Spento: premi Attiva o abilitalo in nmb.conf ([guest_wifi]).",
   "guest.off_no_radio": "Spento: nessuna interfaccia wireless libera.",
   "guest.off_in_use": "Spento: questa radio porta già l'uplink Wi-Fi o l'access point.",
   "guest.off_plan": "Spento: le impostazioni del Wi-Fi ospiti non sono valide.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Usa",
   "guest.forget": "Dimentica",
   "guest.unreachable": "Il servizio di rete non risponde.",
-  "guest.probing": "Verifica…"
+  "guest.probing": "Verifica…",
+  "guest.on": "Attiva",
+  "guest.off": "Disattiva"
 }

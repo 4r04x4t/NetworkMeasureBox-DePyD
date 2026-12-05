@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "sem rota para o servidor",
   "page.guestwifi.title": "Recetor de Wi-Fi de convidados",
   "guest.hint": "A caixa fica na LAN com fios e junta-se também, como cliente num segundo rádio, ao Wi-Fi de convidados do router a montante, para o medir. Nunca é um ponto de acesso. Ative-o em Definições (Wi-Fi de convidados) e indique a rede, ou junte-se a uma abaixo.",
-  "guest.off_disabled": "Desligado: ative-o em Definições (Wi-Fi de convidados).",
+  "guest.off_disabled": "Desligado: prima Ligar ou ative-o em nmb.conf ([guest_wifi]).",
   "guest.off_no_radio": "Desligado: nenhuma interface sem fios livre.",
   "guest.off_in_use": "Desligado: este rádio já leva a ligação Wi-Fi ou o ponto de acesso.",
   "guest.off_plan": "Desligado: as definições do Wi-Fi de convidados não são válidas.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Usar",
   "guest.forget": "Esquecer",
   "guest.unreachable": "O serviço de rede não responde.",
-  "guest.probing": "A verificar…"
+  "guest.probing": "A verificar…",
+  "guest.on": "Ligar",
+  "guest.off": "Desligar"
 }

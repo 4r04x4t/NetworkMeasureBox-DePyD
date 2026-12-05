@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "aucune route vers le serveur",
   "page.guestwifi.title": "Récepteur Wi-Fi invité",
   "guest.hint": "Le boîtier reste sur son LAN filaire et rejoint aussi, en client sur une deuxième radio, le Wi-Fi invité de votre routeur, pour le mesurer. Ce n'est jamais un point d'accès. Activez-le dans Réglages (Wi-Fi invité) et indiquez le réseau, ou rejoignez-en un ci-dessous.",
-  "guest.off_disabled": "Désactivé : activez-le dans Réglages (Wi-Fi invité).",
+  "guest.off_disabled": "Désactivé : appuyez sur Activer ou activez-le dans nmb.conf ([guest_wifi]).",
   "guest.off_no_radio": "Désactivé : aucune interface sans fil libre.",
   "guest.off_in_use": "Désactivé : cette radio porte déjà la liaison Wi-Fi ou le point d'accès.",
   "guest.off_plan": "Désactivé : les réglages du Wi-Fi invité ne sont pas valides.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Utiliser",
   "guest.forget": "Oublier",
   "guest.unreachable": "Le service réseau ne répond pas.",
-  "guest.probing": "Vérification…"
+  "guest.probing": "Vérification…",
+  "guest.on": "Activer",
+  "guest.off": "Désactiver"
 }

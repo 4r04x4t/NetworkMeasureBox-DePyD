@@ -34,6 +34,7 @@ type Plan struct {
 	SSID    string // 1..32 bytes; "" none
 	Pass    Secret // 8..63 printable ASCII characters, 64 hex digits, or "" (open network)
 	Hidden  bool
+	Sec     string // Network.Sec of the plan's network ("" auto)
 	Country string // "" leave the kernel's domain; "00" world; else two capital letters
 	// AP is the access point's plan (ap.go); the caller keeps it only while router mode runs.
 	// With an AP the interface serves it, not the uplink network.

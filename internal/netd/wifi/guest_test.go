@@ -61,3 +61,15 @@ func TestLoadGuestRefusesBad(t *testing.T) {
 		t.Fatal("short passphrase taken")
 	}
 }
+
+func TestGuestSecurityReachesNetwork(t *testing.T) {
+	p, err := LoadGuest(map[string]string{"enabled": "true", "ssid": "G", "password": "guestpass1", "security": "wpa2"},
+		nil, "", radios("wlan0"))
+	if err != nil || p.Station.network().Sec != "wpa2" || p.Network(Network{SSID: "X"}).Sec != "wpa2" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	q := p.WithNetwork(Network{SSID: "Cafe", Pass: "cafepass1"})
+	if q.Station.Sec != "wpa2" || q.Station.SSID != "Cafe" || q.Station.Sum == p.Station.Sum {
+		t.Fatalf("%+v", q.Station)
+	}
+}

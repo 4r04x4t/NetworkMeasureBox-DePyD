@@ -69,6 +69,7 @@ func LoadGuest(guest, network map[string]string, uplinkIface string, sys fs.FS) 
 	if p.Security == "open" {
 		p.Station.Pass = ""
 	}
+	p.Station.Sec = p.Security
 	if err := p.Station.check(); err != nil {
 		return GuestPlan{}, err
 	}
@@ -85,9 +86,35 @@ func LoadGuest(guest, network map[string]string, uplinkIface string, sys fs.FS) 
 	default:
 		p.Station.Manage, p.Station.Enabled = iface, p.Station.SSID != ""
 	}
-	p.Station.Sum = sha256.Sum256([]byte(strings.Join([]string{p.Station.Manage, fmt.Sprint(p.Station.Enabled),
-		p.Station.SSID, string(p.Station.Pass), p.Station.Country, fmt.Sprint(p.Metric)}, "\x00")))
+	p.sum()
 	return p, nil
+}
+
+// WithNetwork is the plan joining n (the network last joined on the page) instead of the
+// settings' one; n passed Network.Check.
+func (g GuestPlan) WithNetwork(n Network) GuestPlan {
+	g.Station.SSID, g.Station.Pass, g.Station.Hidden = n.SSID, n.Pass, n.Hidden
+	if n.Sec == "" {
+		n.Sec = g.Security
+	}
+	g.Station.Sec = n.Sec
+	g.Station.Enabled = g.Station.Manage != ""
+	g.sum()
+	return g
+}
+
+func (g *GuestPlan) sum() {
+	p := g.Station
+	g.Station.Sum = sha256.Sum256([]byte(strings.Join([]string{p.Manage, fmt.Sprint(p.Enabled), p.SSID, string(p.Pass),
+		fmt.Sprint(p.Hidden), p.Sec, p.Country, fmt.Sprint(g.Metric)}, "\x00")))
+}
+
+// Network is n with the plan's key management when n names none (a join on the page).
+func (g GuestPlan) Network(n Network) Network {
+	if n.Sec == "" {
+		n.Sec = g.Security
+	}
+	return n
 }
 
 // Iface is the interface the receiver uses ("" while off).

@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "没有到服务器的路由",
   "page.guestwifi.title": "访客 Wi-Fi 接收器",
   "guest.hint": "本设备保持连接有线局域网，同时用第二个无线网卡以客户端身份加入上游路由器的访客 Wi-Fi，以便测量它。它绝不会作为接入点。请在设置（访客 Wi-Fi）中开启并填写网络名称，或在下方加入一个网络。",
-  "guest.off_disabled": "关闭：请在设置（访客 Wi-Fi）中开启。",
+  "guest.off_disabled": "关闭：点击“开启”，或在 nmb.conf（[guest_wifi]）中启用。",
   "guest.off_no_radio": "关闭：没有空闲的无线接口。",
   "guest.off_in_use": "关闭：该无线网卡已用于 Wi-Fi 上行或接入点。",
   "guest.off_plan": "关闭：访客 Wi-Fi 设置无效。",
@@ -2441,5 +2441,7 @@
   "guest.use": "使用",
   "guest.forget": "忘记",
   "guest.unreachable": "网络服务无响应。",
-  "guest.probing": "正在检查…"
+  "guest.probing": "正在检查…",
+  "guest.on": "开启",
+  "guest.off": "关闭"
 }

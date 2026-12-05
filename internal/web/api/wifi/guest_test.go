@@ -53,6 +53,8 @@ func TestGuestRoutes(t *testing.T) {
 		{"POST", "/api/wifi/guest/connect", `{}`, "guest.connect"},
 		{"POST", "/api/wifi/guest/disconnect", `{}`, "guest.disconnect"},
 		{"POST", "/api/wifi/guest/probe", `{}`, "guest.probe"},
+		{"POST", "/api/wifi/guest/on", `{}`, "guest.on"},
+		{"POST", "/api/wifi/guest/off", `{}`, "guest.off"},
 		{"POST", "/api/wifi/guest/saved/activate", `{"ssid":"Guest"}`, "guest.saved.activate"},
 		{"POST", "/api/wifi/guest/saved/delete", `{"ssid":"Guest"}`, "guest.saved.delete"},
 		{"POST", "/api/wifi/guest/join", `{"ssid":"Guest","passphrase":"guest pass 1","save":true}`, "guest.join"},
@@ -65,7 +67,7 @@ func TestGuestRoutes(t *testing.T) {
 	if last.SSID != "Guest" || last.Pass != "guest pass 1" || !last.Save {
 		t.Fatalf("join call %+v", last)
 	}
-	if len(b.audits) != 7 || b.audits[6] != "web_wifi_guest:wifi.guest.join" || strings.Contains(strings.Join(b.audits, " "), "guest pass") {
+	if len(b.audits) != 9 || b.audits[8] != "web_wifi_guest:wifi.guest.join" || strings.Contains(strings.Join(b.audits, " "), "guest pass") {
 		t.Fatalf("audits %v", b.audits)
 	}
 	if w := b.do("POST", "/api/wifi/guest/join", `{"ssid":"`+strings.Repeat("x", 33)+`"}`, true); w.Code == 200 {

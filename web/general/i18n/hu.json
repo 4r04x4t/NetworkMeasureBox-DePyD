@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "nincs útvonal a kiszolgálóhoz",
   "page.guestwifi.title": "Vendég Wi-Fi vevő",
   "guest.hint": "A doboz a vezetékes LAN-on marad, és egy második rádióval kliensként a felső router vendég Wi-Fi-jéhez is csatlakozik, hogy mérje azt. Soha nem hozzáférési pont. Kapcsold be a Beállításokban (Vendég Wi-Fi) és add meg a hálózatot, vagy csatlakozz lent.",
-  "guest.off_disabled": "Ki: kapcsold be a Beállításokban (Vendég Wi-Fi).",
+  "guest.off_disabled": "Ki: nyomd meg a Bekapcsolás gombot, vagy kapcsold be az nmb.conf-ban ([guest_wifi]).",
   "guest.off_no_radio": "Ki: nincs szabad vezeték nélküli interfész.",
   "guest.off_in_use": "Ki: ez a rádió már a Wi-Fi uplinket vagy a hozzáférési pontot viszi.",
   "guest.off_plan": "Ki: a vendég Wi-Fi beállításai érvénytelenek.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Használat",
   "guest.forget": "Elfelejt",
   "guest.unreachable": "A hálózati szolgáltatás nem válaszol.",
-  "guest.probing": "Ellenőrzés…"
+  "guest.probing": "Ellenőrzés…",
+  "guest.on": "Bekapcsolás",
+  "guest.off": "Kikapcsolás"
 }

@@ -2382,7 +2382,7 @@
   "code.reason.no_route": "keine Route zum Server",
   "page.guestwifi.title": "Gast-WLAN-Empfänger",
   "guest.hint": "Die Box bleibt im kabelgebundenen LAN und tritt zusätzlich als Client über ein zweites Funkmodul dem Gast-WLAN Ihres vorgeschalteten Routers bei, um es zu messen. Sie ist nie ein Access Point. Schalten Sie es in den Einstellungen (Gast-WLAN) ein und geben Sie das Netz an, oder treten Sie unten einem bei.",
-  "guest.off_disabled": "Aus: in den Einstellungen (Gast-WLAN) einschalten.",
+  "guest.off_disabled": "Aus: Einschalten drücken oder in nmb.conf ([guest_wifi]) aktivieren.",
   "guest.off_no_radio": "Aus: keine freie WLAN-Schnittstelle.",
   "guest.off_in_use": "Aus: dieses Funkmodul trägt schon den WLAN-Uplink oder den Access Point.",
   "guest.off_plan": "Aus: die Gast-WLAN-Einstellungen sind ungültig.",
@@ -2441,5 +2441,7 @@
   "guest.use": "Verwenden",
   "guest.forget": "Vergessen",
   "guest.unreachable": "Der Netzwerkdienst antwortet nicht.",
-  "guest.probing": "Prüfe…"
+  "guest.probing": "Prüfe…",
+  "guest.on": "Einschalten",
+  "guest.off": "Ausschalten"
 }
