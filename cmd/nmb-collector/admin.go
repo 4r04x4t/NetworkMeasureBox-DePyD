@@ -132,8 +132,36 @@ func runUploadRemove(e env, args []string) int {
 	if *dry {
 		verb = "would remove"
 	}
-	_, _ = fmt.Fprintf(e.stdout, "uploads %v: %s %d speed tests, %d ping hours, %d events, %d reports\n",
-		r.Uploads, verb, r.Rows[0], r.Rows[1], r.Rows[2], r.Rows[3])
+	_, _ = fmt.Fprintf(e.stdout, "uploads %v: %s %d speed tests, %d ping hours, %d events, %d reports, %d conflicting rows; %d waiting rows put into place\n",
+		r.Uploads, verb, r.Rows[0], r.Rows[1], r.Rows[2], r.Rows[3], r.Conflicts, r.Restored)
+	return exitOK
+}
+
+// runRowSwap exchanges a stored speed row or event with the oldest row that arrived under its
+// id with other content (brief S-13 5.3, 9.4).
+func runRowSwap(e env, args []string) int {
+	fs := newFlags(e)
+	yes := fs.Bool("yes", false, "do it")
+	names, ok := positional(fs, args, 3)
+	if !ok || !wire.BoxUIDValid([]byte(names[0])) || (names[1] != store.KindSpeedtest && names[1] != store.KindEvent) {
+		return usage(e.stderr)
+	}
+	id, err := strconv.ParseInt(names[2], 10, 64)
+	if err != nil || id < 0 {
+		return usage(e.stderr)
+	}
+	if !*yes {
+		return fail(e, "%v", errYes)
+	}
+	st, err := openAdmin(e)
+	if err != nil {
+		return fail(e, "%v", err)
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.SwapRow(names[0], names[1], id); err != nil {
+		return fail(e, "%v", err)
+	}
+	_, _ = fmt.Fprintln(e.stdout, "swapped; the row stored before waits as a conflict")
 	return exitOK
 }
 

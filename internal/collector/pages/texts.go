@@ -75,6 +75,7 @@ const (
 	kCmdRefused
 	kCrossSite
 	kState
+	kConflicts
 	numKeys
 )
 
@@ -124,6 +125,7 @@ var texts = [numKeys][len(langs)]string{
 	kBelow:          {"Below 80% of the subscribed download", "Az előfizetett letöltés 80%-a alatt", "Unter 80 % des vertraglichen Downloads", "Sous 80 % du téléchargement souscrit", "Нижче 80% завантаження за договором", "Sub 80% din descărcarea contractată", "Sotto l'80% del download in contratto", "Por debajo del 80 % de la descarga contratada", "Abaixo de 80% da transferência contratada", "Abaixo de 80% do download contratado", "低于签约下载速率的 80%"},
 	kDays:           {"Last {days} days", "Utolsó {days} nap", "Letzte {days} Tage", "{days} derniers jours", "Останні {days} днів", "Ultimele {days} zile", "Ultimi {days} giorni", "Últimos {days} días", "Últimos {days} dias", "Últimos {days} dias", "最近 {days} 天"},
 	kDiag:           {"Network diagnostics", "Hálózati diagnosztika", "Netzwerkdiagnose", "Diagnostic réseau", "Діагностика мережі", "Diagnosticare rețea", "Diagnostica di rete", "Diagnóstico de red", "Diagnóstico de rede", "Diagnóstico de rede", "网络诊断"},
+	kConflicts:      {"{n} rows arrived under ids that were taken; they wait beside the stored rows (row-swap, upload-remove on the server).", "{n} sor már foglalt azonosítóval érkezett; a tárolt sorok mellett várnak (row-swap, upload-remove a szerveren).", "{n} Zeilen kamen unter bereits vergebenen IDs; sie warten neben den gespeicherten Zeilen (row-swap, upload-remove auf dem Server).", "{n} lignes sont arrivées sous des identifiants déjà pris ; elles attendent à côté des lignes enregistrées (row-swap, upload-remove sur le serveur).", "{n} рядків надійшло під уже зайнятими ідентифікаторами; вони чекають поряд зі збереженими (row-swap, upload-remove на сервері).", "{n} rânduri au sosit sub ID-uri deja folosite; așteaptă lângă rândurile stocate (row-swap, upload-remove pe server).", "{n} righe sono arrivate con ID già usati; attendono accanto alle righe salvate (row-swap, upload-remove sul server).", "{n} filas llegaron con ID ya usados; esperan junto a las filas guardadas (row-swap, upload-remove en el servidor).", "{n} linhas chegaram com ID já usados; aguardam junto às linhas guardadas (row-swap, upload-remove no servidor).", "{n} linhas chegaram com IDs já usados; aguardam ao lado das linhas salvas (row-swap, upload-remove no servidor).", "{n} 行以已被占用的 ID 到达；它们在已存储的行旁等待（服务器上的 row-swap、upload-remove）。"},
 	kDiagFrom:       {"Report from", "Jelentés ideje", "Bericht vom", "Rapport du", "Звіт від", "Raport din", "Rapporto del", "Informe del", "Relatório de", "Relatório de", "报告时间"},
 	kDiagOlder:      {"Earlier reports", "Korábbi jelentések", "Frühere Berichte", "Rapports précédents", "Попередні звіти", "Rapoarte anterioare", "Rapporti precedenti", "Informes anteriores", "Relatórios anteriores", "Relatórios anteriores", "较早的报告"},
 	kDiagNone:       {"No diagnostics received yet.", "Még nem érkezett diagnosztika.", "Noch keine Diagnose empfangen.", "Aucun diagnostic reçu pour l'instant.", "Діагностику ще не отримано.", "Nu s-a primit încă nicio diagnosticare.", "Nessuna diagnostica ancora ricevuta.", "Aún no se ha recibido ningún diagnóstico.", "Ainda não foi recebido nenhum diagnóstico.", "Nenhum diagnóstico recebido ainda.", "尚未收到诊断。"},
@@ -212,6 +214,7 @@ var keyNames = [numKeys]string{kTitle: "title", kSearch: "search", kPlaceholder:
 	kCmdRefused:     "cmd_refused",
 	kCrossSite:      "cross_site",
 	kState:          "state",
+	kConflicts:      "conflicts",
 }
 
 // byName is the text of a template's key name in l; an unknown name is a programming error and

@@ -148,3 +148,16 @@ func TestCSSHasCards(t *testing.T) {
 		t.Fatal("css")
 	}
 }
+
+// S-13 5.3: the box page marks a box whose rows arrived under ids that were taken.
+func TestBoxPageMarksConflicts(t *testing.T) {
+	h := newHandler(t)
+	send(t, h, `{"box_uid": "`+uid+`", "speedtests": [{"id": 77, "ts": 1799999300000, "engine": "rtr"}]}`)
+	if body := get(h, "/box/"+uid+"?lang=en", pass).Body.String(); strings.Contains(body, "rows arrived under ids that were taken; they wait beside the stored rows (row-swap, upload-remove on the server).</b>") {
+		t.Fatal("marked without a conflict")
+	}
+	send(t, h, `{"box_uid": "`+uid+`", "speedtests": [{"id": 77, "ts": 1799999300000, "engine": "ookla"}]}`)
+	if body := get(h, "/box/"+uid+"?lang=de", pass).Body.String(); !strings.Contains(body, "1 Zeilen kamen unter bereits vergebenen IDs") {
+		t.Fatalf("no mark: %s", body)
+	}
+}

@@ -60,7 +60,7 @@ const (
 	sqlUploadStart   = "INSERT INTO upload_log (received, box_uid, token_name, source_ip, route) VALUES (?, ?, ?, ?, ?)"
 	sqlUploadRefusal = "UPDATE upload_log SET refusal = ? WHERE id = ?"
 	sqlUploadCounts  = "UPDATE upload_log SET speedtests = ?, ping_hours = ?, events = ?, diagnostics = ?, " +
-		"corrected = ?, repeats = ? WHERE id = ?"
+		"corrected = ?, repeats = ?, id_conflicts = ?, ping_replaced = ? WHERE id = ?"
 )
 
 // correctionSQL is the update of one correctable column; false for a member that is not one

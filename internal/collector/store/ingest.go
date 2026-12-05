@@ -65,13 +65,39 @@ func (s *Store) ingestTx(w Who, in *wire.Ingest) (wire.Added, wire.Refusal, erro
 		_, _ = s.exec(sqlUploadRefusal, r.Code(), uploadID)
 		return wire.Added{}, r, err
 	}
-	a, err := s.rows(w, in, uploadID)
+	if err := s.c.Exec("SAVEPOINT body"); err != nil {
+		return wire.Added{}, wire.RefNone, err
+	}
+	a, sd, err := s.rows(w, in, uploadID)
 	if err != nil {
 		return wire.Added{}, wire.RefNone, err
 	}
+	if r, err := s.conflictCap(in.BoxUID, sd); r != wire.RefNone || err != nil {
+		_, _ = s.exec(sqlUploadRefusal, r.Code(), uploadID)
+		return wire.Added{}, r, err
+	}
+	if err := s.c.Exec("RELEASE body"); err != nil {
+		return wire.Added{}, wire.RefNone, err
+	}
 	_, err = s.exec(sqlUploadCounts, a.Speedtests, a.PingHours, a.Events, a.Diagnostics, a.Corrected,
-		repeats(in, a), uploadID)
+		repeats(in, a)-sd.speedConflicts, sd.conflicts, sd.replaced, uploadID)
 	return a, wire.RefNone, err
+}
+
+// conflictCap refuses a body that took the box's side table past MaxConflictsPerBox: nothing of
+// the body stays, the box row and the upload record do (as at the other caps).
+func (s *Store) conflictCap(uid string, sd side) (wire.Refusal, error) {
+	if sd.conflicts+sd.replaced == 0 {
+		return wire.RefNone, nil
+	}
+	n, _, err := s.one(sqlConflictCount, uid)
+	if err != nil || n <= MaxConflictsPerBox {
+		return wire.RefNone, err
+	}
+	if err := s.c.Exec("ROLLBACK TO body"); err != nil {
+		return wire.RefNone, err
+	}
+	return wire.RefConflictLimit, s.c.Exec("RELEASE body")
 }
 
 func refusedOr(err error) error {

@@ -185,3 +185,21 @@ func TestUploadRemoveBySelection(t *testing.T) {
 		t.Fatalf("remove: %d %q", code, out)
 	}
 }
+
+// row-swap: the kind and id are checked before the database is opened; --yes is needed; a
+// stored row without a conflict is refused.
+func TestRowSwapRefusals(t *testing.T) {
+	dir := seeded(t)
+	for _, a := range [][]string{{"row-swap", tuid, "ping_hour", "1", "--yes"}, {"row-swap", tuid, "speedtest", "x", "--yes"},
+		{"row-swap", tuid, "speedtest", "-1", "--yes"}, {"row-swap", "bad id", "event", "1", "--yes"}, {"row-swap", tuid, "event"}} {
+		if code, _, _ := runCmd(t, dir, a...); code != exitUsage {
+			t.Errorf("%v: %d, want usage", a, code)
+		}
+	}
+	if code, _, _ := runCmd(t, dir, "row-swap", tuid, "speedtest", "1"); code != exitRefused {
+		t.Fatalf("without --yes: %d", code)
+	}
+	if code, _, msg := runCmd(t, dir, "row-swap", tuid, "speedtest", "1", "--yes"); code != exitRefused || !strings.Contains(msg, "no conflicting row") {
+		t.Fatalf("no conflict: %d %q", code, msg)
+	}
+}

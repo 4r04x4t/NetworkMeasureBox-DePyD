@@ -4,7 +4,7 @@ package pages
 
 // The figure cards, the diagnostics page and the command page (package GAPS-LAST); Python's
 // render_box, render_diagnostics and command forms. A figure not measured shows "--".
-const figPart = `<h2>{{rep (call .T "days") "{days}" (n $d.Days)}}</h2><div class="grid">` +
+const figPart = `{{if $d.Conflicts}}<p><b>{{rep (call .T "conflicts") "{n}" (i64 $d.Conflicts)}}</b></p>{{end}}<h2>{{rep (call .T "days") "{days}" (n $d.Days)}}</h2><div class="grid">` +
 	`<div class="card"><span class="muted">{{call .T "tests"}}</span><b>{{i64 $d.Fig.OK}}</b></div>` +
 	`<div class="card"><span class="muted">{{call .T "without"}}</span><b>{{i64 $d.Fig.Failed}}</b></div>` +
 	`<div class="card"><span class="muted">{{call .T "avg_down"}}</span><b>{{mbps $d.Fig.AvgDown}}</b></div>` +

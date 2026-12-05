@@ -93,6 +93,8 @@ type boxData struct {
 	Fig     store.Figures
 	Diag    []int64 // the stored reports' times, newest first
 	Days    int
+	// Conflicts are the rows waiting in row_conflict (brief S-13 5.3: the page marks the box).
+	Conflicts int64
 }
 
 func (h *Handler) box(w http.ResponseWriter, r *http.Request, l lang, uid string) {
@@ -110,13 +112,14 @@ func (h *Handler) box(w http.ResponseWriter, r *http.Request, l lang, uid string
 	engines, _ := h.o.Store.Engines(uid)
 	fig, err := h.o.Store.BoxFigures(uid, h.nowMs())
 	diag, err2 := h.o.Store.DiagTimes(uid)
-	if err != nil || err2 != nil {
+	conflicts, err3 := h.o.Store.Conflicts(uid)
+	if err != nil || err2 != nil || err3 != nil {
 		h.message(w, http.StatusServiceUnavailable, l, kBusy)
 		return
 	}
 	p := newPage(l, boxPrefix+uid+form.query(), kBox)
 	p.Data = boxData{Box: b, Form: form, Engines: engines, Rows: rows, Chart: chartOf(rows),
-		CSV: boxPrefix + uid + csvSuffix, Fig: fig, Diag: diag, Days: store.FigureDays}
+		CSV: boxPrefix + uid + csvSuffix, Fig: fig, Diag: diag, Days: store.FigureDays, Conflicts: conflicts}
 	h.render(w, http.StatusOK, "box", p)
 }
 

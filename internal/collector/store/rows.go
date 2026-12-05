@@ -12,31 +12,54 @@ import (
 // body or the decoder changed under it, and nothing of the body is stored.
 var errIncomplete = errors.New("store: body changed while it was read")
 
+// side counts what one body put beside the main tables (brief 5.3): rows under taken ids
+// with other content, and ping hours replaced with other values.
+type side struct{ conflicts, speedConflicts, replaced int64 }
+
 // rows stores the lists of one body. Every stored row carries the server's time of receipt and
 // the upload it came with (brief 5.3).
-func (s *Store) rows(w Who, in *wire.Ingest, upload int64) (wire.Added, error) {
+func (s *Store) rows(w Who, in *wire.Ingest, upload int64) (wire.Added, side, error) {
 	var a wire.Added
+	var sd side
 	var err error
-	if a.Speedtests, err = s.speedRows(w, in, upload); err != nil {
-		return a, err
+	if a.Speedtests, err = s.speedRows(w, in, upload, &sd); err != nil {
+		return a, sd, err
 	}
-	if a.PingHours, err = s.pingRows(w, in, upload); err != nil {
-		return a, err
+	if a.PingHours, err = s.pingRows(w, in, upload, &sd); err != nil {
+		return a, sd, err
 	}
 	if a.Corrected, err = s.corrections(in); err != nil {
-		return a, err
+		return a, sd, err
 	}
 	if !in.ShareDiagnostics {
-		return a, nil
+		return a, sd, nil
 	}
-	if a.Events, err = s.eventRows(w, in, upload); err != nil {
-		return a, err
+	if a.Events, err = s.eventRows(w, in, upload, &sd); err != nil {
+		return a, sd, err
 	}
 	a.Diagnostics, err = s.report(w, in, upload)
-	return a, err
+	return a, sd, err
 }
 
-func (s *Store) speedRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
+// stored inserts one speed row or event; a row its key already holds is a repeat or, with
+// other content, a conflict kept beside it.
+func (s *Store) stored(kind, insert string, args []any, w Who, upload int64, sd *side) (int64, error) {
+	c, err := s.exec(insert, args...)
+	if err != nil || c > 0 {
+		return c, err
+	}
+	t, _ := tableOf(kind)
+	kept, err := s.keepIfConflict(t, args[0].(string), args[1:len(args)-2], w.NowMs, upload)
+	if kept {
+		sd.conflicts++
+		if kind == KindSpeedtest {
+			sd.speedConflicts++
+		}
+	}
+	return 0, err
+}
+
+func (s *Store) speedRows(w Who, in *wire.Ingest, upload int64, sd *side) (int64, error) {
 	var row wire.SpeedRow
 	var n int64
 	args := make([]any, 0, wire.NumSpeedFields+3)
@@ -47,7 +70,7 @@ func (s *Store) speedRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
 			args = append(args, row.Vals[k])
 		}
 		args = append(args, w.NowMs, upload)
-		c, err := s.exec(sqlSpeedInsert, args...)
+		c, err := s.stored(KindSpeedtest, sqlSpeedInsert, args, w, upload, sd)
 		if err != nil {
 			return n, err
 		}
@@ -59,7 +82,7 @@ func (s *Store) speedRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
 	return n, nil
 }
 
-func (s *Store) pingRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
+func (s *Store) pingRows(w Who, in *wire.Ingest, upload int64, sd *side) (int64, error) {
 	var row wire.PingHour
 	var n int64
 	args := make([]any, 0, wire.NumPingFields+3)
@@ -68,6 +91,13 @@ func (s *Store) pingRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
 		args = append(args[:0], in.BoxUID)
 		for k := range row.Vals {
 			args = append(args, row.Vals[k])
+		}
+		replaced, err := s.keepPingVersion(in.BoxUID, args[1:])
+		if err != nil {
+			return n, err
+		}
+		if replaced {
+			sd.replaced++
 		}
 		args = append(args, w.NowMs, upload)
 		if _, err := s.exec(sqlPingUpsert, args...); err != nil {
@@ -103,7 +133,7 @@ func (s *Store) corrections(in *wire.Ingest) (int64, error) {
 	return n, nil
 }
 
-func (s *Store) eventRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
+func (s *Store) eventRows(w Who, in *wire.Ingest, upload int64, sd *side) (int64, error) {
 	var row wire.Event
 	var n int64
 	args := make([]any, 0, wire.NumEventFields+3)
@@ -114,7 +144,7 @@ func (s *Store) eventRows(w Who, in *wire.Ingest, upload int64) (int64, error) {
 			args = append(args, row.Vals[k])
 		}
 		args = append(args, w.NowMs, upload)
-		c, err := s.exec(sqlEventInsert, args...)
+		c, err := s.stored(KindEvent, sqlEventInsert, args, w, upload, sd)
 		if err != nil {
 			return n, err
 		}
