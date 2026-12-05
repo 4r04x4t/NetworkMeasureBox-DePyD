@@ -222,7 +222,24 @@ func TestMountChecks(t *testing.T) {
 			t.Errorf("%s: opened", name)
 		}
 	}
-	// RTIMG: the second type (the image's RAM store) is taken, and only when it is set.
+	// A link at the mount point (to a folder on the flash) is refused, not followed.
+	real := filepath.Join(parent, "elsewhere")
+	if err := os.Rename(filepath.Join(parent, "nmb-data"), real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(parent, "nmb-data")); err != nil {
+		t.Fatal(err)
+	}
+	m.Ops = &otherDevice{Ops: sysOps()}
+	if d, err := m.Open(); err == nil {
+		_ = d.Close()
+		t.Fatal("a symlinked mount point was followed")
+	}
+}
+
+// RTIMG: the second file system type (the image's RAM store) is taken, and only when it is set.
+func TestMountAltFSType(t *testing.T) {
+	m, _ := mountFixture(t)
 	alt := m
 	alt.Ops, alt.Statfs, alt.AltFSType = &otherDevice{Ops: sysOps()}, fakeStatfs(TmpfsMagic), TmpfsMagic
 	if d, err := alt.Open(); err != nil {
@@ -239,19 +256,6 @@ func TestMountChecks(t *testing.T) {
 	if d, err := alt.Open(); err == nil {
 		_ = d.Close()
 		t.Error("AltFSType without FSType: opened")
-	}
-	// A link at the mount point (to a folder on the flash) is refused, not followed.
-	real := filepath.Join(parent, "elsewhere")
-	if err := os.Rename(filepath.Join(parent, "nmb-data"), real); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(real, filepath.Join(parent, "nmb-data")); err != nil {
-		t.Fatal(err)
-	}
-	m.Ops = &otherDevice{Ops: sysOps()}
-	if d, err := m.Open(); err == nil {
-		_ = d.Close()
-		t.Fatal("a symlinked mount point was followed")
 	}
 }
 
