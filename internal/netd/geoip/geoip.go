@@ -25,7 +25,7 @@ const Endpoint = "https://ipinfo.io/json"
 
 const (
 	bodyMax  = 4 << 10
-	fieldMax = 64
+	fieldMax = 96
 	// TTL is how long an answer is kept (Python GEOIP_CACHE_TTL).
 	TTL = time.Hour
 	// Wait bounds one lookup.
@@ -93,13 +93,13 @@ func CountryOK(cc string) bool {
 
 func clean(s string) string {
 	s = strings.TrimSpace(s)
-	if len(s) > fieldMax {
-		return ""
-	}
 	for _, c := range s {
 		if !unicode.IsPrint(c) || c == '`' || c == '|' || c == '<' || c == '>' {
 			return ""
 		}
+	}
+	if len(s) > fieldMax { // cut at a character boundary
+		s = strings.ToValidUTF8(s[:fieldMax], "")
 	}
 	return s
 }

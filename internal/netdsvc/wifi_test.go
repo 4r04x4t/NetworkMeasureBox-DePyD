@@ -32,7 +32,10 @@ func (f *fakeWifi) Scan(context.Context, int32) ([]nl80211.BSS, error) {
 	return []nl80211.BSS{{SSID: "a", SignalDBm: -80}, {SSID: "b", SignalDBm: -40}}, f.scanErr
 }
 func (f *fakeWifi) Wiphys(context.Context) ([]nl80211.Radio, error) { return f.radios, nil }
-func (f *fakeWifi) Close() error                                    { f.closed++; return nil }
+func (f *fakeWifi) RegDomain(context.Context) (nl80211.Reg, error) {
+	return nl80211.Reg{Country: "HU", DFS: "DFS-ETSI"}, nil
+}
+func (f *fakeWifi) Close() error { f.closed++; return nil }
 
 func withWifi(t *testing.T, f *fakeWifi, openErr error) {
 	old := openWifi

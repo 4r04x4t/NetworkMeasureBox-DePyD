@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestParse(t *testing.T) {
@@ -19,6 +20,10 @@ func TestParse(t *testing.T) {
 		if _, err := Parse([]byte(bad)); err == nil {
 			t.Errorf("%.40s: accepted", bad)
 		}
+	}
+	in, _ = Parse([]byte(`{"country":"DE","org":"` + strings.Repeat("é", 60) + `"}`))
+	if len(in.Org) > fieldMax || !utf8.ValidString(in.Org) || in.Org == "" {
+		t.Fatalf("long org: %q", in.Org)
 	}
 	in, _ = Parse([]byte("{\"country\":\"DE\",\"city\":\"x`|y\",\"org\":\"a\\u0007b\"}"))
 	if in.City != "" || in.Org != "" {

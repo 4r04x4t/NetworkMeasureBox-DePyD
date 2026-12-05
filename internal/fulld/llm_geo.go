@@ -4,11 +4,13 @@ package fulld
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/netd/geoip"
-	"nmb/platform/linux/nl80211"
+	"nmb/internal/netdsvc"
 )
 
 // newLLMGeo is the summary's public-address lookup, kept an hour (one ask per hour at most).
@@ -20,16 +22,17 @@ func newLLMGeo() *geoip.Cache {
 	}}
 }
 
-// kernelReg reads the kernel's regulatory domain over nl80211 (no iw, no privilege).
-func kernelReg(ctx context.Context) (geoip.Reg, error) {
-	b, err := nl80211.Open(ctx)
-	if err != nil {
-		return geoip.Reg{}, err
+// kernelReg asks nmb-netd for the kernel's regulatory domain (nmbd's sandbox has no
+// NETLINK_GENERIC socket).
+func kernelReg(dial netdsvc.Dial, clk clock.Clock) func(ctx context.Context) (geoip.Reg, error) {
+	return func(ctx context.Context) (geoip.Reg, error) {
+		st, err := netdsvc.CallWifi(ctx, dial, clk)
+		if err != nil {
+			return geoip.Reg{}, err
+		}
+		if st.Reg == nil {
+			return geoip.Reg{}, errors.New("nmb-netd did not read the regulatory domain")
+		}
+		return geoip.Reg{Country: st.Reg.Country, Rule: st.Reg.DFS}, nil
 	}
-	defer func() { _ = b.Close() }()
-	r, err := b.RegDomain(ctx)
-	if err != nil {
-		return geoip.Reg{}, err
-	}
-	return geoip.Reg{Country: r.Country, Rule: r.DFS}, nil
 }

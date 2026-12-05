@@ -32,6 +32,9 @@ type WifiStatus struct {
 	Ifaces []WifiIface `json:"ifaces,omitempty"`
 	// Station is netd's own station on [wifi] manage (brief N-07); nil where none is wired.
 	Station *wifi.Status `json:"station,omitempty"`
+	// Reg is the kernel's global regulatory domain (GAPS-6 item 3); nil: not read. nmbd's
+	// sandbox has no NETLINK_GENERIC socket, so it learns the domain here.
+	Reg *nl80211.Reg `json:"reg,omitempty"`
 }
 
 // The states of WifiStatus.
@@ -50,6 +53,7 @@ type wifiReader interface {
 	Link(ctx context.Context, index int32) (nl80211.Link, error)
 	Scan(ctx context.Context, index int32) ([]nl80211.BSS, error)
 	Wiphys(ctx context.Context) ([]nl80211.Radio, error)
+	RegDomain(ctx context.Context) (nl80211.Reg, error)
 	Close() error
 }
 
@@ -68,15 +72,19 @@ func ReadWifi(ctx context.Context) WifiStatus {
 		return WifiStatus{State: WifiNone} // no cfg80211: nothing to show
 	}
 	defer func() { _ = b.Close() }()
+	var reg *nl80211.Reg
+	if r, err := b.RegDomain(ctx); err == nil {
+		reg = &r
+	}
 	ifs, err := b.Interfaces(ctx)
 	if err != nil {
-		return WifiStatus{State: WifiFailed}
+		return WifiStatus{State: WifiFailed, Reg: reg}
 	}
 	if len(ifs) == 0 {
-		return WifiStatus{State: WifiNone}
+		return WifiStatus{State: WifiNone, Reg: reg}
 	}
 	sort.Slice(ifs, func(i, j int) bool { return ifs[i].Index < ifs[j].Index })
-	out := WifiStatus{State: WifiOK}
+	out := WifiStatus{State: WifiOK, Reg: reg}
 	radios, _ := b.Wiphys(ctx) // capabilities are extra: an old kernel's refusal hides them only
 	for _, x := range ifs[:min(len(ifs), maxWifiIfaces)] {
 		w := WifiIface{Iface: x, Radio: radioOf(radios, x.Wiphy)}
