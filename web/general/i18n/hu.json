@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "WAN mód: {mode}",
   "network.wan_mode_single": "egyetlen (egy WAN)",
   "network.wan_mode_failover": "tartalék (a WAN2 átveszi, ha a WAN kiesik)",
-  "network.wan_mode_loadbalance": "terheléselosztás (nincs megépítve: a doboz egy kapcsolatot használ)",
+  "network.wan_mode_loadbalance": "terheléselosztás (mindkét WAN visz forgalmat; ha az egyik kiesik, a másik egyedül)",
   "network.uplink_role": "Szerep",
   "network.uplink_priority": "Prioritás",
   "network.uplink_metric": "Útvonal-metrika",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "portál átlépve",
   "guest.pe_auto": "automatikus belépés",
   "guest.pe_refused": "automatikus belépés nem történt",
-  "guest.pe_manual": "általad küldött belépés"
+  "guest.pe_manual": "általad küldött belépés",
+  "network.balance_both": "Terheléselosztás: mindkét WAN visz forgalmat (egy kapcsolat egy WAN-on marad); mindkettő ellenőrzése: {target}.",
+  "network.balance_primary": "Terheléselosztás: a WAN2 nem válaszol, minden forgalmat a WAN visz.",
+  "network.balance_backup": "Terheléselosztás: a WAN nem válaszol, minden forgalmat a WAN2 visz. A WAN 3 jó ellenőrzése után újra mindkettő használatban van."
 }

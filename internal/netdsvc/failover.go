@@ -48,7 +48,11 @@ type failover struct {
 	checks  uint64
 	results chan health
 	view    FailoverView
+	mode    string // the wan_mode the state is of (failover or loadbalance)
 }
+
+// twoWAN: the modes that use the backup WAN.
+func twoWAN(mode string) bool { return mode == uplink.ModeFailover || mode == uplink.ModeLoadBalance }
 
 // failoverMetric is the failover route's metric (Python's 10).
 func failoverMetric() uint32 { m, _ := link.Metric(link.RoleFailover); return m }
@@ -60,12 +64,16 @@ func (l *Loop) failoverTick(ctx context.Context, s *rtnl.Snapshot) {
 	}
 	f := &l.fo
 	c, err := l.Uplinks()
-	if err != nil || c.Mode != uplink.ModeFailover || c.Backup == "" || c.Primary == "" {
+	if err != nil || !twoWAN(c.Mode) || c.Backup == "" || c.Primary == "" {
 		l.failoverOff(ctx, s)
 		return
 	}
+	if f.mode != "" && c.Mode != f.mode { // a switch between failover and loadbalance starts afresh
+		l.failoverOff(ctx, s)
+	}
+	f.mode = c.Mode
 	now := l.Clock.Mono()
-	if !f.resumed {
+	if !f.resumed && c.Mode == uplink.ModeFailover {
 		f.resumed = true
 		if _, ok := ownFailoverRoute(s, c.Backup); ok {
 			f.m.Resume(now) // netd restarted while the failover route was in place
@@ -98,7 +106,11 @@ func (l *Loop) failoverResult(ctx context.Context, h health, s *rtnl.Snapshot) {
 	f := &l.fo
 	f.busy = false
 	c, err := l.Uplinks()
-	if err != nil || c.Mode != uplink.ModeFailover || s == nil {
+	if err != nil || !twoWAN(c.Mode) || c.Mode != f.mode || s == nil {
+		return
+	}
+	if c.Mode == uplink.ModeLoadBalance {
+		l.balanceResult(ctx, h, s, c)
 		return
 	}
 	now := l.Clock.Mono()
@@ -139,9 +151,10 @@ func (l *Loop) failoverResult(ctx context.Context, h health, s *rtnl.Snapshot) {
 // run, and at start one an earlier run left (metric 10 belongs to the failover role only).
 func (l *Loop) failoverOff(ctx context.Context, s *rtnl.Snapshot) {
 	f := &l.fo
-	if (f.m.OnBackup() || !f.resumed) && !l.removeFailoverRoutes(ctx, s) {
+	if (f.m.OnBackup() || !f.resumed || f.mode == uplink.ModeLoadBalance) && !l.removeFailoverRoutes(ctx, s) {
 		return
 	}
+	f.mode = ""
 	f.m.Reset()
 	f.resumed = true
 	f.view = FailoverView{State: uplink.FailoverOff, Primary: uplink.HealthUnknown, Backup: uplink.HealthUnknown}
@@ -149,6 +162,12 @@ func (l *Loop) failoverOff(ctx context.Context, s *rtnl.Snapshot) {
 
 // removeFailoverRoutes deletes NMB's failover route of every link; false when a delete failed.
 func (l *Loop) removeFailoverRoutes(ctx context.Context, s *rtnl.Snapshot) bool {
+	if r, ok := ownDefault4(s); ok && len(r.Hops) > 0 { // loadbalance's multipath route
+		if err := l.Kernel.RouteDelete(ctx, r, false); err != nil {
+			l.log("netd_failover_route_failed")
+			return false
+		}
+	}
 	for idx := range s.Links {
 		r, ok := ownFailoverRouteIdx(s, idx)
 		if !ok {

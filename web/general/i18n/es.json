@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "Modo WAN: {mode}",
   "network.wan_mode_single": "único (un WAN)",
   "network.wan_mode_failover": "respaldo (WAN2 toma el relevo cuando el WAN falla)",
-  "network.wan_mode_loadbalance": "balanceo de carga (no implementado: el equipo usa un enlace)",
+  "network.wan_mode_loadbalance": "balanceo de carga (ambas WAN llevan tráfico; una sola si la otra falla)",
   "network.uplink_role": "Función",
   "network.uplink_priority": "Prioridad",
   "network.uplink_metric": "Métrica de ruta",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "portal superado",
   "guest.pe_auto": "inicio automático",
   "guest.pe_refused": "inicio automático no realizado",
-  "guest.pe_manual": "inicio enviado por ti"
+  "guest.pe_manual": "inicio enviado por ti",
+  "network.balance_both": "Balanceo: ambas WAN llevan tráfico (una conexión queda en una WAN); ambas se comprueban contra {target}.",
+  "network.balance_primary": "Balanceo: la WAN2 no responde, la WAN lleva todo el tráfico.",
+  "network.balance_backup": "Balanceo: la WAN no responde, la WAN2 lleva todo el tráfico. Se usan ambas de nuevo tras 3 comprobaciones buenas de la WAN."
 }

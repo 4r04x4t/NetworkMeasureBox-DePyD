@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "Mode WAN : {mode}",
   "network.wan_mode_single": "simple (un seul WAN)",
   "network.wan_mode_failover": "secours (le WAN2 prend le relais quand le WAN tombe)",
-  "network.wan_mode_loadbalance": "répartition de charge (non construite : le boîtier utilise un seul lien)",
+  "network.wan_mode_loadbalance": "répartition de charge (les deux WAN portent le trafic ; un seul si l'autre tombe)",
   "network.uplink_role": "Rôle",
   "network.uplink_priority": "Priorité",
   "network.uplink_metric": "Métrique de route",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "portail passé",
   "guest.pe_auto": "connexion automatique",
   "guest.pe_refused": "connexion automatique non faite",
-  "guest.pe_manual": "connexion envoyée par vous"
+  "guest.pe_manual": "connexion envoyée par vous",
+  "network.balance_both": "Répartition : les deux WAN portent le trafic (une connexion reste sur un WAN) ; les deux sont vérifiés vers {target}.",
+  "network.balance_primary": "Répartition : le WAN2 ne répond pas, le WAN porte tout le trafic.",
+  "network.balance_backup": "Répartition : le WAN ne répond pas, le WAN2 porte tout le trafic. Les deux reviennent en service après 3 bonnes vérifications du WAN."
 }

@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "WAN mode: {mode}",
   "network.wan_mode_single": "single (one WAN)",
   "network.wan_mode_failover": "failover (WAN2 takes over when the WAN fails)",
-  "network.wan_mode_loadbalance": "load balancing (not built: the box uses one uplink)",
+  "network.wan_mode_loadbalance": "load balancing (both WANs carry traffic; one WAN alone when the other fails)",
   "network.uplink_role": "Role",
   "network.uplink_priority": "Priority",
   "network.uplink_metric": "Route metric",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "portal passed",
   "guest.pe_auto": "automatic login",
   "guest.pe_refused": "automatic login not done",
-  "guest.pe_manual": "login sent by you"
+  "guest.pe_manual": "login sent by you",
+  "network.balance_both": "Load balancing: both WANs carry traffic (one connection stays on one WAN); both are checked against {target}.",
+  "network.balance_primary": "Load balancing: WAN2 does not answer, the WAN carries all traffic.",
+  "network.balance_backup": "Load balancing: the WAN does not answer, WAN2 carries all traffic. Both are used again after 3 good checks of the WAN."
 }

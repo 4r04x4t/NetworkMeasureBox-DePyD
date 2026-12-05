@@ -15,7 +15,7 @@ import (
 const (
 	ModeSingle      = "single"
 	ModeFailover    = "failover"
-	ModeLoadBalance = "loadbalance" // read and shown; balancing is not built (as in Python)
+	ModeLoadBalance = "loadbalance" // a multipath default route over both WANs (netdsvc/balance.go)
 )
 
 // Keys are the [network] keys the uplink view reads.

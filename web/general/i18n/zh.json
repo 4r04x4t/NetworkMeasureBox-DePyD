@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "WAN 模式：{mode}",
   "network.wan_mode_single": "单一（一个 WAN）",
   "network.wan_mode_failover": "故障切换（WAN 故障时由 WAN2 接管）",
-  "network.wan_mode_loadbalance": "负载均衡（未实现：盒子只使用一条上行链路）",
+  "network.wan_mode_loadbalance": "负载均衡(两个 WAN 同时承载流量;一个故障时另一个单独承载)",
   "network.uplink_role": "角色",
   "network.uplink_priority": "优先级",
   "network.uplink_metric": "路由度量值",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "已通过门户",
   "guest.pe_auto": "自动登录",
   "guest.pe_refused": "未执行自动登录",
-  "guest.pe_manual": "你发送的登录"
+  "guest.pe_manual": "你发送的登录",
+  "network.balance_both": "负载均衡:两个 WAN 同时承载流量(单个连接固定在一个 WAN 上);两者均对 {target} 检查。",
+  "network.balance_primary": "负载均衡:WAN2 无响应,全部流量走 WAN。",
+  "network.balance_backup": "负载均衡:WAN 无响应,全部流量走 WAN2。WAN 连续 3 次检查正常后恢复同时使用。"
 }

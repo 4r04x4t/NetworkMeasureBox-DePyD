@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "Режим WAN: {mode}",
   "network.wan_mode_single": "один (один WAN)",
   "network.wan_mode_failover": "резервування (WAN2 перебирає, коли WAN падає)",
-  "network.wan_mode_loadbalance": "балансування (не реалізовано: пристрій використовує один канал)",
+  "network.wan_mode_loadbalance": "балансування навантаження (обидва WAN несуть трафік; один, якщо інший відмовив)",
   "network.uplink_role": "Роль",
   "network.uplink_priority": "Пріоритет",
   "network.uplink_metric": "Метрика маршруту",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "портал пройдено",
   "guest.pe_auto": "автоматичний вхід",
   "guest.pe_refused": "автоматичний вхід не виконано",
-  "guest.pe_manual": "вхід, надісланий вами"
+  "guest.pe_manual": "вхід, надісланий вами",
+  "network.balance_both": "Балансування: обидва WAN несуть трафік (одне з'єднання лишається на одному WAN); обидва перевіряються через {target}.",
+  "network.balance_primary": "Балансування: WAN2 не відповідає, весь трафік несе WAN.",
+  "network.balance_backup": "Балансування: WAN не відповідає, весь трафік несе WAN2. Обидва знову використовуються після 3 вдалих перевірок WAN."
 }

@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "Mod WAN: {mode}",
   "network.wan_mode_single": "simplu (un singur WAN)",
   "network.wan_mode_failover": "rezervă (WAN2 preia când WAN cade)",
-  "network.wan_mode_loadbalance": "echilibrare (neimplementată: dispozitivul folosește o singură legătură)",
+  "network.wan_mode_loadbalance": "echilibrare a sarcinii (ambele WAN transportă trafic; doar unul dacă celălalt cade)",
   "network.uplink_role": "Rol",
   "network.uplink_priority": "Prioritate",
   "network.uplink_metric": "Metrica rutei",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "portal trecut",
   "guest.pe_auto": "autentificare automată",
   "guest.pe_refused": "autentificare automată neefectuată",
-  "guest.pe_manual": "autentificare trimisă de tine"
+  "guest.pe_manual": "autentificare trimisă de tine",
+  "network.balance_both": "Echilibrare: ambele WAN transportă trafic (o conexiune rămâne pe un WAN); ambele verificate față de {target}.",
+  "network.balance_primary": "Echilibrare: WAN2 nu răspunde, WAN transportă tot traficul.",
+  "network.balance_backup": "Echilibrare: WAN nu răspunde, WAN2 transportă tot traficul. Ambele se folosesc din nou după 3 verificări bune ale WAN."
 }

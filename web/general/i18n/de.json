@@ -1939,7 +1939,7 @@
   "network.uplinks_mode": "WAN-Modus: {mode}",
   "network.wan_mode_single": "einzeln (ein WAN)",
   "network.wan_mode_failover": "Failover (WAN2 übernimmt, wenn das WAN ausfällt)",
-  "network.wan_mode_loadbalance": "Lastverteilung (nicht gebaut: die Box nutzt einen Uplink)",
+  "network.wan_mode_loadbalance": "Lastverteilung (beide WANs tragen Verkehr; eines allein, wenn das andere ausfällt)",
   "network.uplink_role": "Rolle",
   "network.uplink_priority": "Priorität",
   "network.uplink_metric": "Routen-Metrik",
@@ -2490,5 +2490,8 @@
   "guest.pe_passed": "Portal passiert",
   "guest.pe_auto": "automatische Anmeldung",
   "guest.pe_refused": "automatische Anmeldung nicht ausgeführt",
-  "guest.pe_manual": "von dir gesendete Anmeldung"
+  "guest.pe_manual": "von dir gesendete Anmeldung",
+  "network.balance_both": "Lastverteilung: beide WANs tragen Verkehr (eine Verbindung bleibt auf einem WAN); beide werden gegen {target} geprüft.",
+  "network.balance_primary": "Lastverteilung: WAN2 antwortet nicht, das WAN trägt den ganzen Verkehr.",
+  "network.balance_backup": "Lastverteilung: das WAN antwortet nicht, WAN2 trägt den ganzen Verkehr. Nach 3 guten Prüfungen des WAN werden wieder beide genutzt."
 }

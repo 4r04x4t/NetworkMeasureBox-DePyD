@@ -208,7 +208,11 @@ func (s *Snapshot) applyOne(m nl.Message) (bool, error) {
 	case unix.RTM_NEWROUTE, unix.RTM_DELROUTE:
 		r, err := decodeRoute(m.Data)
 		if err == nil && kept(r.Table) {
-			s.Routes = upsert(s.Routes, r, m.Type == unix.RTM_NEWROUTE, sameRoute(r))
+			match := sameRoute(r)
+			if m.Type == unix.RTM_NEWROUTE && m.Flags&unix.NLM_F_REPLACE != 0 && r.Family == afInet {
+				match = sameKey(r) // an IPv4 replace takes the key's route whatever its path (GAPS-6 item 2)
+			}
+			s.Routes = upsert(s.Routes, r, m.Type == unix.RTM_NEWROUTE, match)
 		}
 		return false, err
 	case unix.RTM_NEWRULE, unix.RTM_DELRULE:
@@ -227,6 +231,13 @@ func sameRoute(r Route) func(Route) bool {
 	return func(x Route) bool {
 		return x.Family == r.Family && x.Table == r.Table && x.Dst == r.Dst && x.Metric == r.Metric &&
 			x.Type == r.Type && x.Gateway == r.Gateway && x.Link == r.Link
+	}
+}
+
+// sameKey is IPv4's route key: table, destination, metric and type (no path).
+func sameKey(r Route) func(Route) bool {
+	return func(x Route) bool {
+		return x.Family == r.Family && x.Table == r.Table && x.Dst == r.Dst && x.Metric == r.Metric && x.Type == r.Type
 	}
 }
 

@@ -17,6 +17,7 @@ const (
 	rtnUnreachable = 7
 	scopeUniverse  = 0
 	scopeLink      = 253
+	scopeNowhere   = 255 // RT_SCOPE_NOWHERE: a delete of any scope
 	tableCompat    = 252 // RT_TABLE_COMPAT: the table is in RTA_TABLE
 	frActToTbl     = 1   // FR_ACT_TO_TBL
 	maxMTU         = 65535
@@ -176,9 +177,14 @@ func isCode(err error, code string) bool {
 	return ok && pe.Code == code
 }
 
-// routeBody encodes a single-path route. Only NMB's protocol is written.
+// maxWriteHops bounds a multipath route NMB writes (two uplinks; room for a few more).
+const maxWriteHops = 8
+
+// routeBody encodes a route: a single path, or a multipath route of IPv4 next hops (Hops, each
+// with its link and gateway; then Gateway and Link are empty; package GAPS-6 item 2). Only NMB's
+// protocol is written.
 func routeBody(r Route) ([]byte, error) {
-	if !r.Dst.IsValid() || r.Dst.Addr().Zone() != "" || r.Link < 0 || len(r.Hops) > 0 {
+	if !r.Dst.IsValid() || r.Dst.Addr().Zone() != "" || r.Link < 0 || !hopsOK(r) {
 		return nil, fmt.Errorf("route %v", r.Dst)
 	}
 	fam := famOf(r.Dst.Addr())
@@ -188,8 +194,8 @@ func routeBody(r Route) ([]byte, error) {
 	typ, scope := uint8(rtnUnicast), uint8(scopeUniverse)
 	if r.Type == rtnUnreachable {
 		typ = rtnUnreachable
-	} else if !r.Gateway.IsValid() {
-		scope = scopeLink
+	} else if !r.Gateway.IsValid() && len(r.Hops) == 0 {
+		scope = scopeLink // a multipath route's gateways are in its hops: universe
 	}
 	table := r.Table
 	if table == 0 {
@@ -206,7 +212,45 @@ func routeBody(r Route) ([]byte, error) {
 	if r.Link > 0 {
 		bl.Uint32(rtaOIF, uint32(r.Link)) // #nosec G115 -- positive
 	}
+	if len(r.Hops) > 0 {
+		bl.Bytes(rtaMultipath, hopsBody(r.Hops))
+	}
 	return bl.Done()
+}
+
+// hopsOK: no hops, or 2..maxWriteHops IPv4 hops of a route with no gateway or link of its own,
+// each with a link and an IPv4 gateway.
+func hopsOK(r Route) bool {
+	if len(r.Hops) == 0 {
+		return true
+	}
+	if len(r.Hops) < 2 || len(r.Hops) > maxWriteHops || r.Gateway.IsValid() || r.Link != 0 || !r.Dst.Addr().Is4() {
+		return false
+	}
+	for _, h := range r.Hops {
+		if h.Link <= 0 || !h.Gateway.Is4() {
+			return false
+		}
+	}
+	return true
+}
+
+// hopsBody is the rtnexthop list of RTA_MULTIPATH: {len, flags, hops (Hop.Weight: weight - 1), ifindex}
+// and the hop's RTA_GATEWAY, each padded to 4 bytes.
+func hopsBody(hops []Hop) []byte {
+	var b []byte
+	for _, h := range hops {
+		const n = nhLen + 4 + 4 // the header, then RTA_GATEWAY {len 8, type 5, IPv4}
+		e := make([]byte, n)
+		order.PutUint16(e[0:], n)
+		e[3] = h.Weight
+		order.PutUint32(e[4:], uint32(h.Link)) // #nosec G115 -- positive (hopsOK)
+		order.PutUint16(e[8:], 8)
+		order.PutUint16(e[10:], rtaGateway)
+		copy(e[12:], h.Gateway.AsSlice())
+		b = append(b, e...)
+	}
+	return b
 }
 
 // RouteAdd adds a route with protocol 229; one that exists is exists.
@@ -224,7 +268,14 @@ func (b *Backend) RouteReplace(ctx context.Context, r Route) error {
 // RouteDelete deletes NMB's route of the exact selector. A foreign route is deleted only with
 // foreign set and its own protocol in r.Protocol (F04d-R07, Q6); the selector carries no flags.
 func (b *Backend) RouteDelete(ctx context.Context, r Route, foreign bool) error {
+	multi := len(r.Hops) > 0
+	if multi { // a multipath route is deleted by its key alone (table, destination, metric)
+		r.Hops = nil
+	}
 	body, err := routeBody(r)
+	if err == nil && multi {
+		body[6] = scopeNowhere // any scope: the key's route whatever its next hops
+	}
 	if err == nil && foreign {
 		if r.Protocol == ProtoNMB || r.Protocol == 0 {
 			return invalid("route delete", "a foreign route needs its protocol")

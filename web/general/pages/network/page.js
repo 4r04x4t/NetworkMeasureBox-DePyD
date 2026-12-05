@@ -189,10 +189,13 @@ function uplinkHealth(v) {
   return '-';
 }
 
-// failoverLine: the WAN failover's state (package G5b); '' when it is off or not reported.
+// failoverLine: the WAN failover's or load balancing's state (packages G5b, GAPS-6 item 2); '' when it is off or not reported.
 function failoverLine(f) {
   if (f.state === 'standby') return c.t('network.failover_standby', { target: c.str(f.target) || '-' });
   if (f.state === 'on_backup') return c.t('network.failover_active', { min: Math.floor((c.num(f.since_sec) ?? 0) / 60) });
+  if (f.state === 'balancing') return c.t('network.balance_both', { target: c.str(f.target) || '-' });
+  if (f.state === 'primary_only') return c.t('network.balance_primary');
+  if (f.state === 'backup_only') return c.t('network.balance_backup');
   return '';
 }
 
