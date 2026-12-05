@@ -4,10 +4,11 @@ package wifi
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 )
 
 // TestHarnessStation is run by tools/wifi-harness.sh only (root, a network namespace that holds
@@ -15,12 +16,10 @@ import (
 // the real wpa_supplicant, started and driven by the station over its control socket, joins
 // the WPA2/WPA3 network, disconnects, and is stopped.
 func TestHarnessStation(t *testing.T) {
-	iface := os.Getenv("NMB_WIFI_HARNESS")
-	if iface == "" {
-		t.Skip("run by tools/wifi-harness.sh only")
-	}
+	tier.Need(t, tier.Harness)
+	iface := tier.Require(t, "NMB_WIFI_HARNESS") // tools/wifi-harness.sh
 	dir := shortDir(t)
-	st := New(Paths{Dir: dir, Root: t.TempDir(), Binary: os.Getenv("NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
+	st := New(Paths{Dir: dir, Root: t.TempDir(), Binary: tier.Require(t, "NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
 	defer st.Stop()
 	ctx := context.Background()
 	st.Apply(ctx, Plan{Manage: iface, Enabled: true, SSID: "nmb harness", Pass: Secret("harness pass 1"), Country: "HU"}, nil)
@@ -50,11 +49,9 @@ func TestHarnessStation(t *testing.T) {
 // TestHarnessAP is the other way round: the station serves the access point (mode=2), and a
 // plain wpa_supplicant client in the other namespace joins it with WPA3 or WPA2.
 func TestHarnessAP(t *testing.T) {
-	iface := os.Getenv("NMB_WIFI_HARNESS_AP")
-	if iface == "" {
-		t.Skip("run by tools/wifi-harness.sh only")
-	}
-	st := New(Paths{Dir: shortDir(t), Root: t.TempDir(), Binary: os.Getenv("NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
+	tier.Need(t, tier.Harness)
+	iface := tier.Require(t, "NMB_WIFI_HARNESS_AP") // tools/wifi-harness.sh
+	st := New(Paths{Dir: shortDir(t), Root: t.TempDir(), Binary: tier.Require(t, "NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
 	defer st.Stop()
 	ctx := context.Background()
 	st.Apply(ctx, Plan{Manage: iface, Country: "HU", AP: &AP{SSID: "nmb ap", PSK: "harness pass 1", Security: "mixed", FreqMHz: 2437}}, nil)

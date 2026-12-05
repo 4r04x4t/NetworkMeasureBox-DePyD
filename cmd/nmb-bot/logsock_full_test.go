@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/testbed/tier"
+
 	"nmb/internal/bot"
 	"nmb/internal/clock"
 	obslog "nmb/internal/obs/log"
@@ -73,9 +75,8 @@ func TestBotLogSocketStranger(t *testing.T) {
 // made before the bot's own seccomp filter, then answered under it (accept4, getsockopt
 // SO_PEERCRED), inside nmb-bot.service's unit sandbox; skipped unless NMB_UNIT_HARNESS=1.
 func TestHarnessBotLogSocketLocked(t *testing.T) {
-	if os.Getenv("NMB_UNIT_HARNESS") != "1" {
-		t.Skip("tools/unit-harness.sh runs this under the unit's sandbox")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_UNIT_HARNESS") // tools/unit-harness.sh
 	dir := t.TempDir()
 	sock := filepath.Join(dir, "log.sock")
 	w, serve := openLogSocket(&bytes.Buffer{}, uint32(os.Getuid()), dir, sock) // #nosec G115 -- a uid

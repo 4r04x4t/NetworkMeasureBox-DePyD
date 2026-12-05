@@ -6,9 +6,10 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"os"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 
 	"github.com/miekg/dns"
 
@@ -21,9 +22,8 @@ import (
 // namespace of its own. The real UDP loop serves port 53 on loopback; a flood from one source is
 // cut to the bucket, ANY is refused, and a source outside the served prefix gets nothing.
 func TestHarnessBucket(t *testing.T) {
-	if os.Getenv("NMB_FLOOD_HARNESS") != "adblock" {
-		t.Skip("run by tools/flood-harness.sh only")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_FLOOD_HARNESS") // tools/flood-harness.sh
 	clk := clock.New(nil, nil)
 	up := &fakeUp{}
 	served := netip.MustParsePrefix("127.0.0.0/30") // 127.0.0.1-3; 127.0.0.9 is foreign

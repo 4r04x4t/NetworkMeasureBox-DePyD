@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 
 	"github.com/miekg/dns"
 
@@ -51,9 +52,8 @@ func harnessAsk(t *testing.T, clk clock.Clock, from, name string, qtype uint16) 
 // segment, 127.0.0.4/30 a guest one (served, not the owner's). G4a: a local name is answered
 // to the owner's source only; the guest's query goes on to the upstream.
 func TestHarnessExtras(t *testing.T) {
-	if os.Getenv("NMB_ADBLOCK_HARNESS") != "extras" {
-		t.Skip("run by tools/adblock-extras-harness.sh only")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_ADBLOCK_HARNESS") // tools/adblock-extras-harness.sh
 	clk := clock.New(nil, nil)
 	up := &fakeUp{}
 	owner, served := netip.MustParsePrefix("127.0.0.0/30"), netip.MustParsePrefix("127.0.0.0/29")

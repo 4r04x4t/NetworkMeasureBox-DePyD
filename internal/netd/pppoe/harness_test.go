@@ -6,9 +6,10 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"os"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 
 	nmbclock "nmb/internal/clock"
 	"nmb/platform/linux/rtnl"
@@ -25,14 +26,16 @@ const (
 )
 
 func harness(t *testing.T, side string) {
-	if os.Getenv(harnessEnv) != side {
-		t.Skip("run by tools/pppoe-harness.sh only")
+	t.Helper()
+	if v := tier.Require(t, harnessEnv); v != side {
+		t.Fatalf("%s=%q, want %q", harnessEnv, v, side)
 	}
 }
 
 // The concentrator: answers discovery and the session on ac0, and sends every IPv4 packet back
 // swapped; passes once the box's datagram came.
 func TestHarnessAC(t *testing.T) {
+	tier.Need(t, tier.Harness)
 	harness(t, "ac")
 	d, err := OpenDisc("ac0")
 	if err != nil {
@@ -77,6 +80,7 @@ func TestHarnessAC(t *testing.T) {
 // set as nmb-netd sets it (MTU, up, address /32, default route through it), then a datagram to
 // the peer and its answer back over nmbppp0.
 func TestHarnessBox(t *testing.T) {
+	tier.Need(t, tier.Harness)
 	harness(t, "box")
 	ctx, stop := context.WithTimeout(context.Background(), 60*time.Second)
 	defer stop()

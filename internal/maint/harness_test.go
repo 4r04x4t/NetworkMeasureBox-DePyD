@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"nmb/internal/testbed/tier"
 )
 
 // TestHarnessUnderHelperSandbox is run as root by systemd-run with nmb-maint.service's sandbox
@@ -15,8 +17,10 @@ import (
 // unit's bounding set), and tier 3 swaps a root-owned nmbd.previous back. Only folders of the
 // unit's private /tmp are used. Skipped elsewhere.
 func TestHarnessUnderHelperSandbox(t *testing.T) {
-	if os.Getenv("NMB_MAINT_HARNESS") != "1" || os.Geteuid() != 0 {
-		t.Skip("only as root under the helper's sandbox (NMB_MAINT_HARNESS=1)")
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_MAINT_HARNESS")
+	if os.Geteuid() != 0 {
+		t.Fatal("the helper's sandbox harness runs as root")
 	}
 	base := t.TempDir()
 	set := filepath.Join(base, "nmbd")

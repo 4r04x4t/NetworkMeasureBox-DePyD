@@ -10,15 +10,15 @@ import (
 	"testing"
 
 	"nmb/internal/bot/secret"
+	"nmb/internal/testbed/tier"
 )
 
 // BOT-WEB: under nmb-botact.service's sandbox (tools/unit-harness.sh) the helper is root with
 // exactly the two DAC capabilities; it can read and delete a token file no mode bit lets it
 // reach, publish its files, reach the network's address families and no other.
 func TestHarnessUnit(t *testing.T) {
-	if os.Getenv("NMB_UNIT_HARNESS") == "" {
-		t.Skip("only under tools/unit-harness.sh")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_UNIT_HARNESS") // tools/unit-harness.sh
 	st, _ := os.ReadFile("/proc/self/status")
 	for _, l := range strings.Split(string(st), "\n") {
 		if strings.HasPrefix(l, "CapEff:") && strings.TrimSpace(strings.TrimPrefix(l, "CapEff:")) != "0000000000000006" {

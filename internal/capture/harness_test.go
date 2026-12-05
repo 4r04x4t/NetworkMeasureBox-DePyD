@@ -9,15 +9,16 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 )
 
 // TestHarnessUnit runs under nmb-capture.service's sandbox (tools/unit-harness.sh): the one
 // capability is CAP_NET_RAW, an AF_PACKET capture on one of the box's links works for a second
 // and writes its status and .pcap, and an internet socket is refused (RestrictAddressFamilies).
 func TestHarnessUnit(t *testing.T) {
-	if os.Getenv("NMB_UNIT_HARNESS") == "" {
-		t.Skip("only under tools/unit-harness.sh")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_UNIT_HARNESS") // tools/unit-harness.sh
 	st, _ := os.ReadFile("/proc/self/status")
 	for _, l := range strings.Split(string(st), "\n") {
 		if strings.HasPrefix(l, "CapEff:") && strings.TrimSpace(strings.TrimPrefix(l, "CapEff:")) != "0000000000002000" {

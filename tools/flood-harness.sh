@@ -41,7 +41,7 @@ one() { # unit test-binary test-name harness-value
 	mapfile -d '' p < <(props "$unit")
 	echo "== $3 as $1 under $(basename "$unit")"
 	systemd-run --quiet --wait --pipe --collect "${p[@]}" -p "NetworkNamespacePath=/run/netns/$NS" \
-		-p "Environment=NMB_FLOOD_HARNESS=$4" -p "ReadOnlyPaths=$OUT" \
+		-p "Environment=NMB_FLOOD_HARNESS=$4 NMB_TESTBED_TIERS=harness" -p "ReadOnlyPaths=$OUT" \
 		"$OUT/$2" -test.run "^$3\$" -test.v -test.count=1
 }
 

@@ -66,7 +66,7 @@ run() {
 	local rc=0
 	systemd-run --quiet --wait --pipe --collect --unit=nmb-ovpn-harness "${p[@]}" \
 		"${who[@]}" -p NetworkNamespacePath=/run/netns/$NS -p ReadWritePaths=$RUN \
-		--setenv=NMB_OVPN_HARNESS=$RUN --setenv=NMB_OVPN_USER=$HUSER --setenv=TMPDIR=/tmp \
+		--setenv=NMB_TESTBED_TIERS=harness --setenv=NMB_OVPN_HARNESS=$RUN --setenv=NMB_OVPN_USER=$HUSER --setenv=TMPDIR=/tmp \
 		"$RUN/svc.test" -test.run '^TestHarnessTunnel$' -test.v -test.count=1 || rc=$?
 	wait || true
 	[ -f "$RUN/client.log" ] && tail -n 5 "$RUN/client.log"

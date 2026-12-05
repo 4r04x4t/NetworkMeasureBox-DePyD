@@ -85,7 +85,7 @@ note (`tools/lib.sh`, `nmb_testbed_knobs`), so a profile line cannot change what
 
 | Variable | Set by | Meaning |
 | :--- | :--- | :--- |
-| `NMB_TESTBED_TIERS` | the gate: `unit` for runs A-G and fuzzing, `netns` for runs N-box, N and N-arm | the tiers a test may run in (`tier.Need`); a comma list of `unit`, `netns`, `guest`; unset means `unit`, a bad value fails the test |
+| `NMB_TESTBED_TIERS` | the gate: `unit` for runs A-G and fuzzing, `netns` for runs N-box, N and N-arm; the root harness scripts (`tools/*-harness.sh`) `harness` | the tiers a test may run in (`tier.Need`); a comma list of `unit`, `netns`, `guest`, `harness`; unset means `unit`, a bad value fails the test. A `tier.Harness` test reads the script's values with `tier.Require(t, "NMB_...")`, which fails the test outside a harness run or when the value is unset; a test run by hand (`NMB_WIFI_LIVE`, `NMB_NL80211_LIVE`, `NMB_WRITE_TSV`) sets `NMB_TESTBED_TIERS=harness` too |
 | `NMB_TESTBED_ON_BOX` | P-02's sandboxed test run on the box; the PC gate's run N-box | `1` or unset: box mode, only tests marked `tier.Feature("box")` run, and no link kind is made whose kernel module is not loaded; together with `NMB_TESTBED_ALLOW_MODULE_LOAD=1` the bed refuses to start |
 | `NMB_TESTBED_ALLOW_MODULE_LOAD` | the PC gate's runs N and N-arm only | `1` or unset: the namespace tier may make link kinds whose modules the kernel then loads (see the side effect below) |
 | `NMB_TESTBED_ARM_PROBES` | the PC gate's run N-arm only | a comma list of absolute paths of the ARM builds of `internal/testbed/netns/armprobe` (arm64, arm v7) that `TestArmBinaryInHostMadeNamespace` starts inside a node; unset, that test is not run (`knob-unset`) |
