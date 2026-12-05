@@ -377,7 +377,7 @@ func textOf(v Value) string {
 	return string(v.B)
 }
 
-// ChainIDValid: exactly ChainIDLen lower-case hex digits.
+// ChainIDValid reports whether b is exactly ChainIDLen lower-case hex digits.
 func ChainIDValid(b []byte) bool { return hexOf(string(b), ChainIDLen) }
 
 func hexOf(s string, n int) bool {

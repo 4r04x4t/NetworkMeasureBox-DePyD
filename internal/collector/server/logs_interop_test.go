@@ -62,7 +62,7 @@ func TestInteropLogSinkAudit(t *testing.T) {
 	file := filepath.Join(f.dir, logstore.Folder, uid, f.clk.Wall().UTC().Format("20060102")+".jsonl")
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		if b, _ := os.ReadFile(file); strings.Contains(string(b), `"event":"interop"`) {
+		if b, _ := os.ReadFile(file); strings.Contains(string(b), `"event":"interop"`) { // #nosec G304 -- a file the test made in its own temporary folder
 			break
 		}
 		if time.Now().After(deadline) {

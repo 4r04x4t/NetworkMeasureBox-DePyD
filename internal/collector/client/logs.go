@@ -16,7 +16,7 @@ import (
 // LogsEndpoint is the address of the log route of the collector.
 func (s Settings) LogsEndpoint() string { return strings.TrimRight(s.URL, "/") + wire.PathLogs }
 
-// LogsReady: R-LOG holds and the settings are usable (the collector target needs the
+// LogsReady reports that R-LOG holds and the settings are usable (the collector target needs the
 // collector enabled with share_diagnostics).
 func (s Settings) LogsReady() bool { return s.Ready() && s.ShareDiagnostics }
 

@@ -49,7 +49,7 @@ func TestAppendFilesAndModes(t *testing.T) {
 	s, dir := openStore(t, DefaultCaps())
 	appendOK(t, s, boxA, day(5), []byte(`{"a":1}`), []byte(`{"b":2}`))
 	appendOK(t, s, boxA, day(5), []byte(`{"c":3}`))
-	got, err := os.ReadFile(filepath.Join(dir, Folder, boxA, "20261205.jsonl"))
+	got, err := os.ReadFile(filepath.Join(dir, Folder, boxA, "20261205.jsonl")) // #nosec G304 -- a file the test made in its own temporary folder
 	if err != nil || string(got) != "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n" {
 		t.Fatalf("%q %v", got, err)
 	}

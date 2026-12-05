@@ -133,7 +133,7 @@ func TestLogsStoredScrubbed(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	day := f.clk.Wall().UTC().Format("20060102")
-	got, err := os.ReadFile(filepath.Join(f.dir, logstore.Folder, uid, day+".jsonl"))
+	got, err := os.ReadFile(filepath.Join(f.dir, logstore.Folder, uid, day+".jsonl")) // #nosec G304 -- a file the test made in its own temporary folder
 	if err != nil || bytes.Contains(got, []byte(secret)) || !bytes.Contains(got, []byte("REDACTED")) || bytes.Count(got, []byte("\n")) != 2 {
 		t.Fatalf("%q %v", got, err)
 	}
