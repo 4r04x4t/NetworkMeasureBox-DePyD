@@ -242,3 +242,11 @@ func TestNetStatusLanguages(t *testing.T) {
 		}
 	}
 }
+
+// GAPS-4 item 6: /drivers lists the interfaces, one a line.
+func TestIfaceLines(t *testing.T) {
+	got := ifaceLines([]botstat.DriverIface{{Name: "eth0", Bus: "pci", IDs: "10ec:8168", Driver: "r8169"}, {Name: "wlan0", Bus: "usb"}, {Name: "x"}})
+	if got != "\neth0: r8169 (pci 10ec:8168)\nwlan0: – (usb)\nx: –" {
+		t.Fatalf("%q", got)
+	}
+}

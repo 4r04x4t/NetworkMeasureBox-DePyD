@@ -5,6 +5,7 @@ package chat
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"nmb/internal/botstat"
@@ -106,7 +107,7 @@ func (b *Bot) cmdDrivers(ctx context.Context, chat int64, _ []string, _ bool) {
 		if !d.Known {
 			return x.fill("drivers_unknown"), err
 		}
-		return x.fill("drivers_status", "{fw}", strconv.Itoa(d.MissingFirmware), "{dev}", strconv.Itoa(d.Unbound)), err
+		return x.fill("drivers_status", "{fw}", strconv.Itoa(d.MissingFirmware), "{dev}", strconv.Itoa(d.Unbound)) + ifaceLines(d.Ifaces), err
 	})
 }
 
@@ -125,4 +126,21 @@ func (b *Bot) ovpnLine(ctx context.Context, x *Texts) string {
 		port = strconv.FormatInt(v.OpenVPN.Port, 10)
 	}
 	return x.fill("vpn_ovpn", "{state}", x.word(v.OpenVPN.State), "{port}", port, "{peers}", strconv.Itoa(v.OpenVPN.Peers))
+}
+
+// ifaceLines are the interfaces under /drivers, one a line: name, driver ("–" none), bus and ids
+// (package GAPS-4; names and ids only, the same in every language).
+func ifaceLines(ifaces []botstat.DriverIface) string {
+	var b strings.Builder
+	for _, i := range ifaces {
+		drv := i.Driver
+		if drv == "" {
+			drv = "–"
+		}
+		b.WriteString("\n" + i.Name + ": " + drv)
+		if i.Bus != "" {
+			b.WriteString(" (" + strings.TrimSpace(i.Bus+" "+i.IDs) + ")")
+		}
+	}
+	return b.String()
 }

@@ -15,6 +15,7 @@ import (
 	"nmb/internal/dyndns"
 	"nmb/internal/maint"
 	"nmb/internal/netd/wifi"
+	"nmb/internal/netdrivers"
 	"nmb/internal/netdsvc"
 	"nmb/internal/routerd"
 )
@@ -39,6 +40,9 @@ func TestBotStatusSummaries(t *testing.T) {
 		maint: func() (maint.Status, error) {
 			return maint.Status{Drivers: maint.Drivers{MissingFirmware: []string{"a.bin"}, Unbound: make([]maint.Device, 3)}}, nil
 		},
+		ifaces: func() []netdrivers.Iface {
+			return []netdrivers.Iface{{Name: "eth0", Bus: "pci", Vendor: "10ec", Device: "8168", Driver: "r8169"}, {Name: "wlan0"}}
+		},
 	}
 	w, v, a, d, dr := r.wifiSummary(ctx), r.vpnSummary(ctx), r.adblockSummary(ctx), r.dyndnsSummary(), r.driversSummary()
 	if w != (botstat.Wifi{State: "ok", Radios: 2, Station: "connected", FreqMHz: 2412}) || !w.Check() {
@@ -50,7 +54,7 @@ func TestBotStatusSummaries(t *testing.T) {
 	if a != (botstat.Adblock{State: "on", Lists: 1}) || d != (botstat.Dyndns{Enabled: true, Provider: "duckdns", Result: "ok", LastTS: 100}) {
 		t.Errorf("adblock %+v dyndns %+v", a, d)
 	}
-	if dr != (botstat.Drivers{Known: true, MissingFirmware: 1, Unbound: 3}) {
+	if !driversOK(dr) {
 		t.Errorf("drivers %+v", dr)
 	}
 	all, _ := json.Marshal([]any{w, v, a, d, dr})
@@ -82,4 +86,9 @@ func TestBotStatusUnavailable(t *testing.T) {
 	if !slices.Equal(names, botstat.Verbs()) {
 		t.Errorf("verbs %v", names)
 	}
+}
+
+func driversOK(dr botstat.Drivers) bool {
+	return dr.Known && dr.MissingFirmware == 1 && dr.Unbound == 3 && len(dr.Ifaces) == 2 && dr.Check() &&
+		dr.Ifaces[0] == (botstat.DriverIface{Name: "eth0", Bus: "pci", IDs: "10ec:8168", Driver: "r8169"}) && dr.Ifaces[1].IDs == ""
 }

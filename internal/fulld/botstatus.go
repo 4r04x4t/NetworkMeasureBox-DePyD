@@ -15,6 +15,7 @@ import (
 	"nmb/internal/dyndns"
 	"nmb/internal/ipc"
 	"nmb/internal/maint"
+	"nmb/internal/netdrivers"
 	"nmb/internal/netdsvc"
 	"nmb/internal/routerd"
 )
@@ -40,6 +41,7 @@ type botStatusReads struct {
 	adblock func(ctx context.Context) (json.RawMessage, error)
 	dyndns  func() (dyndns.Settings, *dyndns.Status)
 	maint   func() (maint.Status, error)
+	ifaces  func() []netdrivers.Iface // package GAPS-4
 	clk     clock.Clock
 }
 
@@ -72,7 +74,8 @@ func (p Places) realBotStatusReads(clk clock.Clock) botStatusReads {
 			}
 			return s, nil
 		},
-		maint: func() (maint.Status, error) { return maint.ReadStatus(maint.StatusFile()) },
+		maint:  func() (maint.Status, error) { return maint.ReadStatus(maint.StatusFile()) },
+		ifaces: sysIfaces,
 	}
 }
 
@@ -177,10 +180,30 @@ func (r botStatusReads) dyndnsSummary() botstat.Dyndns {
 	return d
 }
 
+// driverIfaces are the interfaces for the bot (package GAPS-4), at most botstat.MaxIfaces.
+func (r botStatusReads) driverIfaces() []botstat.DriverIface {
+	if r.ifaces == nil {
+		return nil
+	}
+	var out []botstat.DriverIface
+	for _, i := range r.ifaces() {
+		if len(out) == botstat.MaxIfaces {
+			break
+		}
+		d := botstat.DriverIface{Name: i.Name, Bus: i.Bus, Driver: i.Driver}
+		if i.Vendor != "" {
+			d.IDs = i.Vendor + ":" + i.Device
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
 func (r botStatusReads) driversSummary() botstat.Drivers {
 	st, err := r.maint()
 	if err != nil {
 		return botstat.Drivers{}
 	}
-	return botstat.Drivers{Known: true, MissingFirmware: min(len(st.Drivers.MissingFirmware), 10000), Unbound: min(len(st.Drivers.Unbound), 10000)}
+	return botstat.Drivers{Known: true, MissingFirmware: min(len(st.Drivers.MissingFirmware), 10000), Unbound: min(len(st.Drivers.Unbound), 10000),
+		Ifaces: r.driverIfaces()}
 }
