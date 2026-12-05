@@ -112,18 +112,24 @@ func TestSettingsRestore(t *testing.T) {
 	if st.Heal.Settings[0].State != SetBroken || string(s.good["bot-settings.conf"]) != "a = 1\n" {
 		t.Fatalf("broken file kept as good: %+v %q", st.Heal.Settings, s.good["bot-settings.conf"])
 	}
-	st = a.Run([]byte(`{"id":"1123456789abcdef","action":"settings_restore","file":"bot-settings.conf","by":"bot"}`))
+	checkBrokenRestored(t, h, a)
+	h.files["box-settings.conf"] = []byte("")
+	st = a.Run([]byte(`{"id":"2123456789abcdef","action":"settings_restore","file":"box-settings.conf"}`))
+	if st.LastResult != "refused" || st.Reason != ReasonNoGood || len(h.restored) != 1 {
+		t.Fatalf("restored without a good copy: %+v", st)
+	}
+}
+
+// checkBrokenRestored: the bot's restore puts the good copy back and is in the history.
+func checkBrokenRestored(t *testing.T, h *fakeHeal, a *Applier) {
+	t.Helper()
+	st := a.Run([]byte(`{"id":"1123456789abcdef","action":"settings_restore","file":"bot-settings.conf","by":"bot"}`))
 	if st.LastResult != "done" || string(h.restored["bot-settings.conf"]) != "a = 1\n" || st.Heal.Settings[0].State != SetOK {
 		t.Fatalf("%+v %q", st, h.restored)
 	}
 	last := st.Heal.History[len(st.Heal.History)-1]
 	if last.Tier != 2 || last.By != ByBot || last.Result != "done" || last.Target != "bot-settings.conf" {
 		t.Fatalf("history: %+v", st.Heal.History)
-	}
-	h.files["box-settings.conf"] = []byte("")
-	st = a.Run([]byte(`{"id":"2123456789abcdef","action":"settings_restore","file":"box-settings.conf"}`))
-	if st.LastResult != "refused" || st.Reason != ReasonNoGood || len(h.restored) != 1 {
-		t.Fatalf("restored without a good copy: %+v", st)
 	}
 }
 

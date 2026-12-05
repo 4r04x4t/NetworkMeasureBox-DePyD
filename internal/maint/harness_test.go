@@ -37,6 +37,12 @@ func TestHarnessUnderHelperSandbox(t *testing.T) {
 	if st := fi.Sys().(*syscall.Stat_t); st.Uid != nobody || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("owner %d mode %v", st.Uid, fi.Mode())
 	}
+	harnessTier3(t, base)
+}
+
+// harnessTier3: a root-owned nmbd.previous is swapped back once; a second swap has none.
+func harnessTier3(t *testing.T, base string) {
+	t.Helper()
 	bin := filepath.Join(base, "bin")
 	if err := os.Mkdir(bin, 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
