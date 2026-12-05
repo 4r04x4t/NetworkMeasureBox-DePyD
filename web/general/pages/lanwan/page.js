@@ -38,6 +38,7 @@ const SETTINGS = [
   ['usb_uplink.enabled', () => c.t('lanwan.usb_enabled')], ['usb_uplink.interface', () => c.t('lanwan.usb_interface')],
   ['usb_uplink.priority', () => c.t('lanwan.usb_priority')],
   ['wifi_share.enabled', () => c.t('lanwan.share_enabled')], ['wifi_share.lan_interface', () => c.t('lanwan.share_lan')],
+  ['wifi_share.address', () => c.t('lanwan.share_address')],
 ];
 
 // network.mode (MODE-AUTO): '' keeps the mode last switched to.
@@ -56,7 +57,8 @@ const WHY = { router_lease: () => c.t('lanwan.why_lease'), router_answers: () =>
   pppoe_answers: () => c.t('lanwan.why_pppoe') };
 const USB = { off: () => c.t('lanwan.usb_off'), ready: () => c.t('lanwan.usb_ready'), wan: () => c.t('lanwan.usb_wan'),
   no_carrier: () => c.t('lanwan.usb_no_carrier') };
-const SHARE = { active: (v) => c.t('lanwan.share_on', { wifi: c.str(v.wifi), lan: c.str(v.lan) }), no_wifi: () => c.t('lanwan.share_no_wifi'),
+const SHARE = { active: (v) => v.upstream === 'usb'
+  ? c.t('lanwan.share_on_usb', { wifi: c.str(v.wifi), lan: c.str(v.lan) }) : c.t('lanwan.share_on', { wifi: c.str(v.wifi), lan: c.str(v.lan) }), no_wifi: () => c.t('lanwan.share_no_wifi'),
   no_port: () => c.t('lanwan.share_no_port'), own_internet: () => c.t('lanwan.share_own'), mode_owned: () => c.t('lanwan.share_mode'),
   failed: () => c.t('lanwan.share_failed') };
 
