@@ -231,7 +231,7 @@ func (p *portalCtl) publish() {
 	}
 	b, _ := json.Marshal(v)
 	tmp := p.pubFile + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil { // #nosec G306 -- read by nmbd's runner and outage detector; no secret
+	if os.WriteFile(tmp, b, 0o644) == nil && os.Chmod(tmp, 0o644) == nil { // #nosec G302 G306 -- nmbd reads it (the unit's UMask would hide it); no secret
 		_ = os.Rename(tmp, p.pubFile)
 	}
 }

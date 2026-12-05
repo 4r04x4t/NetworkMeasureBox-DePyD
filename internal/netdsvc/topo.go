@@ -295,7 +295,7 @@ func (m *ModeCtl) topoPublish() {
 	}
 	b := []byte(`{"ip_device":"` + v.IPDev + `","monitor_device":"` + v.Monitor + `"}`)
 	tmp := m.topoFile + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil { // #nosec G306 -- read by nmbd's traffic gate; no secret
+	if os.WriteFile(tmp, b, 0o644) == nil && os.Chmod(tmp, 0o644) == nil { // #nosec G302 G306 -- nmbd reads it (the unit's UMask would hide it); no secret
 		_ = os.Rename(tmp, m.topoFile)
 	}
 }
