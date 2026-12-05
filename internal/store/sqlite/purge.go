@@ -21,7 +21,7 @@ const (
 
 // measuredTables are the tables a purge empties below its horizon.
 func measuredTables() []string {
-	return []string{"ping_sample", "iface_stat", "wifi_sample", "ping_minute", "speedtest", "port_check", "outage"}
+	return []string{"ping_sample", "iface_stat", "wifi_sample", "ping_minute", "speedtest", "port_check", "outage", "ooni_measurement"}
 }
 
 // Purge deletes the measured rows older than days before now. Like Prune it never reads the

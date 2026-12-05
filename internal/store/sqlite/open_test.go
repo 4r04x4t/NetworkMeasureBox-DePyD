@@ -50,7 +50,7 @@ func TestOpenNewFile(t *testing.T) {
 	if err != nil || id != "abababababababababababababababab" {
 		t.Errorf("db_id %q %v", id, err)
 	}
-	if v := queryText(t, c, "SELECT from_app || '/' || to_version || '/' || nmb_version || '/' || (from_version IS NULL) FROM schema_history"); v != "native/3/dev+0123456789ab/1" {
+	if v := queryText(t, c, "SELECT from_app || '/' || to_version || '/' || nmb_version || '/' || (from_version IS NULL) FROM schema_history"); v != "native/4/dev+0123456789ab/1" {
 		t.Errorf("schema_history %q", v)
 	}
 }
@@ -167,7 +167,7 @@ func TestForeignFilesRefused(t *testing.T) {
 			return c.Exec("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL, ts INTEGER NOT NULL) WITHOUT ROWID")
 		},
 		"newer": func(c *sq.Conn) error {
-			return c.Exec("PRAGMA application_id=" + strconv.Itoa(AppID) + "; PRAGMA user_version=4; CREATE TABLE x(a)")
+			return c.Exec("PRAGMA application_id=" + strconv.Itoa(AppID) + "; PRAGMA user_version=5; CREATE TABLE x(a)")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

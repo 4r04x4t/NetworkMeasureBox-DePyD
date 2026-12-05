@@ -33,7 +33,7 @@ func TestCheckNative(t *testing.T) {
 	}{
 		{"native", mk(AppIDNMB1, 2, 4096), ""},
 		{"python", mk(0, 1, 4096), ReasonForeign},
-		{"newer", mk(AppIDNMB1, 4, 4096), ReasonNewer},
+		{"newer", mk(AppIDNMB1, 5, 4096), ReasonNewer},
 		{"older", mk(AppIDNMB1, 1, 4096), ReasonOlder},
 		{"short", mk(AppIDNMB1, 2, 4096)[:99], ReasonForeign},
 		{"bad page size", mk(AppIDNMB1, 2, 1000), ReasonForeign},
