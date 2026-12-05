@@ -24,8 +24,8 @@ func TestStallCountsFromLastProgress(t *testing.T) {
 	req := b.request()
 	req.Plan.Direction = speed.DirectionDown
 	res := b.run(req)
-	if res.DownBps != nil || res.Reason != ReasonStreamLoss {
-		t.Fatalf("stalled stream counted as covered: %q %s", res.Reason, res.RawJSON)
+	if res.DownBps == nil {
+		t.Fatalf("one stalled stream lost the download: %q %s", res.Reason, res.RawJSON)
 	}
 	var maxGap float64
 	for _, s := range raw(t, res)["download"].(map[string]any)["stream"].([]any) {

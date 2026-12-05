@@ -1,7 +1,6 @@
 package routerd
 
 import (
-	"errors"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -9,23 +8,24 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/clock/bootfile"
 	"nmb/internal/testbed/host"
 )
 
 // fixtureFiles writes the two kernel files of the boot source as fixtures of the test's own
 // folder; "" leaves a file out.
-func fixtureFiles(t *testing.T, id, uptime string) bootFiles {
+func fixtureFiles(t *testing.T, id, uptime string) bootfile.Files {
 	t.Helper()
 	dir, err := host.Layout(t).Dir(host.RootRun)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := bootFiles{idPath: filepath.Join(dir, "boot_id"), uptimePath: filepath.Join(dir, "uptime")}
+	b := bootfile.Files{IDPath: filepath.Join(dir, "boot_id"), UptimePath: filepath.Join(dir, "uptime")}
 	if id != "" {
-		writeFile(t, b.idPath, id, 0o444)
+		writeFile(t, b.IDPath, id, 0o444)
 	}
 	if uptime != "" {
-		writeFile(t, b.uptimePath, uptime, 0o444)
+		writeFile(t, b.UptimePath, uptime, 0o444)
 	}
 	return b
 }
@@ -106,7 +106,7 @@ func TestUptimeUnknownStaysUnknown(t *testing.T) {
 	if d, ok := fixtureFiles(t, good+"\n", "0.00 0.00\n").Boottime(); !ok || d != 0 {
 		t.Errorf("uptime 0.00: %v, %v; want 0 and known", d, ok)
 	}
-	if d, ok := parseUptime("9000000000.99 1.00\n"); !ok || d != 9000000000*time.Second+990*time.Millisecond {
+	if d, ok := fixtureFiles(t, good+"\n", "9000000000.99 1.00\n").Boottime(); !ok || d != 9000000000*time.Second+990*time.Millisecond {
 		t.Errorf("the largest uptime: %v, %v", d, ok)
 	}
 }
@@ -114,36 +114,9 @@ func TestUptimeUnknownStaysUnknown(t *testing.T) {
 // The machine's boot source opens nothing until it is asked (cmd/nmbd makes it before the
 // proof is checked; the files are read behind it), and names the two files.
 func TestNewBootSourceIsLazy(t *testing.T) {
-	src, ok := NewBootSource().(bootFiles)
-	if !ok || src.idPath != bootIDPath || src.uptimePath != uptimePath || src.idPath == src.uptimePath {
+	src, ok := NewBootSource().(bootfile.Files)
+	if !ok || src.IDPath != bootIDPath || src.UptimePath != uptimePath || src.IDPath == src.UptimePath {
 		t.Fatalf("NewBootSource: %+v", src)
-	}
-}
-
-// A file that fails while it is read is unknown, and so is one longer than its bound.
-type failingReader struct {
-	chunks []string
-	err    error
-}
-
-func (r *failingReader) Read(p []byte) (int, error) {
-	if len(r.chunks) == 0 {
-		return 0, r.err
-	}
-	n := copy(p, r.chunks[0])
-	r.chunks = r.chunks[1:]
-	return n, nil
-}
-
-func TestReadBounded(t *testing.T) {
-	if got, ok := readBounded(&failingReader{chunks: []string{"ab", "cd"}}, 8); !ok || got != "abcd" {
-		t.Errorf("two chunks: %q, %v", got, ok)
-	}
-	if got, ok := readBounded(&failingReader{chunks: []string{"abcd", "efgh", "i"}}, 8); ok || got != "" {
-		t.Errorf("nine bytes with a bound of eight: %q, %v", got, ok)
-	}
-	if got, ok := readBounded(&failingReader{err: errors.New("gone")}, 8); ok || got != "" {
-		t.Errorf("a reader that fails at once: %q, %v", got, ok)
 	}
 }
 

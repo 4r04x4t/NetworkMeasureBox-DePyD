@@ -22,14 +22,14 @@ const (
 	pathTrace = "/cdn-cgi/trace"
 )
 
-// send writes a request head (own identity only, no browser headers: M06-R8).
+// send writes a request head: the agent from C-05, and the two page headers above.
 func (c *tconn) send(method, target string, length int64) error {
 	ct := ""
 	if length > 0 {
 		ct = "application/octet-stream"
 	}
 	return plainhttp.WriteRequest(c.tls, plainhttp.Request{Method: method, Host: c.r.e.d.Host, Target: target,
-		UserAgent: c.r.e.d.UserAgent, ContentLength: length, ContentType: ct})
+		UserAgent: c.r.e.d.UserAgent, ContentLength: length, ContentType: ct, Referer: referer, Origin: origin})
 }
 
 // head reads a response head within headTimeout; a refusal stops the run (M06-R4) and is

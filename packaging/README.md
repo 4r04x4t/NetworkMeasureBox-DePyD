@@ -267,6 +267,8 @@ the network (Telegram) and `/etc/nmb` writable. Install steps, as root, after nm
 2. `install -m 0755 nmb-botact-apply /usr/lib/nmbd/`
 3. `install -m 0644 systemd/nmb-botact.path systemd/nmb-botact.service /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-botact.path`
+5. `install -m 0644 tmpfiles.d/nmb-helpers.conf /etc/tmpfiles.d/ && systemd-tmpfiles --create /etc/tmpfiles.d/nmb-helpers.conf`
+   (the helpers' state folders before their first run; package BOT-LIVE)
 
 ## Optional parts (general build, package COMP)
 

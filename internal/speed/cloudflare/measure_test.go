@@ -192,7 +192,7 @@ func TestUnmeasuredIsNull(t *testing.T) {
 // its cause in raw; never ok.
 func TestPartialRun(t *testing.T) {
 	b := newBed(t)
-	b.tune = func(e *Engine) { e.sizes = []int{64 << 10} }
+	b.tune = func(e *Engine) { e.down, e.up = []int{64 << 10}, []int{64 << 10} }
 	b.edge.answer = func(rq fakeReq, _ int) (string, bool, bool) {
 		return "HTTP/1.1 500 Internal Server Error", rq.Target == "/__up", true
 	}
@@ -219,7 +219,7 @@ func TestRefusalEndsRun(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBed(t)
-			b.tune = func(e *Engine) { e.sizes = []int{100_000, 2 << 20} }
+			b.tune = func(e *Engine) { e.down, e.up = []int{100_000, 2 << 20}, []int{100_000, 2 << 20} }
 			b.deps.Grade = func(_, _, _ *float64) (*string, *float64) { g, d := "A", 1.0; return &g, &d }
 			b.edge.answer = func(rq fakeReq, _ int) (string, bool, bool) {
 				return c.head, rq.Target == "/__up", false

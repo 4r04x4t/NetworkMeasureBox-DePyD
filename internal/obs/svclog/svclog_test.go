@@ -211,3 +211,42 @@ func firstIn(text string, subs []string) string {
 	}
 	return ""
 }
+
+// LOGFIX item 4: a service's lines carry the boot id and the time since boot (before: no boot
+// source, every line "boot":"00000000","mono":0,"clock":"unsynced"). The fixture stands for the
+// copies the unit binds into the run folder.
+func TestLinesCarryTheBoot(t *testing.T) {
+	dir := t.TempDir()
+	id := reserved.BootID(7)
+	if err := os.WriteFile(dir+"/boot_id", []byte(id+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/uptime", []byte("4242.00 1.00\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := &syncBuf{}
+	s, err := Open(obslog.CompAdblock(), Options{Out: out, BootDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Logf("hello")
+	s.Close() // the sync point: Close drains the writer before it returns
+	text := strings.TrimSpace(out.String())
+	lines := strings.Split(text, "\n")
+	for _, l := range lines {
+		var line struct {
+			Boot  string `json:"boot"`
+			Mono  int64  `json:"mono"`
+			Clock string `json:"clock"`
+		}
+		if err := json.Unmarshal([]byte(l), &line); err != nil {
+			t.Fatalf("%v: %q", err, l)
+		}
+		if line.Boot != id[:8] || line.Mono < 4242000 || line.Clock != "" {
+			t.Fatalf("line %q", l)
+		}
+	}
+	if !strings.Contains(text, `"msg":"hello"`) {
+		t.Fatalf("no hello line: %q", text)
+	}
+}

@@ -21,11 +21,16 @@ Commands:
   config get KEY       one setting
   config set KEY=VAL   change one setting (root)
   report               the measurement report (web API)
+  llm [fresh]          AI summary (Markdown); fresh runs MTR, PMTU, STUN, DNS
   logs [SERVICE]       log lines, newest last (-n N, --level L, --grep TEXT)
   show SCREEN          the data of one screen as JSON
   api PATH             GET one allow-listed /api path as JSON
   run ACTION [K=V]     run one action (root; --yes where asked)
   update [--apply --yes] check for a release, or install it (root)
+  terms list           each engine's terms state and link (root)
+  terms show ENGINE    the terms of ookla, rtr or ooni (root)
+  terms accept ENGINE  show the terms, accept by typing yes (root, terminal)
+  terms withdraw ENGINE withdraw the acceptance (root)
   donate               the project's donation addresses
   menu                 a numbered menu of these commands (terminal)
   version              the program's version
@@ -83,6 +88,10 @@ as `nmbd --help`'s.
 | `api PATH` | one GET | only the addresses of `show` and `/api/dev/log-levels`, `/api/config/keys`, `/api/system/updates`, `/api/report/dossier`, exactly (no query, no host, no other method). Python's `api` took any method and path; the native one is a read only |
 | `run ACTION [K=V] [--yes]` | root | `speed.run`, `speed.cancel`, `update.check`, `update.apply` (needs `--yes`), `config.set KEY=VALUE`: each the same body as its own command |
 | `update [--apply --yes]` | root: `nmbd --update-check` / `--update-apply`; others: `/api/update` | a user sees the last check's state; only root fetches. `--apply` needs `--yes` |
+| `terms list` | root: the terms records in nmbd's state folder | each engine with terms (`ookla`, `rtr`, `ooni`): `not_accepted`, `accepted`, `installed` or `running`, and where its terms are |
+| `terms show ENGINE` | root; RTR's control service for `rtr` | NMB's summary of the terms with their links; for RTR the current terms version and link |
+| `terms accept ENGINE` | root, a terminal | prints the terms, then accepts only when the owner types `yes`; `--yes` and a pipe are refused. Writes the same record as the web terms page (so both always agree); for Ookla it then installs the pinned program when it is missing (as `nmbd --ookla-install`), for OONI its runner fetches the program. The daemon logs `cli_<engine>_accept` |
+| `terms withdraw ENGINE` | root | removes the record (Ookla also its program, as `nmbd --ookla-withdraw`); the daemon logs `cli_<engine>_withdraw` |
 | `donate` | none | the addresses of `internal/donate` (checksums tested) |
 | `menu` | none | a numbered text menu of the commands (no full-screen TUI); only when standard input is a terminal. A web read there asks the web password once without echo and keeps it in memory for the session. `menu --json` lists the entries |
 | `version`, `help` | none | |

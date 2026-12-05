@@ -81,6 +81,11 @@ if [ -n "$(group_line nmbd)" ] && ! grep -q '^group:nmbd:' "$ROOT$BK/users.txt";
 	if [ "$FAKE" = 1 ]; then act groupdel --root "$ROOT" nmbd; else act groupdel nmbd; fi
 fi
 
+# 4b. the local SELinux rule of install.sh (selinux_step).
+if [ "$FAKE" = 0 ] && command -v semanage >/dev/null 2>&1 && semanage fcontext -l -C 2>/dev/null | grep -q "^${BINDIR}/nmbd[[:space:]]"; then
+	act semanage fcontext -d -- "$BINDIR/nmbd"
+fi
+
 # 5. every touched path back to its record: absent before -> removed; there before -> the copy.
 # shellcheck disable=SC2094
 #    The account files are not overwritten when they differ after userdel (they may hold later

@@ -31,7 +31,7 @@ func (p Places) termsArea(clk clock.Clock) area {
 			OoklaAccept:   func(at time.Time) error { return ooklaWebAccept(st, ookla.Pin, at) },
 			OoklaWithdraw: func() error { return removeOoklaRecords(st) },
 			Result:        func(action string) (sysact.Result, error) { return sysact.ReadResult(sysact.StateDir, action) },
-			Helper:        func() bool { fi, err := os.Stat(sysact.StateDir); return err == nil && fi.IsDir() },
+			Helper:        helperAt(sysact.StateDir, "nmb-sysact-apply"),
 			Write:         func(b []byte) error { return writeWant(dir, b) },
 			Random:        kernrand.Read, Now: clk.Wall, Audit: gp.Audit,
 			RTR: p.rtrTerms(st, clk), OONI: ooniTerms(st, oonisvc.SocketPath, clk)})

@@ -74,3 +74,22 @@ func TestNewNeedsParts(t *testing.T) {
 		t.Fatal("made without parts")
 	}
 }
+
+// LOGFIX 6: the gate's live state, its last skip and the link it sampled.
+func TestGateStateView(t *testing.T) {
+	g := runner.Gate{Mode: runner.GateFixed, Kbps: 500}
+	if v := gateOf(runner.Gate{}, runner.GateStatus{}); v.State != "off" || v.LastSkipTS != nil {
+		t.Fatalf("off %+v", v)
+	}
+	if v := gateOf(g, runner.GateStatus{}); v.State != runner.GateStateUnknown {
+		t.Fatalf("no sample %+v", v)
+	}
+	w := gateOf(g, runner.GateStatus{Known: true, State: runner.GateStateWaiting, ThresholdKbps: 500, LastGatedTS: 7})
+	if w.State != runner.GateStateWaiting || w.Last != nil || w.LastSkipTS == nil || *w.LastSkipTS != 7 || w.EffectiveKbps != 500 {
+		t.Fatalf("waiting %+v", w)
+	}
+	b := gateOf(g, runner.GateStatus{Known: true, State: runner.GateStateBusy, Gated: true, RateKbps: 900, Link: "eth0"})
+	if b.State != runner.GateStateBusy || b.Last == nil || *b.Last.RateKbps != 900 || b.Last.Link != "eth0" {
+		t.Fatalf("busy %+v", b)
+	}
+}

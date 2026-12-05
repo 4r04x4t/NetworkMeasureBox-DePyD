@@ -318,7 +318,7 @@ func TestReadCredential(t *testing.T) {
 		t.Fatalf("good file: %q %+v", why, s)
 	}
 	cases := map[string]func(){
-		string(secret.ReasonMode): func() { write(bottest.SecretFile(), 0o440) },
+		string(secret.ReasonMode): func() { write(bottest.SecretFile(), 0o460) },
 		string(secret.ReasonBadToken): func() {
 			write("token = 1:short\n", 0o400)
 		},

@@ -53,7 +53,8 @@ type probeExtra struct {
 
 // daemonExtra is the general build's part of the daemon: the open history.
 type daemonExtra struct {
-	hist HistorySink
+	hist  HistorySink
+	notes noteQueue // root CLI's terms lines (terms.note)
 }
 
 // historyStopBound is the history's share of the stop, after the daemon's own stop line: the

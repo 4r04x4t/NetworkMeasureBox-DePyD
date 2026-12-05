@@ -172,6 +172,7 @@ install_nmbd() {
 	say 'installing nmbd'
 	if [ "$RUNNING" = 1 ]; then act systemctl stop "$UNIT"; fi
 	act install -D -m 0755 -- "$BINSRC/nmbd" "$ROOT$BINDIR/nmbd"
+	selinux_step
 	act install -D -m 0644 -- "$PKG_DIR/sysusers.d/nmbd.conf" "$ROOT/etc/sysusers.d/nmbd.conf"
 	if [ "$FAKE" = 1 ]; then
 		act systemd-sysusers --root "$ROOT" "$ROOT/etc/sysusers.d/nmbd.conf"
@@ -187,6 +188,31 @@ install_nmbd() {
 	write_conf
 	completion_step
 	unit_in "$PKG_DIR/systemd/$UNIT" "$UNIT"
+}
+
+# selinux_step: the targeted policy of Fedora, RHEL and AlmaLinux labels /usr/bin/nmbd as Samba's
+# NetBIOS daemon (nmbd_exec_t), so systemd starts this daemon in Samba's domain nmbd_t, which may
+# not write /var/lib/nmbd, map its database or connect to port 443 (VPS, AlmaLinux, 2026-12-05).
+# A local file-context rule gives the program the plain bin_t label: it then runs as every
+# unpackaged service does (unconfined_service_t) and writes its own var_lib_t state. The rule
+# is local (semanage), survives policy updates and every later update.sh copy; uninstall.sh
+# removes it. Without SELinux, or without semanage, nothing is done.
+selinux_step() {
+	local f=$BINDIR/nmbd
+	if [ "$FAKE" = 1 ] || ! command -v selinuxenabled >/dev/null 2>&1 || ! selinuxenabled; then
+		return 0
+	fi
+	if ! command -v semanage >/dev/null 2>&1; then
+		warn "SELinux is on but semanage is missing: $f keeps the policy's label (dnf install policycoreutils-python-utils, then run the installer again)"
+		return 0
+	fi
+	if semanage fcontext -l -C | grep -q "^${f}[[:space:]]"; then
+		act semanage fcontext -m -t bin_t -- "$f"
+	else
+		act semanage fcontext -a -t bin_t -- "$f"
+	fi
+	act restorecon -F -- "$f"
+	act restorecon -RF -- /var/lib/nmbd /var/lib/nmbd-db
 }
 
 # completion_step: nmb-cli's bash completion (fixed words only; package CLI-2). A file there

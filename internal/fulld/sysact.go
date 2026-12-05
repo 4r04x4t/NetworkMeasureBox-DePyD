@@ -3,7 +3,6 @@
 package fulld
 
 import (
-	"os"
 	"path/filepath"
 
 	"nmb/internal/clock"
@@ -24,7 +23,7 @@ func (p Places) sysactArea(clk clock.Clock) area {
 		dir := filepath.Join(p.StateRoot, folderName, sysactFolder)
 		a, err := sysactions.New(sysactions.Deps{
 			Result: func(action string) (sysact.Result, error) { return sysact.ReadResult(sysact.StateDir, action) },
-			Helper: func() bool { fi, err := os.Stat(sysact.StateDir); return err == nil && fi.IsDir() },
+			Helper: helperAt(sysact.StateDir, "nmb-sysact-apply"),
 			Write:  func(b []byte) error { return writeWant(dir, b) },
 			Random: kernrand.Read, Now: clk.Wall, Audit: gp.Audit})
 		if err != nil {

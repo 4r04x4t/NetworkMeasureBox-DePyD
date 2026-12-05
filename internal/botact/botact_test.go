@@ -34,9 +34,11 @@ type fakeSys struct {
 	checkOut string
 	checkErr error
 	setErr   error
+	verdict  string // CheckToken's answer; "" is TokenGood
 	calls    []string
 	setLines []string
 	dropped  int
+	codes    []string // the codes Pair was given
 }
 
 func (f *fakeSys) Loaded() bool   { return f.loaded }
@@ -57,8 +59,9 @@ func (f *fakeSys) SetSecret(b []byte) error {
 	return f.setErr
 }
 
-func (f *fakeSys) Pair() ([]byte, error) {
+func (f *fakeSys) Pair(code string) ([]byte, error) {
 	f.calls = append(f.calls, "pair")
+	f.codes = append(f.codes, code)
 	out := f.pairOut[0]
 	if len(f.pairOut) > 1 {
 		f.pairOut = f.pairOut[1:]
@@ -69,6 +72,14 @@ func (f *fakeSys) Pair() ([]byte, error) {
 func (f *fakeSys) Check() ([]byte, error) {
 	f.calls = append(f.calls, "check")
 	return []byte(f.checkOut), f.checkErr
+}
+
+func (f *fakeSys) CheckToken(b []byte) string {
+	f.calls = append(f.calls, "token:"+string(b))
+	if f.verdict == "" {
+		return TokenGood
+	}
+	return f.verdict
 }
 
 func (f *fakeSys) Secret() (secret.Settings, secret.Reason) {
@@ -91,10 +102,20 @@ func (f *fakeSys) DropToken()                 { f.staged = ""; f.dropped++ }
 func (f *fakeSys) LastError() (string, int64) { return "bot_refused reason=no_chat_ids", 5 }
 
 type memStore struct {
-	last   string
-	result *Result
-	status *Status
+	last    string
+	result  *Result
+	status  *Status
+	pending *Pending
 }
+
+func (m *memStore) Pending() (Pending, bool) {
+	if m.pending == nil {
+		return Pending{}, false
+	}
+	return *m.pending, true
+}
+func (m *memStore) SetPending(p Pending) error { m.pending = &p; return nil }
+func (m *memStore) DropPending()               { m.pending = nil }
 
 func (m *memStore) LastID() string            { return m.last }
 func (m *memStore) SetLastID(id string) error { m.last = id; return nil }
@@ -152,7 +173,7 @@ func TestSaveToken(t *testing.T) {
 	f := &fakeSys{loaded: true, active: "active", staged: tok, chats: []int64{7}}
 	a, st, _ := bed(f)
 	r, done := a.Run(want(t, save(true)))
-	if !done || r.Outcome != OutOK || !slices.Equal(f.calls, []string{"set", "restart"}) {
+	if !done || r.Outcome != OutOK || !slices.Equal(f.calls, []string{"token:" + tok, "set", "restart"}) {
 		t.Fatalf("%+v %v", r, f.calls)
 	}
 	if f.setLines[0] != "token = "+tok+"\nlanguage = hu\nname = Home box\nnotify_speed = failed\n" {
@@ -190,6 +211,53 @@ func TestSaveRefusals(t *testing.T) {
 	}
 }
 
+// BOT-LIVE: a token of the right form that Telegram refuses (getMe 401) is not stored; one
+// Telegram did not answer about is stored (the bot asks again when it starts).
+func TestSaveAsksTelegram(t *testing.T) {
+	f := &fakeSys{loaded: true, staged: tok, verdict: TokenRefused}
+	a, st, _ := bed(f)
+	if r, _ := a.Run(want(t, save(true))); r.Reason != ReasonBadToken || len(f.setLines) != 0 || f.staged != "" {
+		t.Fatalf("refused token: %+v %v", r, f.calls)
+	}
+	if pub, _ := json.Marshal(st.result); bytes.Contains(pub, []byte("AAEh")) {
+		t.Fatalf("published %s", pub)
+	}
+	f = &fakeSys{loaded: true, staged: tok, verdict: TokenUnknown}
+	a, _, _ = bed(f)
+	if r, _ := a.Run(want(t, save(true))); r.Outcome != OutOK || len(f.setLines) != 1 {
+		t.Fatalf("unknown: %+v %v", r, f.calls)
+	}
+	for out, v := range map[string]string{"token ok\n": TokenGood, "token refused\n": TokenRefused, "": TokenUnknown, "token ok\nx": TokenUnknown} {
+		if got := TokenVerdict([]byte(out), nil); got != v {
+			t.Errorf("%q: %s, want %s", out, got, v)
+		}
+	}
+}
+
+// BOT-LIVE: nmb-bot is found in /usr/local/bin when /usr/bin has none (ostree laptop); a file
+// another user owns or others may write is not taken.
+func TestFindProg(t *testing.T) {
+	usr, local := t.TempDir(), t.TempDir()
+	me := uint32(os.Getuid()) // #nosec G115 -- a uid is never negative
+	if got := findProg([]string{usr, local}, "nmb-bot", me); got != filepath.Join(usr, "nmb-bot") {
+		t.Fatalf("none: %s", got)
+	}
+	p := filepath.Join(local, "nmb-bot")
+	if err := os.WriteFile(p, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findProg([]string{usr, local}, "nmb-bot", me); got != p {
+		t.Fatalf("local: %s", got)
+	}
+	if got := findProg([]string{usr, local}, "nmb-bot", me+1); got == p {
+		t.Fatal("another owner's program taken")
+	}
+	_ = os.Chmod(p, 0o757)
+	if got := findProg([]string{usr, local}, "nmb-bot", me); got == p {
+		t.Fatal("a program others may write taken")
+	}
+}
+
 // BOT-WEB: a stale request is not done, a repeated id is not done twice, and the token file
 // is dropped on every path, a refused request included.
 func TestStaleRepeatAndDrop(t *testing.T) {
@@ -211,44 +279,6 @@ func TestStaleRepeatAndDrop(t *testing.T) {
 }
 
 // BOT-WEB: pairing stops the bot, takes the one private sender that is not listed and wrote
-// after the request, adds it to the stored chats and starts the bot.
-func TestPairAddsNewest(t *testing.T) {
-	f := &fakeSys{loaded: true, active: "active", stored: true, chats: []int64{7},
-		pairOut: []string{"no private message waits\n", "id 7 seen 3 s ago (listed)\nid 50 seen 90 s ago\nid 42 seen 4 s ago\nid 9\nid 42 seen 4 s ago\n"}}
-	a, _, slept := bed(f)
-	r, _ := a.Run(want(t, Want{Action: ActPair}))
-	if r.Outcome != OutOK || r.Added != 1 || f.setLines[0] != "chat_ids = 7,42\n" || *slept != 1 {
-		t.Fatalf("%+v %q slept %d", r, f.setLines, *slept)
-	}
-	if !slices.Equal(f.calls, []string{"stop", "pair", "pair", "set", "restart"}) {
-		t.Fatalf("calls %v", f.calls)
-	}
-}
-
-// BOT-WEB: no message within the tries, four chats, or no token: nothing is written.
-func TestPairRefusals(t *testing.T) {
-	f := &fakeSys{loaded: true, active: "active", stored: true, chats: []int64{7}, pairOut: []string{"id 7 seen 1 s ago (listed)\nid 8 seen 9999 s ago\n"}}
-	a, _, _ := bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonNoMessage || len(f.setLines) != 0 || f.calls[len(f.calls)-1] != "start" {
-		t.Fatalf("no message: %+v %v", r, f.calls)
-	}
-	f = &fakeSys{loaded: true, stored: true, pairOut: []string{"id 42 seen 2 s ago\nid 43 seen 3 s ago\n"}}
-	a, _, _ = bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonNoMessage || len(f.setLines) != 0 {
-		t.Fatalf("two new senders: %+v", r)
-	}
-	f = &fakeSys{loaded: true, stored: true, chats: []int64{1, 2, 3, 4}}
-	a, _, _ = bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonChatsFull || len(f.calls) != 0 {
-		t.Fatalf("full: %+v", r)
-	}
-	f = &fakeSys{loaded: true}
-	a, _, _ = bed(f)
-	if r, _ := a.Run(want(t, Want{Action: ActPair})); r.Reason != ReasonNoToken || len(f.calls) != 0 {
-		t.Fatalf("no token: %+v", r)
-	}
-}
-
 // BOT-WEB: the test message and start need a chat; stop is plain.
 func TestTestStartStop(t *testing.T) {
 	f := &fakeSys{loaded: true, stored: true, chats: []int64{7, 8}, checkOut: "sent 1 of 2\n", checkErr: errors.New("exit 1")}
@@ -283,17 +313,19 @@ func TestMachineArgv(t *testing.T) {
 	var stdin [][]byte
 	m := Machine{Dir: t.TempDir(), Exec: func(in []byte, prog string, args ...string) ([]byte, error) {
 		got = append(got, prog+" "+strings.Join(args, " "))
-		stdin = append(stdin, in)
+		stdin = append(stdin, bytes.Clone(in))
 		return nil, nil
 	}}
 	_ = m.SetSecret([]byte("token = " + tok + "\n"))
-	_, _ = m.Pair()
+	_, _ = m.Pair("ABCD2345")
 	_, _ = m.Check()
+	_ = m.CheckToken([]byte(tok))
 	_ = m.Start()
 	_ = m.Stop()
-	wantArgv := []string{"/usr/bin/nmb-bot --set-secret", "/usr/bin/nmb-bot --pair", "/usr/bin/nmb-bot --check",
+	bp := botProg()
+	wantArgv := []string{bp + " --set-secret", bp + " --pair-code", bp + " --check", bp + " --check-token",
 		"/usr/bin/systemctl start -- nmb-bot.service", "/usr/bin/systemctl stop -- nmb-bot.service"}
-	if !slices.Equal(got, wantArgv) || !bytes.Contains(stdin[0], []byte(tok)) {
+	if !slices.Equal(got, wantArgv) || !bytes.Contains(stdin[0], []byte(tok)) || string(stdin[3]) != "token = "+tok+"\n" {
 		t.Fatalf("%q", got)
 	}
 	for _, a := range got {

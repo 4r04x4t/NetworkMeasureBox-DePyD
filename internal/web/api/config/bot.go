@@ -28,7 +28,7 @@ import (
 // BotKeys are the keys of the bot settings file, in the list's order.
 func BotKeys() []string {
 	return []string{"telegram.daily_report", "telegram.language", "telegram.name", "telegram.notify_speed", "telegram.summary_hour",
-		"telegram.alert_on_loss", "telegram.alert_on_latency", "telegram.alert_loss_threshold_pct", "telegram.alert_latency_threshold_ms",
+		"telegram.alert_on_loss", "telegram.alert_on_latency", "telegram.alert_loss_threshold_pct", "telegram.alert_latency_threshold_ms", "telegram.alert_jitter_threshold_ms",
 		"telegram.alert_on_flood"}
 }
 

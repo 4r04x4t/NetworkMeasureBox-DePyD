@@ -3,7 +3,6 @@
 package fulld
 
 import (
-	"os"
 	"path/filepath"
 
 	"nmb/internal/clock"
@@ -24,7 +23,7 @@ func (p Places) componentsArea(clk clock.Clock) area {
 		dir := filepath.Join(p.StateRoot, folderName, componentsFolder)
 		a, err := compweb.New(compweb.Deps{
 			Report: func() (components.Report, error) { return components.ReadReport("/") },
-			Helper: func() bool { fi, err := os.Stat(components.StateDir); return err == nil && fi.IsDir() },
+			Helper: helperAt(components.StateDir, "nmb-components-apply"),
 			Write:  func(b []byte) error { return writeWant(dir, b) },
 			Random: kernrand.Read, Now: clk.Wall, Audit: gp.Audit})
 		if err != nil {

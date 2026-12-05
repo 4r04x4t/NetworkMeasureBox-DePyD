@@ -20,11 +20,11 @@ import (
 )
 
 // M04C-R10: speedRun gives iPerf3 and the set with LibreSpeed and Fast.com, made from the settings, with its
-// bounds from the engine package; iPerf3's resolver stays as it was (nil); names resolve
-// through resolv.conf's servers and none is an error.
+// bounds from the engine package; iPerf3's resolver is set (LOGFIX 7c: nil made every named
+// server dns_failed); names resolve through resolv.conf's servers and none is an error.
 func TestSpeedRunWiresEngineSet(t *testing.T) {
 	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{}, nil)
-	if rd.Engine == nil || rd.Resolve != nil || len(rd.General.Engines) != 5 || rd.General.Lookup == nil {
+	if rd.Engine == nil || rd.Resolve == nil || len(rd.General.Engines) != 5 || rd.General.Lookup == nil {
 		t.Fatalf("deps %+v", rd)
 	}
 	if r := rd.General.Engines[0]; r.Code != rtr.Code || r.Version != rtr.EngineVersion {

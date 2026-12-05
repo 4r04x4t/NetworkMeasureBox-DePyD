@@ -42,7 +42,10 @@ type fakeEdge struct {
 	tls      *tls.Config
 	progress chan struct{}
 	dlCap    int64 // bytes of one __down answer at most (keep-alive repeats)
-	meta     string
+	// shrink, when > 0, divides every __down length before dlCap (a line scaled down for the
+	// fake clock, request lengths kept in proportion).
+	shrink int64
+	meta   string
 	// answer, when set, replaces the default answer of a request; it returns the raw head
 	// (status line and headers, without the final blank line), whether to answer at all
 	// normally (false: the default is used) and whether to close.
@@ -52,6 +55,9 @@ type fakeEdge struct {
 	// stall, when it says so, sends 64 KiB of the answer and then nothing until the client
 	// closes the connection (a stalled stream).
 	stall func(conn, req int) bool
+	// silent, when it says so, sends nothing at all, not even the head, until the client closes
+	// (the Pi's ISP edge with a 3rd and 4th connection, live 2026-12-05).
+	silent func(conn, req int) bool
 	// slowUp, when > 0, reads an upload body at most that many bytes per progress tick.
 	mu      sync.Mutex
 	reqs    []fakeReq
@@ -233,6 +239,9 @@ func (s *fakeEdge) respond(w *bufio.Writer, rq fakeReq, connNo, reqNo int) bool 
 	switch path {
 	case "/__down":
 		n, _ := strconv.ParseInt(strings.TrimPrefix(query, "bytes="), 10, 64)
+		if s.shrink > 0 && n > 0 {
+			n = max(n/s.shrink, 1)
+		}
 		return s.down(w, min(n, s.dlCap), connNo, reqNo)
 	case "/__up":
 		_, _ = w.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
@@ -246,6 +255,11 @@ func (s *fakeEdge) respond(w *bufio.Writer, rq fakeReq, connNo, reqNo int) bool 
 }
 
 func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
+	if s.silent != nil && n > 0 && s.silent(connNo, reqNo) {
+		s.exempt(connNo)
+		<-s.done
+		return false
+	}
 	meta := ""
 	if n == 0 {
 		meta = s.meta
@@ -266,6 +280,11 @@ func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
 	if s.cut != nil {
 		limit = s.cut(connNo, reqNo)
 	}
+	return s.body(w, n, limit, connNo)
+}
+
+// body writes n bytes of a __down answer; limit >= 0 cuts the connection after that many.
+func (s *fakeEdge) body(w *bufio.Writer, n, limit int64, connNo int) bool {
 	chunk := make([]byte, sockBuf)
 	for sent := int64(0); sent < n; {
 		k := min(int64(len(chunk)), n-sent)

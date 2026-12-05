@@ -3,26 +3,29 @@
 package cloudflare
 
 import (
-	"strings"
+	"context"
 	"testing"
+	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/speed"
 )
 
-// Stall (brief 4.2 stall_timeout): a stream that gets no byte for 5 s is dropped as "stall"
-// and reconnects; the run still measures.
+// Stall (brief 4.2 stall_timeout, 15 s since the owner's decision of 2026-12-05): a stream
+// that gets no byte for longer than the phase is not cut inside it, but its silent time counts
+// as uncovered; the other streams still carry the window (owner, 2026-12-05: Python's shape).
 func TestStallTimeout(t *testing.T) {
+	if stallTimeout != 15*time.Second || headTimeout != 15*time.Second {
+		t.Fatalf("timeouts %v %v, want 15 s (owner, 2026-12-05)", stallTimeout, headTimeout)
+	}
 	b := newBed(t)
 	b.step = 50_000_000 // 50 ms
 	b.edge.stall = func(conn, req int) bool { return conn == 2+idleSamples && req == 0 }
 	req := b.request()
 	req.Plan.Direction = speed.DirectionDown
 	res := b.run(req)
-	if !strings.Contains(strings.Join(b.logged(), ","), "cloudflare_stream_dropped:stall") {
-		t.Fatalf("no stall drop: %v %s", b.logged(), res.RawJSON)
-	}
-	if res.DownBps == nil && res.Reason != ReasonStreamLoss {
-		t.Fatalf("reason %q", res.Reason)
+	if res.DownBps == nil || res.Reason != "" { // the other three streams carry the window (Python's shape)
+		t.Fatalf("reason %q %s", res.Reason, res.RawJSON)
 	}
 }
 
@@ -71,5 +74,46 @@ func TestEstimateBytes(t *testing.T) {
 	}
 	if EstimateBytes(^uint64(0), 1, 1) != ^uint64(0) {
 		t.Fatal("no saturation")
+	}
+}
+
+// LOGFIX (live on the Pi, 2026-12-05): the edge never answers the 3rd and 4th concurrent
+// download connection. The two live streams carry the window: ok, with their speed.
+func TestTwoOfFourSilent(t *testing.T) {
+	b := newBed(t)
+	b.edge.silent = func(conn, _ int) bool { return conn >= 2+idleSamples+2 && conn < 2+idleSamples+4 }
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	res := b.run(req)
+	if res.DownBps == nil || res.Reason != "" {
+		t.Fatalf("reason %q %s", res.Reason, res.RawJSON)
+	}
+}
+
+// LOGFIX (the Pi's partial row of 2026-12-05): one stream never started, two lost 1.9 s and
+// 1.2 s between requests, one lost the whole window; together they carried more than a window:
+// a measured download. All four nearly lost: stream_loss.
+func TestCoverageSummedOverStreams(t *testing.T) {
+	base := clock.New(nil, nil).Mono()
+	to := base.Add(6 * time.Second)
+	mk := func(gapNs ...time.Duration) *stream {
+		st := &stream{from: base, to: to}
+		at := base
+		for _, g := range gapNs {
+			st.gaps = append(st.gaps, gap{start: at, end: at.Add(g)})
+			at = at.Add(g + time.Second)
+		}
+		return st
+	}
+	judge := func(streams ...*stream) speed.Reason {
+		res := &dirResult{down: true, streams: streams, windowNs: uint64(6 * time.Second), bytes: 506_361_288}
+		(&run{req: &speed.Request{}}).judge(context.Background(), res)
+		return res.reason
+	}
+	if r := judge(mk(6*time.Second), mk(1923*time.Millisecond), mk(1163*time.Millisecond), mk(6*time.Second)); r != "" {
+		t.Fatalf("the Pi's live shape: %q", r)
+	}
+	if r := judge(mk(6*time.Second), mk(5*time.Second), mk(5*time.Second), mk(6*time.Second)); r != ReasonStreamLoss {
+		t.Fatalf("two seconds of four streams: %q", r)
 	}
 }

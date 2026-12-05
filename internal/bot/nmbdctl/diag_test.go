@@ -33,3 +33,18 @@ func TestDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+// LLMB: /ai and /llm take diag.llm's file only under the summary's fixed name.
+func TestLLM(t *testing.T) {
+	body := "# summary\n"
+	sum := sha256.Sum256([]byte(body))
+	part := answer(VerbReportPart, fmt.Sprintf(`{"data":%q,"last":true}`, base64.StdEncoding.EncodeToString([]byte(body))), nil)
+	for name, ok := range map[string]bool{"nmb-llm-summary.md": true, "nmb-diagnostics.md": false, "../nmb-llm-summary.md": false} {
+		made := fmt.Sprintf(`{"token":"0123456789abcdef0123456789abcdef","name":%q,"size":%d,"sha256":"%s"}`, name, len(body), hex.EncodeToString(sum[:]))
+		l, ctx := start(t, answer(VerbLLM, made, nil), part)
+		data, got, err := l.LLM(ctx)
+		if ok != (err == nil) || (ok && (string(data) != body || got != name)) {
+			t.Errorf("%s: %q %q %v", name, data, got, err)
+		}
+	}
+}

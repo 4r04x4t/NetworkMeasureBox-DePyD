@@ -212,7 +212,7 @@ func (dm *daemon) generalTick() {
 		dm.generalListen()
 	}
 	lines, dropped := g.takeAudits()
-	for _, l := range lines {
+	for _, l := range append(lines, dm.notes.take()...) {
 		dm.log.emit(l)
 	}
 	if dropped > 0 {

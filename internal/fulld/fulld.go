@@ -102,6 +102,7 @@ type Places struct {
 	fo  *ooklaFO    // the Ookla failover state (OOKLA-FAILOVER); nil: none
 	dyn *dyndnsLive // the running DynDNS updater, for the bot's dyndns.status (BOTP); nil: none
 	md  *diagLive   // the diagnostics Markdown of the web area, for the bot's /diag (GAPS-4)
+	llm *llmLive    // the AI summary, for the web route and the bot's /ai and /llm (LLMB)
 	rl  *remoteLive // the remote log sink and maintenance mode (AUDIT-2); nil: none; nil: none
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
@@ -109,6 +110,10 @@ type Places struct {
 	// AddonsRoot is the folder of the shipped add-on files (<lib>/addons; package ADDONS-FIX);
 	// "": none are offered.
 	AddonsRoot string
+	// ServiceSockets: the "This box" card and the diagnostics dial the services' control
+	// sockets (System sets it). Off in tests: a test run on an installed box would dial the
+	// real sockets as an unlisted user and be logged as a refused peer (package LOGFIX item 2).
+	ServiceSockets bool
 	// Links: the daemon watches the kernel's links, addresses and routes (N-01b; record members
 	// net_*, web area links.list) and nmbd --status adds its links section. Off in tests that
 	// must not read the machine's links.
@@ -209,6 +214,7 @@ func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 	p.fo = newFailover(p.stateOpener(), lg) // the Ookla failover (OOKLA-FAILOVER), shared by the runner and the page
 	p.dyn = &dyndnsLive{}                   // shared by the DynDNS area and the bot's summary (BOTP)
 	p.md = &diagLive{}                      // shared by the diagnostics area and the bot's /diag (GAPS-4)
+	p.llm = &llmLive{}                      // shared by the diagnostics area and the bot's /ai and /llm (LLMB)
 	p.rl = &remoteLive{}                    // started by the collector area, used by the maintenance area (AUDIT-2)
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
@@ -348,8 +354,10 @@ func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener, fo *ookla
 	if err != nil {
 		return routerd.RunDeps{}
 	}
+	links := runner.SysLinks{Src: netx.SystemSources()}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state, fo)}
+		Links: links, Resolve: routedResolve(lookup(netx.SystemSources()), links.Route), // LOGFIX 7c: was unset
+		General: engineSet(read, netx.SystemSources(), state, fo)}
 }
 
 // GeneralLimits are the iPerf3 engine's limits on the general build: the brief's limits for the

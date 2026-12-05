@@ -5,6 +5,7 @@ package nmbcli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -94,6 +95,11 @@ func planFor(c call) webPlan {
 		return webPlan{paths: p, print: showScreen}
 	case "api":
 		return one(c.arg)
+	case "llm":
+		if c.arg == "fresh" {
+			return webPlan{paths: []string{"/api/dev/llm.md?fresh=1"}, print: showLLM}
+		}
+		return webPlan{paths: []string{"/api/dev/llm.md"}, print: showLLM}
 	}
 	return one(map[string]string{
 		"status": "/api/status", "speed results": "/api/speed/results", "outages": "/api/outages",
@@ -270,4 +276,48 @@ func oneLine(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// showLLM prints the AI summary's Markdown (the answer's JSON as it came with --json).
+func showLLM(d Deps, c call, bodies [][]byte) int {
+	var doc struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(bodies[0], &doc) != nil || doc.Text == "" {
+		return refuseAnswer(d, c)
+	}
+	if c.json {
+		_, _ = d.Stdout.Write(append(bytes.TrimSpace(bodies[0]), '\n'))
+		return ExitOK
+	}
+	_, _ = io.WriteString(d.Stdout, doc.Text)
+	return ExitOK
+}
+
+// llmViaSocket is root's llm: nmbd makes a fresh summary (diag.llm) and the text is printed; with
+// --json as the web route's {name, text}. Without the socket it refuses, never prints nothing.
+func llmViaSocket(d Deps, c call) int {
+	if d.Socket.LLM == nil {
+		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: llm: refused: nmbd's control socket is not wired here (use --web)\n")
+		return ExitFailure
+	}
+	text, err := d.Socket.LLM()
+	if err != nil || len(text) == 0 {
+		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: llm: refused: %v\n", orNoText(err))
+		return ExitFailure
+	}
+	if c.json {
+		b, _ := json.Marshal(map[string]string{"name": "nmb-llm-summary.md", "text": string(text)})
+		_, _ = d.Stdout.Write(append(b, '\n'))
+		return ExitOK
+	}
+	_, _ = d.Stdout.Write(text)
+	return ExitOK
+}
+
+func orNoText(err error) error {
+	if err == nil {
+		return errors.New("the daemon gave an empty summary")
+	}
+	return err
 }

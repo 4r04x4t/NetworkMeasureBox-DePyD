@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"nmb/internal/ipc/peercred"
 	"slices"
 	"strings"
 	"syscall"
@@ -95,7 +96,7 @@ func (s *Server) handle(c *net.UnixConn) {
 	g := s.grantOf(uid, ok)
 	if !g.any() {
 		if s.Logf != nil {
-			s.Logf("netd_peer_refused")
+			s.Logf(peercred.Refusal("netd_peer_refused", c, peercred.ProcComm))
 		}
 		return
 	}

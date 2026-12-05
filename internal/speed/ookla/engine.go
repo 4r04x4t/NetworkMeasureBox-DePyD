@@ -57,11 +57,29 @@ const (
 	ReasonEngineError    speed.Reason = "engine_error"
 )
 
+// Reasons of an engine that may not start (the runner's error row; LOGFIX 7b: before, both were
+// the generic engine_config).
+const (
+	ReasonTermsNotAccepted speed.Reason = "ookla_terms_not_accepted"
+	ReasonNotInstalled     speed.Reason = "ookla_not_installed"
+)
+
+// startError is a refusal to start with its row reason.
+type startError struct {
+	reason speed.Reason
+	text   string
+}
+
+func (e *startError) Error() string { return e.text }
+
+// ConfigReason is the reason of the row the runner writes for it.
+func (e *startError) ConfigReason() speed.Reason { return e.reason }
+
 // ErrTermsRequired means no valid acceptance for the installed program (4.1); nothing starts.
-var ErrTermsRequired = errors.New("ookla: the owner's acceptance for this program version is required")
+var ErrTermsRequired error = &startError{ReasonTermsNotAccepted, "ookla: the owner's acceptance for this program version is required"}
 
 // ErrUnavailable means no program, an unpinned one or one whose hash does not match (4.1, 4.2).
-var ErrUnavailable = errors.New("ookla: the program is not installed or not verified")
+var ErrUnavailable error = &startError{ReasonNotInstalled, "ookla: the program is not installed or not verified"}
 
 // Install is the install record of the program (4.2): where it is, its version, the SHA-256
 // of the archive it came from (one of the pins) and of the program file, taken at install.
@@ -102,11 +120,11 @@ type Engine struct {
 // New returns the engine, or ErrTermsRequired / ErrUnavailable when it may not start at all
 // (the runner then writes its engine_config row; no program starts, no Ookla address is asked).
 func New(d Deps) (*Engine, error) {
+	if err := checkInstall(d.Install); err != nil {
+		return nil, err // first: an acceptance cannot be valid for a program that is not there
+	}
 	if !d.Acceptance.ValidFor(d.Install) {
 		return nil, ErrTermsRequired
-	}
-	if err := checkInstall(d.Install); err != nil {
-		return nil, err
 	}
 	if d.Addrs == nil || d.Exec == nil {
 		return nil, errors.New("ookla: Addrs and Exec are required")

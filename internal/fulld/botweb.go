@@ -37,7 +37,7 @@ func (p Places) botWebArea(clk clock.Clock) area {
 		a, err := botweb.New(botweb.Deps{
 			Status:  func() (botact.Status, error) { return botact.ReadStatus(botact.StateDir) },
 			Result:  func() (botact.Result, error) { return botact.ReadResult(botact.StateDir) },
-			Helper:  func() bool { fi, err := os.Stat(botact.StateDir); return err == nil && fi.IsDir() },
+			Helper:  helperAt(botact.StateDir, "nmb-botact-apply"),
 			Write:   func(b []byte) error { return writeWant(dir, b) },
 			Stage:   func(b []byte) error { return writeIn(dir, botact.TokenName, b) },
 			Unstage: func() { _ = os.Remove(filepath.Join(dir, botact.TokenName)) },

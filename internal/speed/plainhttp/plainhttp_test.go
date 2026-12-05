@@ -110,7 +110,14 @@ func TestRequestBytesGolden(t *testing.T) {
 	if err != nil || b.String() != want {
 		t.Fatalf("got %q %v", b.String(), err)
 	}
+	b.Reset() // the page headers are written only when set, and checked like every field
+	err = WriteRequest(&b, Request{Method: "GET", Host: "h", Target: "/", UserAgent: "u", Referer: "https://h/", Origin: "https://h"})
+	if err != nil || !strings.Contains(b.String(), "Referer: https://h/\r\nOrigin: https://h\r\n") {
+		t.Fatalf("page headers %q %v", b.String(), err)
+	}
 	for _, r := range []Request{
+		{Method: "GET", Host: "speed.example", Target: "/", UserAgent: "u", Referer: "a\r\nEvil: 1"},
+		{Method: "GET", Host: "speed.example", Target: "/", UserAgent: "u", Origin: "a b"},
 		{Method: "GET", Host: "speed.example", Target: "/x\r\nEvil: 1", UserAgent: "u"},
 		{Method: "GET", Host: "a b", Target: "/", UserAgent: "u"},
 		{Method: "GET", Host: "speed.example", Target: "x", UserAgent: "u"},

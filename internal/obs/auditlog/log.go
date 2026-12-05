@@ -103,11 +103,8 @@ func Open(dir string, d Deps) (*Log, error) {
 	if d.KeepMax <= 0 {
 		d.KeepMax = KeepMax
 	}
-	if err := os.Mkdir(dir, dirMode); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, fmt.Errorf("auditlog: make folder: %w", err)
-	}
-	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() || fi.Mode().Perm()&0o077 != 0 {
-		return nil, errors.New("auditlog: the folder is not a private folder")
+	if err := ensureFolder(dir); err != nil {
+		return nil, err
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -121,6 +118,26 @@ func Open(dir string, d Deps) (*Log, error) {
 		}
 	}
 	return l, nil
+}
+
+// ErrFolder is a chain folder that is missing and cannot be made, or is not a private folder.
+var ErrFolder = errors.New("auditlog: the folder is missing or not a private folder")
+
+// ensureFolder checks that dir is a private folder, and makes it only when it is missing. The
+// shipped unit makes it (StateDirectory= nmbd/audit) because nmbd's seccomp filter has no
+// mkdirat: asking for an existing folder would be refused before the kernel saw it exists.
+func ensureFolder(dir string) error {
+	fi, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.Mkdir(dir, dirMode); err != nil { // 0700 under any umask: private
+			return errors.Join(ErrFolder, err)
+		}
+		return nil
+	}
+	if err != nil || !fi.IsDir() || fi.Mode().Perm()&0o077 != 0 {
+		return errors.Join(ErrFolder, err)
+	}
+	return nil
 }
 
 // Close closes the folder.

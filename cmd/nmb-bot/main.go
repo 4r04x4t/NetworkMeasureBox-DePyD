@@ -47,12 +47,14 @@ type system struct {
 	clearSecret command
 	pair        command
 	check       command
+	checkToken  command // nil in the router build: no such option there
+	pairCode    command // the same
 }
 
 // machine is the real system.
 func machine() system {
 	return system{build: debug.ReadBuildInfo, daemon: startDaemon, setSecret: startSetSecret, clearSecret: startClearSecret,
-		pair: startPair, check: startCheck}
+		pair: startPair, check: startCheck, checkToken: checkTokenMode, pairCode: pairCodeMode}
 }
 
 // errUse is the one usage error. It names no argument: an argument that is not an option of
@@ -66,7 +68,7 @@ func entry(sys system, args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr)
 	}
 	modes := map[string]command{"--daemon": sys.daemon, "--set-secret": sys.setSecret, "--clear-secret": sys.clearSecret,
-		"--pair": sys.pair, "--check": sys.check}
+		"--pair": sys.pair, "--check": sys.check, "--check-token": sys.checkToken, "--pair-code": sys.pairCode}
 	switch arg := args[0]; arg {
 	case "-h", "--help", "-help":
 		return write(stdout, stderr, usage)

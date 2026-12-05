@@ -31,7 +31,7 @@ function build() {
     c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip')].forEach((h, i) => {
     head.appendChild(c.el('th', NUMS.includes(i) ? 'num' : '', h));
   });
-  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), paused: c.el('section', 'card'), skipped: c.el('p', 'muted'),
+  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), gate: c.el('p', 'muted'), paused: c.el('section', 'card'), skipped: c.el('p', 'muted'),
     start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('page.settings.title')),
     more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null,
     detail: c.el('section', 'card'), detailList: c.el('dl', 'kv') };
@@ -60,7 +60,7 @@ function build() {
   c.show(n.skipped, false);
   c.show(n.paused, false);
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
-  c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, n.paused, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
+  c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, n.gate, n.paused, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
     c.add(c.el('label', '', c.t('speed.filter')), n.filter), c.el('p', 'hint', c.t('speed.detail_hint')),
     c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more), n.detail, c.exportCard([[c.t('export.speed_csv'), '/api/report/csv/speed', true], [c.t('export.speed_detailed_csv'), '/api/report/csv/speed_detailed', true], [c.t('export.speedlog_open'), '/api/report/speedlog', false],
     [c.t('export.speedlog_download'), '/api/report/speedlog', 'dl']]));
@@ -298,6 +298,22 @@ async function clearPause(engine, b) {
   }
 }
 
+// gate: the traffic gate's line (LOGFIX 6)
+async function gate() {
+  const mine = c;
+  let a;
+  try {
+    a = obj(await c.api('/api/automation'));
+  } catch (e) {
+    return;
+  }
+  if (c !== mine || !n || !a) return;
+  const g = obj(a.gate);
+  const line = g && g.state && g.state !== 'off' ? gateLine(g) : '';
+  c.bind(n.gate, line);
+  c.show(n.gate, Boolean(line));
+}
+
 // speedTopic: {job, latest, paused}; a latest row with a new id reloads the first page.
 function speedTopic(v) {
   showJob(v.job);
@@ -306,6 +322,15 @@ function speedTopic(v) {
   const id = latest && Number.isInteger(latest.id) ? latest.id : null;
   if (id !== null && latestId !== null && id !== latestId) load(true);
   if (id !== null) latestId = id;
+}
+
+// gateLine: the traffic gate's line (LOGFIX 6)
+function gateLine(g) {
+  const f = (v) => (Number.isFinite(v) ? v : '?'), k = g.last_skip_ts;
+  const p = { kbps: f(g.effective_kbps), rate: f((g.last || {}).rate_kbps) };
+  const s = g.state === 'waiting' ? c.t('speed.gate_waiting', p) : g.state === 'idle' ? c.t('speed.gate_idle', p)
+    : g.state === 'busy' ? c.t('speed.gate_busy', p) : '';
+  return s && s + (k > 0 ? ' · ' + c.t('speed.gate_last_skip', { time: c.fmt.time(k) }) : '');
 }
 
 export default {
@@ -318,6 +343,7 @@ export default {
     measuring = false;
     build();
     load(true);
+    gate();
   },
   update(topic, v) {
     if (!n || !v || typeof v !== 'object') return;

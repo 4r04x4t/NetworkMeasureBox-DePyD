@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"nmb/internal/ipc/peercred"
 	"os"
 	"slices"
 	"syscall"
@@ -68,7 +69,7 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	uid, ok := peerUID(c)
 	peer, botPeer := ok && slices.Contains(s.PeerUIDs, uid), ok && slices.Contains(s.BotUIDs, uid)
 	if !peer && !botPeer {
-		s.Svc.log("wg_peer_refused")
+		s.Svc.log(peercred.Refusal("wg_peer_refused", c, peercred.ProcComm))
 		return
 	}
 	clk := s.Clock

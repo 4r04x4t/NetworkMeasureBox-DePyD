@@ -1361,3 +1361,6 @@ Waiting: the rest of M, N, R, S, U, P.
 
 ## 2026-12-05 (2)
 Squash of int/5 b28419c2: collector self-test fixes, follow-ups (conflict prune, Wi-Fi share), hermetic 202->54, nmb-cli parity, GAPS-4/5 (cert state, bot diag, storage guard, UPnP WAN, drivers, SMTP mail), collector log+audit intake and box audit writer/sink. Installed on .199, .220, VPS.
+
+## 2026-12-05 (3)
+Squash of int/5 8e017a00: Telegram helper/pairing/credential fixes and owner-confirmed pairing, gap list, report mail, storage guard, drivers, UPnP WAN, LLM summary (Python bundle port), collector log/audit intake and box audit chain, log faults (audit dir, peer refusals, boot id), traffic gate display, nmb-cli terms/llm, speed engine fixes (Cloudflare per Python, iPerf3 resolver, Ookla reasons), SELinux label step. Installed on Pi and VPS; laptop off since the Cloudflare round.

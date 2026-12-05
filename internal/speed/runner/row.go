@@ -106,12 +106,28 @@ func (r *Runner) abortRow(j *job, host string, ts int64, m0 clock.Mono, reason s
 // skipRow stores the row of a run that did not start (M-04 3.6.2): skipped, the reason, the
 // facts only. host "" is a job-wide skip (busy).
 func (r *Runner) skipRow(j *job, host string, reason speed.Reason) {
+	r.skipRowAs(j, host, reason, statusSkipped)
+}
+
+// skipRowAs is skipRow with the status the summary shows.
+func (r *Runner) skipRowAs(j *job, host string, reason speed.Reason, shown string) {
 	ts := r.o.Clock.Wall().UnixMilli()
 	row := r.baseRow(j, rowBase{host: host, ts: ts}, statusSkipped, reason)
 	row.DurationMs = nil
-	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
+	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: shown, ReasonCode: string(reason)}
 	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, nil, false))
-	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusSkipped, reason: reason})
+	r.addRow(j, sum, lastResult{known: true, ts: ts, status: shown, reason: reason})
+}
+
+// errorRow stores the row of an engine that could not start for a reason of the box's own
+// configuration: error, the reason, the facts only.
+func (r *Runner) errorRow(j *job, reason speed.Reason) {
+	ts := r.o.Clock.Wall().UnixMilli()
+	row := r.baseRow(j, rowBase{ts: ts}, statusError, reason)
+	row.DurationMs = nil
+	sum := RowSummary{Engine: r.codeOf(j), Status: statusError, ReasonCode: string(reason)}
+	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, nil, false))
+	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusError, reason: reason})
 }
 
 // noRow records a reason that writes no row (M-04 3.6.4): the job's summary and the status only.

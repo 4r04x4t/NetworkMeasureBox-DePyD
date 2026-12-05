@@ -245,7 +245,6 @@
     },
     {
       "id": "telegram",
-      "shell_texts": true,
       "path": "/system/telegram",
       "title_key": "page.telegram.title",
       "label_key": "page.telegram.title",

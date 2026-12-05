@@ -37,7 +37,7 @@ func madeUp() Places {
 // it off, so they never read the machine's links).
 func madeUpSystem() Places {
 	p := madeUp()
-	p.Links = true
+	p.Links, p.ServiceSockets = true, true
 	return p
 }
 
@@ -304,7 +304,7 @@ var valueNames = []string{"BotComponent", "ClockSyncSource", "ClockSynced", "Com
 	// (package S-02w), values the body gives the builder
 	"GeneralParts", "GeneralServer", "HistorySink", "NewBootSource", "OutageConfig", "OutageReader", "PeerTable", "ProbeConfig", "ReadMemory",
 	"RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps", "Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps",
-	"StatusFeed", "VerbBotSettings", "VerbDiag", "VerbReport", "VerbReportPart", "WebDeps", "WebSettings"}
+	"StatusFeed", "VerbBotSettings", "VerbDiag", "VerbLLM", "VerbReport", "VerbReportPart", "WebDeps", "WebSettings"}
 
 // Brief B1, 8 (no way around the filter): the product files of this package name only values
 // of package routerd, never an entry of the daemon or a client, and do not import package

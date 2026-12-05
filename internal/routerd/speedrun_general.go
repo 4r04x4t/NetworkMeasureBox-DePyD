@@ -40,6 +40,10 @@ func autoDetails(st runner.Status) []status.Member {
 		add("speed_sched_cron_missed", int64(min(st.CronMissed, math.MaxInt64))) // #nosec G115 -- bounded
 	}
 	if g := st.Gate; g.Known {
+		add("speed_gate", g.State) // LOGFIX 6: waiting, idle, busy or unknown
+		if g.LastGatedTS > 0 {
+			add("speed_gate_last_skip_ts", g.LastGatedTS)
+		}
 		add("speed_gate_ts", g.TS)
 		add("speed_gate_threshold_kbps", g.ThresholdKbps)
 		add("speed_gate_basis", g.Basis)

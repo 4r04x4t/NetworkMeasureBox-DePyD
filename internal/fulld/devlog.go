@@ -18,6 +18,7 @@ import (
 	"nmb/internal/netdsvc"
 	"nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
+	"nmb/internal/report/llmbundle"
 	"nmb/internal/routerd"
 	"nmb/internal/web/api/devlog"
 	"nmb/internal/web/server"
@@ -76,11 +77,16 @@ func (p Places) devlogArea(clk clock.Clock) area {
 			}})
 		sources = append(sources, p.moreSources(clk, bound)...)
 		a, err := devlog.New(p.devlogDeps(clk, gp, sources))
-		if err == nil {
-			p.md.set(a.Markdown) // the bot's /diag (package GAPS-4)
-			err = a.Register(srv)
+		if err != nil {
+			return err
 		}
-		return err
+		p.md.set(a.Markdown) // the bot's /diag (package GAPS-4)
+		b, err := llmbundle.New(p.llmDeps(clk, gp.Runner, historyOf(gp), netdDial, a.Warnings))
+		if err != nil {
+			return err
+		}
+		p.llm.setBuilder(b) // the AI summary of the web route and the bot's /ai and /llm (LLMB)
+		return a.Register(srv)
 	}
 }
 
@@ -89,7 +95,7 @@ func (p Places) devlogDeps(clk clock.Clock, gp routerd.GeneralParts, sources []d
 	src := p.speedconfSource()
 	return devlog.Deps{Sources: sources, Audit: gp.Audit, Now: clk.Wall,
 		Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(gp.Clock), MD: p.mdParts(gp.Store),
-		MaxMinutes: func() int { return speedconf.DebugTTLMin(src) },
+		MaxMinutes: func() int { return speedconf.DebugTTLMin(src) }, LLM: p.llmText,
 		Facts: func(context.Context) map[string]any {
 			return map[string]any{"version": Identity(debug.ReadBuildInfo), "go": runtime.Version(),
 				"arch": runtime.GOARCH, "os": runtime.GOOS, "profile": ProfileName}

@@ -194,6 +194,24 @@ func startClearSecret(stdout, stderr io.Writer) int {
 func startPair(stdout, stderr io.Writer) int  { return general.Pair(rootCommand(stdout, stderr)) }
 func startCheck(stdout, stderr io.Writer) int { return general.Check(rootCommand(stdout, stderr)) }
 
+// checkTokenMode is --check-token (package BOT-LIVE): the web page's root helper asks Telegram
+// (getMe) about a new token on standard input before storing it.
+var checkTokenMode command = startCheckToken
+
+// pairCodeMode is --pair-code (package BOT-LIVE): the senders of the owner's one-time code only.
+var pairCodeMode command = startPairCode
+
+func startPairCode(stdout, stderr io.Writer) int {
+	return general.PairCode(rootCommand(stdout, stderr), os.Stdin)
+}
+
+func startCheckToken(stdout, stderr io.Writer) int {
+	clk := clock.New(nmbdlink.NewBootSource(), nil)
+	return general.CheckToken(general.TokenCheck{In: os.Stdin, Lock: lock,
+		API:   func(t secret.Token) general.MeAPI { return tgapi.New(clk, t, userAgent) },
+		Clock: clk, Stdout: stdout, Stderr: stderr})
+}
+
 func rootCommand(stdout, stderr io.Writer) general.Command {
 	clk := clock.New(nmbdlink.NewBootSource(), nil)
 	return general.Command{

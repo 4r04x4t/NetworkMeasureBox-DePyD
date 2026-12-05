@@ -52,7 +52,23 @@ type GateStatus struct {
 	ConfiguredPct    float64
 	ConfiguredKbps   int64
 	ContractDownMbps float64
+	// State is the gate now (LOGFIX 6): GateStateWaiting while a scheduled job samples the
+	// link, then idle, busy (the job was skipped) or unknown (the counters could not be read).
+	State string
+	Link  string // the link sampled
 }
+
+// States of the gate (GateStatus.State).
+const (
+	GateStateWaiting = "waiting"
+	GateStateIdle    = "idle"
+	GateStateBusy    = "busy"
+	GateStateUnknown = "unknown"
+)
+
+// gateLogEvery: each gate event is logged at most once in this time (the schedule's jobs are
+// minutes apart; a short schedule would otherwise fill the log).
+const gateLogEvery = time.Minute
 
 // Threshold is the gate's threshold in kb/s and its basis; ok false when the gate is off.
 func (g Gate) Threshold() (kbps int64, basis string, ok bool) {
@@ -69,31 +85,82 @@ func (g Gate) Threshold() (kbps int64, basis string, ok bool) {
 	return 0, "", false
 }
 
-// gated samples the link of a scheduled job and reports whether the job is to be skipped.
+// gated samples the link of a scheduled job and reports whether the job is to be skipped. Each
+// step is logged (gate_wait_start, gate_idle, gate_busy_skip; Python traffic_gate.py logged the
+// wait, its outcome and the rates) and shown in the status while it lasts.
 func (r *Runner) gated(j *job) bool {
 	g := r.autoOf().Gate
 	limit, basis, on := g.Threshold()
 	if j.origin != budget.OriginScheduled || !on {
 		return false
 	}
+	link := ""
+	if t, _, ok := r.defaultLink(); ok {
+		link = t.link
+	}
 	st := GateStatus{Known: true, TS: r.o.Clock.Wall().UnixMilli(), ThresholdKbps: limit, Basis: basis,
-		Mode: g.Mode, ConfiguredPct: g.Percent, ConfiguredKbps: g.Kbps, ContractDownMbps: g.ContractDownMbps}
+		Mode: g.Mode, ConfiguredPct: g.Percent, ConfiguredKbps: g.Kbps, ContractDownMbps: g.ContractDownMbps,
+		State: GateStateWaiting, Link: link}
+	r.setGate(st, false)
+	r.gateLog("gate_wait_start", kv{"iface", link}, kv{"threshold_kbps", limit}, kv{"mode", g.Mode})
+	m0 := r.o.Clock.Mono()
 	rate, ok := r.sampleRate(j)
 	if j.ctx.Err() != nil {
 		return false
 	}
 	st.RateKbps, st.Unreadable = rate, !ok
 	st.Gated = ok && rate > limit
+	st.State = gateState(ok, st.Gated)
+	r.setGate(st, st.Gated)
+	switch st.State {
+	case GateStateBusy:
+		r.gateLog("gate_busy_skip", kv{"iface", link}, kv{"rate_kbps", rate}, kv{"threshold_kbps", limit}, kv{"engine", r.codeOf(j)})
+	case GateStateIdle:
+		r.gateLog("gate_idle", kv{"waited_s", int64(r.o.Clock.Mono().Sub(m0) / time.Second)}, kv{"rate_kbps", rate})
+	}
+	return st.Gated
+}
+
+func gateState(readable, gated bool) string {
+	switch {
+	case !readable:
+		return GateStateUnknown
+	case gated:
+		return GateStateBusy
+	}
+	return GateStateIdle
+}
+
+// setGate stores the gate's state, carrying the totals; gated counts a skip now.
+func (r *Runner) setGate(st GateStatus, gated bool) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	prev := r.gen.gate
 	st.GatedTotal, st.LastGatedTS = prev.GatedTotal, prev.LastGatedTS
-	if st.Gated {
+	if gated {
 		st.GatedTotal++
 		st.LastGatedTS = st.TS
 	}
 	r.gen.gate = st
+}
+
+// gateLog queues one gate line, at most one per event in gateLogEvery.
+func (r *Runner) gateLog(event string, values ...kv) {
+	key := "log|" + event
+	now := r.o.Clock.Mono()
+	r.mu.Lock()
+	if r.gen.configNotes == nil {
+		r.gen.configNotes = map[string]clock.Mono{}
+	}
+	last, seen := r.gen.configNotes[key]
+	note := !seen || now.Sub(last) >= gateLogEvery
+	if note {
+		r.gen.configNotes[key] = now
+	}
 	r.mu.Unlock()
-	return st.Gated
+	if note {
+		r.logq.add(logLine{level: levelInfo, event: event, values: values})
+	}
 }
 
 // sampleRate is the default route's link's rx+tx rate over gateWindow in kb/s.

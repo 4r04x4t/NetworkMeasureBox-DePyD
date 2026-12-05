@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"path/filepath"
 	"runtime/debug"
 	"sync"
@@ -50,7 +51,7 @@ func (rl *remoteLive) start(p Places, clk clock.Clock, warn func(event, msg, rea
 	if err == nil {
 		chain = l.Chain
 	} else if warn != nil {
-		warn("audit_open_failed", "the maintenance audit chain cannot be opened", "io")
+		warn("audit_open_failed", "the maintenance audit chain cannot be opened", auditReason(err))
 	}
 	d := remotewire.Deps{Clock: clk, Logging: func() map[string]string { return c.rootSection(loggingSect) },
 		Collector: c.Load, BoxUID: c.boxUID, Post: client.NewHTTPS(nil, revision(debug.ReadBuildInfo)), Chain: chain}
@@ -66,6 +67,15 @@ func (rl *remoteLive) start(p Places, clk clock.Clock, warn func(event, msg, rea
 	}
 	rl.wire = w
 	go w.Run(context.Background(), rl.watch) // for the daemon's life
+}
+
+// auditReason is the class of an open failure for the log: "folder" (missing or not private:
+// the unit's StateDirectory= nmbd/audit is not in place) or "io".
+func auditReason(err error) string {
+	if errors.Is(err, auditlog.ErrFolder) {
+		return "folder"
+	}
+	return "io"
 }
 
 func (rl *remoteLive) watch() {

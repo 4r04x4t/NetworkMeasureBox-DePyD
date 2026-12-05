@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"nmb/internal/ipc/peercred"
 	"os"
 	"os/signal"
 	"slices"
@@ -24,6 +25,9 @@ import (
 	"nmb/internal/obs/svclog"
 	"nmb/internal/ooklasvc"
 )
+
+// bootDir is the unit's RuntimeDirectory, where it binds the boot id and uptime files.
+const bootDir = "/run/nmb-proxy"
 
 // The machine's places.
 const (
@@ -54,7 +58,7 @@ func segments() []Segment {
 // ServeSystem is nmb-proxy --serve until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-proxy: %s\n", code) }
-	lg, lerr := svclog.Open(obslog.CompRemote(), svclog.Options{Out: stderr, Journal: svclog.OnJournal(os.Stderr)})
+	lg, lerr := svclog.Open(obslog.CompRemote(), svclog.Options{Out: stderr, Journal: svclog.OnJournal(os.Stderr), BootDir: bootDir})
 	if lerr == nil {
 		defer lg.Close()
 		logf = func(code string) { lg.Logf("proxy %s", code) }
@@ -120,7 +124,7 @@ func serveCtl(ctx context.Context, ln *net.UnixListener, peers []uint32, v *Serv
 func handleCtl(ctx context.Context, c *net.UnixConn, peers []uint32, v *Service) {
 	defer func() { _ = c.Close() }()
 	if uid, ok := peerUID(c); !ok || !slices.Contains(peers, uid) {
-		v.Server.log("proxy_peer_refused")
+		v.Server.log(peercred.Refusal("proxy_peer_refused", c, peercred.ProcComm))
 		return
 	}
 	_ = c.SetDeadline(time.Now().Add(ioBound))

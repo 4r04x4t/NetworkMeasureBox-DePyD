@@ -4,6 +4,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -181,7 +182,7 @@ func (r *Runner) runHTTP(j *job, m EngineMaker, conf speedconf.Settings) bool {
 	}
 	switch r.held(j, m, conf) {
 	case ReasonEnginePaused:
-		r.skipRow(j, "", ReasonEnginePaused)
+		r.pausedRow(j)
 		return false
 	case ReasonEngineInterval:
 		r.noRow(j, ReasonEngineInterval, "")
@@ -189,7 +190,7 @@ func (r *Runner) runHTTP(j *job, m EngineMaker, conf speedconf.Settings) bool {
 	}
 	e, err := m.Make(conf)
 	if err != nil {
-		r.configRow(j, m.Code)
+		r.configRow(j, m.Code, configReason(err))
 		return false
 	}
 	t, family, ok := r.defaultLink()
@@ -223,10 +224,23 @@ func (r *Runner) defaultLink() (target, int, bool) {
 	return target{}, 0, false
 }
 
-// configRow writes the engine_config skipped row of an engine the settings refused, at most
-// once per engine and class an hour (section 11 minors); a dropped row is a summary only.
-func (r *Runner) configRow(j *job, code string) {
-	key := code + "|" + string(reasonEngineConfig) + "|" + classCode(j.origin)
+// configReasoner is a Make error that names why the engine may not start (ookla's terms or
+// install); any other error is engine_config.
+type configReasoner interface{ ConfigReason() speed.Reason }
+
+func configReason(err error) speed.Reason {
+	var cr configReasoner
+	if errors.As(err, &cr) && cr.ConfigReason() != "" {
+		return cr.ConfigReason()
+	}
+	return reasonEngineConfig
+}
+
+// configRow writes the error row of an engine the settings or its records refused (LOGFIX 7b:
+// a problem of the box's configuration is an error with its reason, not skipped_busy), at most
+// once per engine, reason and class an hour (section 11 minors); a dropped row is a summary only.
+func (r *Runner) configRow(j *job, code string, reason speed.Reason) {
+	key := code + "|" + string(reason) + "|" + classCode(j.origin)
 	now := r.o.Clock.Mono()
 	r.mu.Lock()
 	if r.gen.configNotes == nil {
@@ -239,10 +253,10 @@ func (r *Runner) configRow(j *job, code string) {
 	}
 	r.mu.Unlock()
 	if !note {
-		r.noRow(j, reasonEngineConfig, "")
+		r.noRow(j, reason, "")
 		return
 	}
-	r.skipRow(j, "", reasonEngineConfig)
+	r.errorRow(j, reason)
 }
 
 // runHTTPEngine runs the engine on the admitted link (runEngine's steps for an engine that

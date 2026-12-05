@@ -15,6 +15,9 @@ type Request struct {
 	UserAgent     string
 	ContentLength int64
 	ContentType   string
+	// Referer and Origin are sent only when set (Cloudflare's engine only: owner, 2026-12-05,
+	// which supersedes M06-R8 for that engine; every other engine leaves them empty).
+	Referer, Origin string
 }
 
 // maxField bounds a host, target or type field.
@@ -27,13 +30,20 @@ func WriteRequest(w io.Writer, r Request) error {
 		return protoErr("method not allowed")
 	}
 	if !token(r.Host) || !strings.HasPrefix(r.Target, "/") || !token(r.Target) ||
-		!printable(r.UserAgent) || (r.ContentType != "" && !token(r.ContentType)) {
+		!printable(r.UserAgent) || (r.ContentType != "" && !token(r.ContentType)) ||
+		(r.Referer != "" && !token(r.Referer)) || (r.Origin != "" && !token(r.Origin)) {
 		return protoErr("request field not allowed")
 	}
 	var b strings.Builder
 	b.WriteString(r.Method + " " + r.Target + " HTTP/1.1\r\nHost: " + r.Host + "\r\n")
 	b.WriteString("User-Agent: " + r.UserAgent + "\r\nAccept: */*\r\nAccept-Encoding: identity\r\n")
 	b.WriteString("Connection: keep-alive\r\n")
+	if r.Referer != "" {
+		b.WriteString("Referer: " + r.Referer + "\r\n")
+	}
+	if r.Origin != "" {
+		b.WriteString("Origin: " + r.Origin + "\r\n")
+	}
 	if r.ContentLength > 0 {
 		if r.ContentType != "" {
 			b.WriteString("Content-Type: " + r.ContentType + "\r\n")

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/clock/bootfile"
 	obslog "nmb/internal/obs/log"
 	"nmb/internal/redact"
 	"nmb/internal/statefile"
@@ -62,13 +63,17 @@ type Options struct {
 	Level string
 	// Trace allows the trace level (brief C-03c Q2: nmbd and netd only).
 	Trace bool
+	// BootDir is where the unit binds the kernel's boot id and uptime files when its
+	// ProcSubset=pid hides them (bootfile.Service); "": RunDir.
+	BootDir string
 }
 
 // Open builds the log of one service. The scrubber has no needles of its own (a service never
 // holds the owner's values); it masks the secret shapes and addresses of the log profile.
 func Open(comp obslog.Component, o Options) (*Svc, error) {
 	if o.Clock == nil {
-		o.Clock = clock.New(nil, nil)
+		// without a boot source every line was "boot":"00000000","mono":0 (LOGFIX item 4)
+		o.Clock = clock.New(bootfile.Service(o.bootDir()), nil)
 	}
 	live := redact.NewLive(redact.ProfileLog, nil)
 	if err := live.Rebuild(nil); err != nil {
@@ -105,6 +110,13 @@ func Open(comp obslog.Component, o Options) (*Svc, error) {
 	}
 	conf, _ := obslog.ParseConfigLevel(s.Level)
 	return &Svc{core: core, l: l, conf: conf, trace: o.Trace, run: run}, nil
+}
+
+func (o Options) bootDir() string {
+	if o.BootDir != "" {
+		return o.BootDir
+	}
+	return o.RunDir
 }
 
 // SetRemote hands the process's remote sink to the core (nil: none; package AUDIT-2).

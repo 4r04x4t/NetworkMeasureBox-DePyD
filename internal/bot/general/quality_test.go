@@ -76,6 +76,37 @@ func TestQualityHysteresis(t *testing.T) {
 	}
 }
 
+// BOT-LIVE (Python's bot/alerts.py check_latency_and_jitter): jitter_us of the minute's lines is
+// averaged and alerted on like the latency, under alert_on_latency, at
+// telegram.alert_jitter_threshold_ms (default 30).
+func TestQualityJitter(t *testing.T) {
+	f, ok := parseFigures(record(minuteAt(0), "192.0.2.1 sent 60 lost 0 rtt_us 1/2/3/4 jitter_us 40000",
+		"198.51.100.1 sent 60 lost 0 jitter_us 20000 rtt_us 1/2/3/4", "203.0.113.1 sent 60 lost 0 jitter_us -5"))
+	if ms, has := f.jitterMs(); !ok || !has || ms != 30 {
+		t.Fatalf("jitter %v %v", ms, has)
+	}
+	q := DefaultQuality()
+	if q.JitterMs != 30 {
+		t.Fatalf("default %v", q.JitterMs)
+	}
+	ApplyQuality(map[string]string{keyJitterMs: "50"}, &q)
+	w := &qualityWatch{q: Quality{OnLatency: true, LatencyMs: 1000, JitterMs: q.JitterMs}}
+	var got []string
+	for i := range 9 {
+		jit := 80000
+		if i >= 3 {
+			jit = 1000
+		}
+		line := "192.0.2.1 sent 100 lost 0 rtt_us 1/1000/1/1 jitter_us " + itoa(jit)
+		for _, n := range w.observe(record(minuteAt(i), line), time.Duration(i)*time.Minute) {
+			got = append(got, n.key+" "+n.value+" "+n.limit)
+		}
+	}
+	if strings.Join(got, ",") != "jitter_high 80 50,jitter_ok 1 50" {
+		t.Fatalf("%v", got)
+	}
+}
+
 // ALERTS: at most 4 messages of a kind in any hour; a held-back message changes no state.
 func TestQualityRateLimit(t *testing.T) {
 	var a alarm
@@ -130,7 +161,7 @@ func TestQualityTextsAndSettings(t *testing.T) {
 // checkPlaceholders: each of the four texts of one language holds every placeholder once.
 func checkPlaceholders(t *testing.T, lang string, tx map[string]string) {
 	t.Helper()
-	for _, k := range []string{"loss_high", "loss_ok", "latency_high", "latency_ok"} {
+	for _, k := range []string{"loss_high", "loss_ok", "latency_high", "latency_ok", "jitter_high", "jitter_ok"} {
 		for _, p := range []string{"{name}", "{value}", "{limit}", "{time}"} {
 			if strings.Count(tx[k], p) != 1 {
 				t.Errorf("%s %s: %s", lang, k, p)

@@ -58,6 +58,8 @@ type Deps struct {
 	Now      func() time.Time
 	// MD are the Markdown diagnostics' own parts and scrubber (package MISCGAPS c).
 	MD MDParts
+	// LLM makes the AI summary (package LLMB); fresh runs the active probes. nil: no route.
+	LLM func(ctx context.Context, fresh bool) (string, error)
 }
 
 // Registrar is where the area puts its routes.
@@ -97,6 +99,8 @@ func (a *Area) Register(r Registrar) error {
 				{Name: "q", Kind: server.KindStr, Max: svclog.QMax}}, Handler: a.serveLogs},
 		{ID: RouteDiag, Method: http.MethodGet, Pattern: "/api/dev/diagnostics", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveDiag},
 		{ID: RouteDiagMD, Method: http.MethodGet, Pattern: "/api/dev/diagnostics.md", Role: server.RoleOwner, Rate: server.RateAction, Handler: a.serveDiagMD},
+		{ID: RouteLLM, Method: http.MethodGet, Pattern: "/api/dev/llm.md", Role: server.RoleOwner, Rate: server.RateAction,
+			Query: []server.Field{{Name: "fresh", Kind: server.KindEnum, Enum: []string{"0", "1"}}}, Handler: a.serveLLM},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err

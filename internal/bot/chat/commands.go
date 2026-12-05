@@ -37,15 +37,16 @@ func commands() map[string]handler {
 		"adblock": (*Bot).cmdAdblock, "pihole": (*Bot).cmdAdblock, "sinkhole": (*Bot).cmdAdblock,
 		"dyndns": (*Bot).cmdDyndns, "duckdns": (*Bot).cmdDyndns,
 		"drivers": (*Bot).cmdDrivers, "driver": (*Bot).cmdDrivers,
-		"tasks": (*Bot).cmdTasks, "top": (*Bot).cmdTasks, "ps": (*Bot).cmdTasks,
+		"tasks": (*Bot).cmdTasks, "top": (*Bot).cmdTasks, "ps": (*Bot).cmdTasks, "htop": (*Bot).cmdTasks,
 		"kill": (*Bot).cmdKill, "backup": (*Bot).cmdBackup, "purge": (*Bot).cmdPurge,
 		"mode": (*Bot).cmdMode,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
 		"sla":  (*Bot).cmdSLA,
-		"diag": (*Bot).cmdDiag, "ai": (*Bot).cmdDiag, "llm": (*Bot).cmdDiag, // package GAPS-4
+		"diag": (*Bot).cmdDiag, "ai": (*Bot).cmdLLM, "llm": (*Bot).cmdLLM, // packages GAPS-4, LLMB
 		"heal": (*Bot).cmdHeal, "audit": (*Bot).cmdAudit, "repair": (*Bot).cmdRepair, // package HEAL
 		"donate": (*Bot).cmdDonate, "support": (*Bot).cmdDonate,
+		"users": (*Bot).cmdUsers, // package BOT-LIVE
 	}
 	return table
 }
@@ -70,6 +71,16 @@ func (b *Bot) cmdDonate(ctx context.Context, chat int64, _ []string, _ bool) {
 		kb = append(kb, []tgapi.Button{{Text: x.fill("donate_copy") + ": " + a.Network, Copy: &tgapi.CopyText{Text: a.Address}}})
 	}
 	b.replyKB(ctx, chat, strings.Join(lines, "\n"), kb)
+}
+
+// cmdUsers lists the chats allowed to use the bot, by their last 4 digits only; they are added
+// and removed on the web page (package BOT-LIVE). Only a listed chat ever gets here (Judge).
+func (b *Bot) cmdUsers(ctx context.Context, chat int64, _ []string, _ bool) {
+	tails := make([]string, len(b.cfg.Owners))
+	for i, id := range b.cfg.Owners {
+		tails[i] = "…" + secret.Tail(id)
+	}
+	b.reply(ctx, chat, b.tx(chat).fill("users_list", "{n}", strconv.Itoa(len(tails)), "{list}", strings.Join(tails, ", "), "{me}", secret.Tail(chat)))
 }
 
 func (b *Bot) dispatch(ctx context.Context, chat int64, cmd Command, known bool) {

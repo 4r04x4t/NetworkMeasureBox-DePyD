@@ -16,6 +16,7 @@ const (
 	VerbReport     = "report.dossier"
 	VerbReportPart = "report.part"
 	VerbDiag       = "diag.markdown"
+	VerbLLM        = "diag.llm"
 )
 
 // Report bounds: the document's size (tgapi.MaxDocument), the parts read, the wait for nmbd to
@@ -31,6 +32,7 @@ var (
 	nameForm  = regexp.MustCompile(`^nmb-dossier_[A-Za-z0-9._-]{1,120}\.html$`)
 	hashForm  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	diagForm  = regexp.MustCompile(`^nmb-diagnostics\.md$`)
+	llmForm   = regexp.MustCompile(`^nmb-llm-summary\.md$`)
 )
 
 // Report asks nmbd for the SLA dossier of the window ("24h", "7d", "31d") in lang and reads it
@@ -46,6 +48,11 @@ func (l Link) Report(ctx context.Context, window, lang string) ([]byte, string, 
 // Report does.
 func (l Link) Diagnostics(ctx context.Context) ([]byte, string, error) {
 	return l.document(ctx, VerbDiag, struct{}{}, diagForm)
+}
+
+// LLM asks nmbd for a fresh AI summary (package LLMB) and reads it in parts as Report does.
+func (l Link) LLM(ctx context.Context) ([]byte, string, error) {
+	return l.document(ctx, VerbLLM, struct{}{}, llmForm)
 }
 
 // document makes one document with verb and reads it with report.part; its name must match form.

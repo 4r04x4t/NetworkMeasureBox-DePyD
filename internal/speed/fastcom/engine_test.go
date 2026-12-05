@@ -7,6 +7,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"os"
@@ -274,13 +275,20 @@ func TestPrivatePeerNotUsed(t *testing.T) {
 
 // T-M07-16: upload failing → error partial, download kept, upload NULL (D4).
 func TestPartial(t *testing.T) {
-	f := newFake(t)
-	f.failUp = true
+	f := newFailUpFake(t)
 	e, _ := newEngine(t, f)
 	res, _ := runOnce(t, e, request(f, nmbclock.New(nil, nil)))
 	if res.Reason != speed.ReasonPartial || res.DownBps == nil || res.UpBps != nil || res.Up.Measured {
-		t.Fatalf("reason %q down %v up %v", res.Reason, res.DownBps, res.UpBps)
+		t.Fatalf("reason %q down %s up %s", res.Reason, bps(res.DownBps), bps(res.UpBps))
 	}
+}
+
+// bps prints a measured value or null (not the pointer).
+func bps(v *float64) string {
+	if v == nil {
+		return "null"
+	}
+	return fmt.Sprint(*v)
 }
 
 // T-M07-15: the budget stops the run: aborted, no values, bytes reported.

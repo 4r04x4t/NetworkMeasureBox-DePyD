@@ -72,7 +72,7 @@ func newBedWith(t *testing.T, md area.MDParts) *bed {
 	a, err := area.New(area.Deps{Sources: []area.Source{b.src("nmbd", true), b.src("adblock", false), {Name: "bot"}},
 		MaxMinutes: func() int { return 30 }, Now: b.clk.Wall,
 		Facts:    func(context.Context) map[string]any { return map[string]any{"version": "x"} },
-		Settings: diagSettings, Services: diagServices, MD: md,
+		Settings: diagSettings, Services: diagServices, MD: md, LLM: bedLLM,
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {
 		t.Fatal(err)
@@ -183,5 +183,26 @@ func TestLogsAndDiagnostics(t *testing.T) {
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"version":"x"`) || !strings.Contains(body, "nmbd line warn") ||
 		!strings.Contains(body, `"speedtest.duration":"10"`) || !strings.Contains(body, `"services":{"bot":"running"}`) {
 		t.Fatalf("%d %s", w.Code, body)
+	}
+}
+
+// bedLLM is a made summary that says whether it was asked fresh.
+func bedLLM(_ context.Context, fresh bool) (string, error) {
+	if fresh {
+		return "# summary fresh", nil
+	}
+	return "# summary", nil
+}
+
+// LLMB: the summary is the owner's, as JSON {name, text}; fresh is a closed set.
+func TestLLMRoute(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	w := b.do("GET", "/api/dev/llm.md?fresh=1", "", false)
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"name":"nmb-llm-summary.md"`) || !strings.Contains(body, "# summary fresh") {
+		t.Fatalf("%d %s", w.Code, body)
+	}
+	if w := b.do("GET", "/api/dev/llm.md?fresh=yes", "", false); w.Code != 400 {
+		t.Fatalf("bad fresh: %d", w.Code)
 	}
 }

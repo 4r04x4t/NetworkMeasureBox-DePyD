@@ -68,6 +68,7 @@ type History struct {
 	upd   []ipc.Verb // package P-02
 	botst []ipc.Verb // package BOTP: the bot's status summaries
 	md    *diagLive  // package GAPS-4: the diagnostics Markdown for the bot; nil: none
+	llm   *llmLive   // package LLMB: the AI summary for the bot's /ai and /llm; nil: none
 	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
 	closeStore func() error
 }
@@ -227,6 +228,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	h.botst = append(p.realBotStatusReads(clk).verbs(), p.realBotActions(clk, st).verbs()...)
 	h.botst = append(h.botst, p.realBotHeal(clk.Wall).verbs()...) // package HEAL
 	h.md = p.md                                                   // package GAPS-4: the bot's /diag
+	h.llm = p.llm                                                 // package LLMB: the bot's /ai and /llm
 	h.startWifi(netdDial)                                         // brief N-07a
 	return h, nil
 }

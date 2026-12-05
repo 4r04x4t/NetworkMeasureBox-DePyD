@@ -46,6 +46,7 @@ type Quality struct {
 	OnFlood            bool // telegram.alert_on_flood (SEC-FLOOD)
 	OnFailover         bool // the WAN failover (G5b; no setting, on in DefaultQuality as in Python)
 	LossPct, LatencyMs float64
+	JitterMs           float64 // telegram.alert_jitter_threshold_ms, under alert_on_latency (package BOT-LIVE)
 }
 
 // Any reports whether either alert is switched on with a usable threshold.
@@ -59,9 +60,18 @@ type figures struct {
 	sent, lost int64
 	rttSumUs   int64 // sum of the targets' average RTTs
 	rttN       int64
+	jitSumUs   int64 // sum of the targets' jitter
+	jitN       int64
 }
 
 func (f figures) lossPct() float64 { return float64(f.lost) * 100 / float64(f.sent) }
+
+func (f figures) jitterMs() (float64, bool) {
+	if f.jitN == 0 {
+		return 0, false
+	}
+	return float64(f.jitSumUs) / float64(f.jitN) / 1000, true
+}
 
 func (f figures) latencyMs() (float64, bool) {
 	if f.rttN == 0 {
@@ -90,14 +100,11 @@ func parseFigures(details []byte) (figures, bool) {
 		if !ok {
 			continue
 		}
-		sent, lost, rtt, hasRTT, ok := parseLine(line)
+		l, ok := parseLine(line)
 		if !ok {
 			continue
 		}
-		f.sent, f.lost = f.sent+sent, f.lost+lost
-		if hasRTT {
-			f.rttSumUs, f.rttN = f.rttSumUs+rtt, f.rttN+1
-		}
+		f.add(l)
 	}
 	return f, f.sent > 0
 }
@@ -120,20 +127,44 @@ func validMinute(s string) bool {
 }
 
 // parseLine reads "<address> sent <n> lost <n> [rtt_us <min>/<avg>/<max>/<p95>] ...".
-func parseLine(line string) (sent, lost, rttAvg int64, hasRTT, ok bool) {
+func parseLine(line string) (lineFigures, bool) {
 	f := strings.Fields(line)
 	if len(f) < 5 || f[1] != "sent" || f[3] != "lost" {
-		return 0, 0, 0, false, false
+		return lineFigures{}, false
 	}
-	sent, e1 := strconv.ParseInt(f[2], 10, 64)
-	lost, e2 := strconv.ParseInt(f[4], 10, 64)
-	if e1 != nil || e2 != nil || sent <= 0 || sent > maxCount || lost < 0 || lost > sent {
-		return 0, 0, 0, false, false
+	var l lineFigures
+	var e1, e2 error
+	l.sent, e1 = strconv.ParseInt(f[2], 10, 64)
+	l.lost, e2 = strconv.ParseInt(f[4], 10, 64)
+	if e1 != nil || e2 != nil || l.sent <= 0 || l.sent > maxCount || l.lost < 0 || l.lost > l.sent {
+		return lineFigures{}, false
 	}
-	if len(f) >= 7 && f[5] == "rtt_us" {
-		rttAvg, hasRTT = rttMean(f[6])
+	for i := 5; i+1 < len(f); i += 2 {
+		switch f[i] {
+		case "rtt_us":
+			l.rtt, l.hasRTT = rttMean(f[i+1])
+		case "jitter_us":
+			v, err := strconv.ParseInt(f[i+1], 10, 64)
+			l.jit, l.hasJit = v, err == nil && v >= 0 && v <= maxRTTus
+		}
 	}
-	return sent, lost, rttAvg, hasRTT, true
+	return l, true
+}
+
+// lineFigures are one target's figures of a minute.
+type lineFigures struct {
+	sent, lost, rtt, jit int64
+	hasRTT, hasJit       bool
+}
+
+func (f *figures) add(l lineFigures) {
+	f.sent, f.lost = f.sent+l.sent, f.lost+l.lost
+	if l.hasRTT {
+		f.rttSumUs, f.rttN = f.rttSumUs+l.rtt, f.rttN+1
+	}
+	if l.hasJit {
+		f.jitSumUs, f.jitN = f.jitSumUs+l.jit, f.jitN+1
+	}
 }
 
 // rttMean is the avg of "<min>/<avg>/<max>/<p95>" within maxRTTus.
@@ -204,6 +235,7 @@ type qualityWatch struct {
 	q             Quality
 	last          string
 	loss, latency alarm
+	jitter        alarm
 }
 
 // qualityNote is one message to send: its text key and values.
@@ -233,14 +265,24 @@ func (w *qualityWatch) observe(details []byte, now time.Duration) []qualityNote 
 	}
 	if w.q.OnLatency {
 		v, has := f.latencyMs()
-		switch w.latency.step(v, w.q.LatencyMs, has, now) {
-		case alarmRaise:
-			out = append(out, qualityNote{key: "latency_high", value: number(v), limit: number(w.q.LatencyMs), label: label})
-		case alarmClear:
-			out = append(out, qualityNote{key: "latency_ok", value: number(v), limit: number(w.q.LatencyMs), label: label})
-		}
+		out = append(out, judge(&w.latency, "latency", v, w.q.LatencyMs, has, now, label)...)
+	}
+	if w.q.OnLatency && w.q.JitterMs > 0 {
+		v, has := f.jitterMs()
+		out = append(out, judge(&w.jitter, "jitter", v, w.q.JitterMs, has, now, label)...)
 	}
 	return out
+}
+
+// judge steps one alarm and gives its message, "<kind>_high" or "<kind>_ok", if any.
+func judge(a *alarm, kind string, v, limit float64, has bool, now time.Duration, label string) []qualityNote {
+	switch a.step(v, limit, has, now) {
+	case alarmRaise:
+		return []qualityNote{{key: kind + "_high", value: number(v), limit: number(limit), label: label}}
+	case alarmClear:
+		return []qualityNote{{key: kind + "_ok", value: number(v), limit: number(limit), label: label}}
+	}
+	return nil
 }
 
 // number is a figure with one decimal at most.

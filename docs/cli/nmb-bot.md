@@ -84,6 +84,8 @@ panic.
 | `--clear-secret` | removes the secret file | `bot-secret: cleared` | 0, or 1 |
 | `--pair` | asks Telegram once who wrote to the bot; prints ids, stores nothing | `id <number> seen <n> s ago` lines on stdout; `nmb-bot: pair: refused: <code>` on stderr | 0, or 1 |
 | `--check` | sends the fixed test message to each listed id | `sent <n> of <m>` on stdout; `nmb-bot: check: <code>` on stderr for a failed request | 0 when every id took it, else 1 |
+| `--check-token` (general build) | reads `token = <token>` from standard input and asks Telegram's getMe once; stores nothing | `token ok` or `token refused` on stdout; `nmb-bot: check-token: <code>` on stderr when Telegram was not reached | 0 for ok, else 1 |
+| `--pair-code` (general build) | reads `code = <code>` from standard input; asks Telegram once for the waiting messages and confirms none | `id <n> seen <s> s ago` for each private sender of exactly that code | 0, or 1 |
 | `--pair` or `--check` in the general build (PC, Pi) | prints "`<option>` is not available in this build" | stderr | 2 |
 | none, an unknown option, more than one argument, a value after an option | prints one fixed line and the usage. **No argument is echoed**: an argument that is no option may be a token typed by mistake | stderr | 2 |
 
@@ -311,7 +313,7 @@ Install, as root, after `nmbd`:
 <!-- nmb-bot-help-full-begin -->
 ```text
 Usage: nmb-bot --help | --version | --daemon | --set-secret | --clear-secret |
-       --pair | --check
+       --pair | --check | --check-token | --pair-code
 
 nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
 (general build). It runs as nmb-bot.service under its own user, never as
@@ -359,6 +361,14 @@ Options:
                   Settings -> Telegram bot does the same and adds the id.
   --check         as root: send the test message to each listed chat and
                   print "sent <n> of <m>"; exit 1 unless every chat took it.
+  --check-token   read "token = <token>" from standard input, ask Telegram
+                  (getMe) once and print "token ok" or "token refused".
+                  Stores nothing. The web page's root helper runs it
+                  before it stores a new token.
+  --pair-code     as root, with the bot stopped: read "code = <code>" from
+                  standard input and print, like --pair, only the people
+                  who sent exactly that code to the bot privately. Stores
+                  nothing. The web page shows the owner the code.
 
 Exit status: 0 for --help, --version, a bot stopped by SIGTERM or SIGINT, a
 bot without a usable secret file (one log line says why), --set-secret and

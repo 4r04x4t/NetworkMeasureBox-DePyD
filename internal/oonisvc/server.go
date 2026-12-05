@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"nmb/internal/ipc/peercred"
 	"time"
 
 	"nmb/internal/clock"
@@ -53,7 +54,7 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
 	if uid, ok := logsock.PeerUID(c); !ok || uid != s.PeerUID {
-		s.Logf("ooni_svc_peer_refused")
+		s.Logf(peercred.Refusal("ooni_svc_peer_refused", c, peercred.ProcComm))
 		return // no answer to a stranger
 	}
 	_ = c.SetReadDeadline(s.Clock.Wall().Add(readBound))
