@@ -294,3 +294,14 @@ func TestClearPause(t *testing.T) {
 		t.Fatalf("after a new refusal: %+v, want 30 min left", p)
 	}
 }
+
+// LOGFIX: a paused engine's job says not_run engine_paused (the row stays stored as skipped).
+func TestPausedSaysNotRun(t *testing.T) {
+	m := newMulti(t, nil, nil)
+	m.ls.set(refusing(0))
+	m.personEngine("librespeed")
+	v := m.personEngine("librespeed")
+	if len(v.Rows) != 1 || v.Rows[0].Status != statusNotRun || v.Rows[0].ReasonCode != string(ReasonEnginePaused) || !v.Rows[0].Stored {
+		t.Fatalf("%+v", v.Rows)
+	}
+}

@@ -81,12 +81,20 @@ func newFake(t *testing.T) *fakeFast {
 	return f
 }
 
+// failUpBuffer is the receive buffer of the fake's connections when the upload fails.
+const failUpBuffer = 4096
+
 func (f *fakeFast) accept() {
 	defer f.wg.Done()
 	for {
 		c, err := f.ln.Accept()
 		if err != nil {
 			return
+		}
+		if tc, ok := c.(*net.TCPConn); ok && f.failUp {
+			// a failing upload: little room in the kernel's buffer, so the client's acknowledged
+			// bytes (SIOCOUTQ) stay below a measurable upload however late serve runs
+			_ = tc.SetReadBuffer(failUpBuffer)
 		}
 		f.wg.Add(1)
 		go f.serve(c)
@@ -136,6 +144,9 @@ func (f *fakeFast) serve(c net.Conn) {
 		f.reqs = append(f.reqs, rq)
 		f.mu.Unlock()
 		if !f.answer(br, w, rq) || w.Flush() != nil {
+			if tcp, ok := c.(*net.TCPConn); ok && f.upSeen.Load() {
+				_ = tcp.SetLinger(0) // a reset, as a dropped upload, not an orderly close
+			}
 			return
 		}
 	}

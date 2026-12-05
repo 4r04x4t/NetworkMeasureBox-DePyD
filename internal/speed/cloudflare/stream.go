@@ -229,11 +229,11 @@ func (st *stream) phaseStart() clock.Mono {
 	return st.from.Add(-warmup)
 }
 
-// covered says the stream had a connection for at least 95 % of the window.
-func (st *stream) covered(windowNs uint64) bool {
+// coveredNs is the time of the window the stream had a connection that moved data.
+func (st *stream) coveredNs(windowNs uint64) uint64 {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.lostLocked()*1000 <= windowNs*(1000-minCoverPermille)
+	return windowNs - min(st.lostLocked(), windowNs)
 }
 
 // lostLocked is the time inside the window without a connection.

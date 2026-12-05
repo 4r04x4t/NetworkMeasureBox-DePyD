@@ -272,6 +272,8 @@ var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.g
 	"speedrun.go": true, "speedcli.go": true,
 	// M-02a: the verb probe.outages (root only) is declared beside the list it serves
 	"outage.go": true,
+	// LOGFIX: terms.note, root's CLI telling the daemon of a terms change (root only)
+	"termsnote_general.go": true,
 	// S-11g: the callers of the bot's verbs (the general build opens five, the router none)
 	"botverbs_general.go": true, "botverbs_router.go": true}
 
