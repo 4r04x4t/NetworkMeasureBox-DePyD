@@ -356,7 +356,9 @@ nmb_hermetic_init() {
 
 nmb_hermetic() {
 	local t rc=0
-	t=$(mktemp -d "$NMB_OUT/hermetic.XXXXXX") || return 1
+	# A short base under /tmp, not $NMB_OUT: a test's socket under t.TempDir must stay within the
+	# 108-byte limit of sun_path (unix(7)); under build/gate/<stamp>/ it did not (GATE-6).
+	t=$(mktemp -d /tmp/nmbh.XXXXXX) || return 1
 	mkdir -p -- "$t/home" "$t/tmp" "$t/gotmp" "$t/config" || return 1
 	GOCACHE=$NMB_GOCACHE GOMODCACHE=$NMB_GOMODCACHE GOPATH=$NMB_GOPATH GOTMPDIR="$t/gotmp" \
 		XDG_CONFIG_HOME="$t/config" HOME="$t/home" TMPDIR="$t/tmp" "$@" || rc=$?
