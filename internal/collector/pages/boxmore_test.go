@@ -4,6 +4,7 @@ package pages
 
 import (
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -159,5 +160,29 @@ func TestBoxPageMarksConflicts(t *testing.T) {
 	send(t, h, `{"box_uid": "`+uid+`", "speedtests": [{"id": 77, "ts": 1799999300000, "engine": "ookla"}]}`)
 	if body := get(h, "/box/"+uid+"?lang=de", pass).Body.String(); !strings.Contains(body, "1 Zeilen kamen unter bereits vergebenen IDs") {
 		t.Fatalf("no mark: %s", body)
+	}
+}
+
+// The box page lists each waiting row beside the stored row's upload with the server command
+// that settles it: row-swap for a speed row, upload-remove --dry-run for a ping hour.
+func TestBoxPageListsConflicts(t *testing.T) {
+	h := newHandler(t)
+	send(t, h, `{"box_uid": "`+uid+`", "speedtests": [{"id": 77, "ts": 1799999300000, "engine": "rtr"}]}`)
+	if body := get(h, "/box/"+uid+"?lang=en", pass).Body.String(); strings.Contains(body, "row-swap "+uid) {
+		t.Fatal("listed without a conflict")
+	}
+	send(t, h, `{"box_uid": "`+uid+`", "speedtests": [{"id": 77, "ts": 1799999300000, "engine": "<b>x"}]}`)
+	ping := `{"box_uid": "` + uid + `", "ping_hours": [{"hour": 1799996400000, "target": "192.0.2.53", "sent": %d, "lost": 1}]}`
+	send(t, h, fmt.Sprintf(ping, 60))
+	send(t, h, fmt.Sprintf(ping, 61))
+	body := get(h, "/box/"+uid+"?lang=fr", pass).Body.String()
+	for _, want := range []string{"Arrivée avec l&#39;envoi", "speedtest 77", "row-swap " + uid + " speedtest 77 --yes",
+		"ping_hour 1799996400000 192.0.2.53", "upload-remove " + uid + " --upload 5 --dry-run"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "<b>x") {
+		t.Fatal("a waiting row's value reached the page unescaped")
 	}
 }

@@ -2,9 +2,19 @@
 
 package pages
 
+// waitPart lists the rows waiting in row_conflict beside the stored row of their key, with the
+// server command that settles each (brief S-13 5.3).
+const waitPart = `{{if $d.Conflicts}}<p><b>{{rep (call .T "conflicts") "{n}" (i64 $d.Conflicts)}}</b></p>` +
+	`<p class="muted">{{call .T "wait_hint"}}</p><div class="wrap"><table><tr><th>{{call .T "time"}}</th><th></th>` +
+	`<th>{{call .T "arrived"}}</th><th>{{call .T "stored_up"}}</th><th>{{call .T "on_server"}}</th></tr>{{range $d.Waiting}}` +
+	`<tr><td>{{when .Received}}</td><td>{{.Kind}} {{i64 .SrcID}}{{if not .Target.Null}} {{.Target.Text}}{{end}}</td>` +
+	`<td>{{text .Upload}}</td><td>{{text .Stored}}</td><td><code>{{if eq .Kind "ping_hour"}}` +
+	`{{if not .Stored.Null}}upload-remove {{$d.Box.UID}} --upload {{.Stored.Text}} --dry-run{{end}}` +
+	`{{else}}row-swap {{$d.Box.UID}} {{.Kind}} {{i64 .SrcID}} --yes{{end}}</code></td></tr>{{end}}</table></div>{{end}}`
+
 // The figure cards, the diagnostics page and the command page (package GAPS-LAST); Python's
 // render_box, render_diagnostics and command forms. A figure not measured shows "--".
-const figPart = `{{if $d.Conflicts}}<p><b>{{rep (call .T "conflicts") "{n}" (i64 $d.Conflicts)}}</b></p>{{end}}<h2>{{rep (call .T "days") "{days}" (n $d.Days)}}</h2><div class="grid">` +
+const figPart = waitPart + `<h2>{{rep (call .T "days") "{days}" (n $d.Days)}}</h2><div class="grid">` +
 	`<div class="card"><span class="muted">{{call .T "tests"}}</span><b>{{i64 $d.Fig.OK}}</b></div>` +
 	`<div class="card"><span class="muted">{{call .T "without"}}</span><b>{{i64 $d.Fig.Failed}}</b></div>` +
 	`<div class="card"><span class="muted">{{call .T "avg_down"}}</span><b>{{mbps $d.Fig.AvgDown}}</b></div>` +
