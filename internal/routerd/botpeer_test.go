@@ -78,24 +78,7 @@ func TestBotComponentVerbs(t *testing.T) {
 		if botMay(verb) && verb == runner.VerbRun {
 			continue // it would start a job; TestOpenToBot checks its callers
 		}
-		code, raw := callAsBot(t, b, dir, verb)
-		t.Logf("%s: code %q, %d answer bytes", verb, code, len(raw))
-		if botMay(verb) {
-			// the general build opens these to the bot (S-11g)
-			if code == ipc.CodeRefused {
-				t.Errorf("%s is refused for the bot in the general build", verb)
-			}
-			continue
-		}
-		if verb == status.VerbGet {
-			if rec, err := status.Decode(raw); code != "" || err != nil || rec.Component != Component {
-				t.Errorf("status.get was not answered for the bot: code %q, %v", code, err)
-			}
-			continue
-		}
-		if (code != ipc.CodeRefused && code != ipc.CodeUnknownVerb) || len(raw) != 0 {
-			t.Errorf("%s was not refused for the bot: code %q, answer %q", verb, code, raw)
-		}
+		checkBotVerb(t, b, dir, verb)
 	}
 	// nothing was started or stopped by the walk
 	det := b.record().details()
@@ -106,6 +89,30 @@ func TestBotComponentVerbs(t *testing.T) {
 	}
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Error("unclean stop")
+	}
+}
+
+// checkBotVerb: a verb the general build opens to the bot is answered, status.get is answered
+// with the component's record, every other verb is refused with no answer.
+func checkBotVerb(t *testing.T, b *bed, dir *statefile.Dir, verb string) {
+	t.Helper()
+	code, raw := callAsBot(t, b, dir, verb)
+	t.Logf("%s: code %q, %d answer bytes", verb, code, len(raw))
+	if botMay(verb) {
+		// the general build opens these to the bot (S-11g)
+		if code == ipc.CodeRefused {
+			t.Errorf("%s is refused for the bot in the general build", verb)
+		}
+		return
+	}
+	if verb == status.VerbGet {
+		if rec, err := status.Decode(raw); code != "" || err != nil || rec.Component != Component {
+			t.Errorf("status.get was not answered for the bot: code %q, %v", code, err)
+		}
+		return
+	}
+	if (code != ipc.CodeRefused && code != ipc.CodeUnknownVerb) || len(raw) != 0 {
+		t.Errorf("%s was not refused for the bot: code %q, answer %q", verb, code, raw)
 	}
 }
 
