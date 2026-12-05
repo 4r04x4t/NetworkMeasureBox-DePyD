@@ -10,14 +10,14 @@
 - **TCP Congestion Control**: `cubic`
 - **OS / Distribution**: Ubuntu 26.04 LTS
 - **Kernel Version**: `6.17.0-1004-raspi` (#4-Ubuntu SMP PREEMPT)
-- **Architecture**: `amd64` (64-bit userland) | **SoC**: `Broadcom BCM2711 (Quad-core Cortex-A72 @ 1.80GHz)`
+- **Architecture**: `arm64` (64-bit userland) | **SoC**: `Broadcom BCM2711 (Quad-core Cortex-A72 @ 1.80GHz)`
 - **Hardware Model**: Raspberry Pi 4 Model B Rev 1.5
 - **Raspberry Pi Hardware**: Yes
 - **System Uptime**: 26h 3m 4s
 - **CPU Load Average**: `1m: 0.10, 5m: 0.20, 15m: 0.30 (Tasks: 1/200)`
 - **CPU Temperature**: `48.6 °C`
 - **CPU Frequency**: `1800 MHz`
-- **Storage**: Root (`/`) Free: `20.0 GB` / `32.0 GB` (62.5% free) | `%iowait` since boot: `10.00%` | Kernel storage I/O errors: not available (reading the kernel log needs a capability the daemon does not hold)
+- **Storage**: Data (`/var`) Free: `20.0 GB` / `32.0 GB` (62.5% free) | `%iowait` since boot: `10.00%` | Kernel storage I/O errors: not available (reading the kernel log needs a capability the daemon does not hold)
 - **Raspberry Pi Throttling Register**: `0x50005` — **🔴 Throttling Detected: Under-voltage currently detected; Currently throttled (thermal); Under-voltage has occurred previously; Throttling has occurred previously**
 - **Memory**: Total 3884000 kB | Available 2884000 kB
 

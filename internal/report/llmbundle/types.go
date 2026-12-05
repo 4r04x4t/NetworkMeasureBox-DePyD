@@ -97,6 +97,7 @@ type Deps struct {
 	Links    func() ([]Link, error)
 	Services func(ctx context.Context) map[string]string
 	Version  string
+	Arch     string // the build's GOARCH (runtime.GOARCH)
 	// Warnings are the newest warning and error log lines of the services.
 	Warnings func(ctx context.Context) []string
 	Devices  func(ctx context.Context) ([]Device, error)

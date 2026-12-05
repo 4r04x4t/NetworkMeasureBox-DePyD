@@ -5,7 +5,7 @@ package llmbundle
 import (
 	"context"
 	"fmt"
-	"runtime"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -28,7 +28,10 @@ const (
 	// pathThrottled is the Raspberry Pi firmware driver's register (what vcgencmd get_throttled
 	// prints), read without the tool.
 	pathThrottled = "/sys/devices/platform/soc/soc:firmware/get_throttled"
-	gib           = 1 << 30
+	// hwmonNames are the kernel's sensor devices' names; rpiVolt is the Pi's voltage sensor.
+	hwmonNames = "/sys/class/hwmon/hwmon*/name"
+	rpiVolt    = "rpi_volt"
+	gib        = 1 << 30
 )
 
 // readText is one file as trimmed text; false when it cannot be read.
@@ -71,7 +74,7 @@ func writeSystem(_ context.Context, in *input) ([]string, error) {
 		"- **TCP Congestion Control**: " + code(orNA(readText(f, pathTCPCC))),
 		"- **OS / Distribution**: " + orNA(readWith(f, pathOSRelease, osName)),
 		"- **Kernel Version**: " + code(kernel) + " (" + flat(kver) + ")",
-		fmt.Sprintf("- **Architecture**: %s (%d-bit userland) | **SoC**: %s", code(runtime.GOARCH), strconv.IntSize, code(soc)),
+		fmt.Sprintf("- **Architecture**: %s (%d-bit userland) | **SoC**: %s", code(orDefault(in.d.Arch, "N/A")), strconv.IntSize, code(soc)),
 		"- **Hardware Model**: " + orNA(model, model != ""),
 		"- **Raspberry Pi Hardware**: " + map[bool]string{true: "Yes", false: "No (Generic PC / Server / VM)"}[pi],
 		"- **System Uptime**: " + orNA(readWith(f, pathUptime, uptimeText)),
@@ -118,15 +121,16 @@ func storageLine(f Files) string {
 			wait = code(fmt.Sprintf("%.2f%%", v))
 		}
 	}
-	return "- **Storage**: Root (`/`) Free: " + disk + " | `%iowait` since boot: " + wait +
+	return "- **Storage**: Data (`/var`) Free: " + disk + " | `%iowait` since boot: " + wait +
 		" | Kernel storage I/O errors: not available (reading the kernel log needs a capability the daemon does not hold)"
 }
 
-// throttleLines is the Raspberry Pi's throttled register, when the firmware driver has it.
+// throttleLines is the Raspberry Pi's throttled register, when the firmware driver has it; else
+// the kernel's rpi_volt sensor (Ubuntu's kernels), which says only whether the voltage is low now.
 func throttleLines(f Files) []string {
 	b, err := f.Read(pathThrottled, fileMax)
 	if err != nil {
-		return nil
+		return voltLines(f)
 	}
 	v, flags, ok := throttled(b)
 	if !ok {
@@ -137,6 +141,24 @@ func throttleLines(f Files) []string {
 		state = "🔴 Throttling Detected: " + strings.Join(flags, "; ")
 	}
 	return []string{fmt.Sprintf("- **Raspberry Pi Throttling Register**: `0x%x` — **%s**", v, state)}
+}
+
+// voltLines read the alarm of the hwmon device named rpi_volt; nothing when there is none.
+func voltLines(f Files) []string {
+	names, _ := f.Glob(hwmonNames)
+	for _, n := range names {
+		if v, ok := readText(f, n); !ok || v != rpiVolt {
+			continue
+		}
+		alarm, ok := readText(f, path.Join(path.Dir(n), "in0_lcrit_alarm"))
+		state := map[string]string{"0": "🟢 no under-voltage now", "1": "🔴 Under-voltage currently detected"}[alarm]
+		if !ok || state == "" {
+			return nil
+		}
+		return []string{"- **Raspberry Pi Under-Voltage Sensor** (`rpi_volt`): **" + state + "** (this kernel offers no firmware " +
+			"throttling register, so earlier under-voltage and thermal throttling cannot be read)"}
+	}
+	return nil
 }
 
 func memLine(f Files) string {

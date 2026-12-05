@@ -150,9 +150,9 @@ func boxSpeeds() []speedstore.Row {
 // Planted values that must never appear in a bundle.
 const (
 	plantA    = "tok_Zq8Lw2Rk9Vx4Ny7Pm3Ts"
-	plantB = "Qx7vZk2Wj9Lp4Rt8"
-	plantSSID     = "Zyqv-Wkxj-7731"
-	plantChat     = "123456789"
+	plantB    = "Qx7vZk2Wj9Lp4Rt8"
+	plantSSID = "Zyqv-Wkxj-7731"
+	plantChat = "123456789"
 )
 
 func boxSettings() Settings {
@@ -198,7 +198,7 @@ func boxProbes() Probes {
 
 func boxDeps(t testing.TB) Deps {
 	t.Helper()
-	return Deps{Clock: fakeclock.New(t0, time.UTC), Files: boxFiles(), Version: "v0.9.0-test",
+	return Deps{Clock: fakeclock.New(t0, time.UTC), Files: boxFiles(), Version: "v0.9.0-test", Arch: "arm64",
 		History:  func(context.Context, int64, int64) (History, error) { return boxHistory(), nil },
 		Settings: func(context.Context) (Settings, error) { return boxSettings(), nil },
 		Links:    func() ([]Link, error) { return boxLinks(), nil },

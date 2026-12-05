@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"syscall"
@@ -103,15 +104,32 @@ func (osFiles) Read(path string, max int) ([]byte, error) {
 
 func (osFiles) Glob(pattern string) ([]string, error) { return filepath.Glob(pattern) }
 
-// Disk is the root file system's size and free space (fstatfs on its descriptor).
+// llmDiskPlaces are the folders whose file system is reported: /var first, which holds the
+// box's data (on an image system root is a small read-only image, composefs on Fedora Atomic),
+// then root.
+func llmDiskPlaces() []string { return []string{"/var", "/"} }
+
+// Disk is the first of llmDiskPlaces with a size: its total and free bytes (fstatfs on its
+// descriptor).
 func (osFiles) Disk() (uint64, uint64, error) {
-	f, err := os.Open("/")
+	err := errors.New("no file system with a size")
+	for _, p := range llmDiskPlaces() {
+		var total, free uint64
+		if total, free, err = diskOf(p); err == nil && total > 0 {
+			return total, free, nil
+		}
+	}
+	return 0, 0, err
+}
+
+func diskOf(path string) (uint64, uint64, error) {
+	f, err := os.Open(path) // #nosec G304 -- a fixed folder of llmDiskPlaces
 	if err != nil {
 		return 0, 0, err
 	}
 	defer func() { _ = f.Close() }()
 	var st syscall.Statfs_t
-	if err := syscall.Fstatfs(int(f.Fd()), &st); err != nil {
+	if err := syscall.Fstatfs(int(f.Fd()), &st); err != nil { // #nosec G115 -- a descriptor fits an int
 		return 0, 0, err
 	}
 	bs := uint64(st.Bsize) // #nosec G115 -- a block size is positive
@@ -195,7 +213,7 @@ func llmClass(t *schema.Table) func(string) (string, bool) {
 // llmDeps are the summary's parts beside the warnings (the diagnostics area gives those).
 func (p Places) llmDeps(clk clock.Clock, run *runner.Runner, db *sqlite.Store, dial netdsvc.Dial, warnings func(context.Context) []string) llmbundle.Deps {
 	src, ws, keys := p.speedconfSource(), p.webSettings(), schema.Load()
-	d := llmbundle.Deps{Clock: clk, Files: osFiles{}, Links: llmLinks, Version: Identity(debug.ReadBuildInfo),
+	d := llmbundle.Deps{Clock: clk, Files: osFiles{}, Links: llmLinks, Version: Identity(debug.ReadBuildInfo), Arch: runtime.GOARCH,
 		Services: func(ctx context.Context) map[string]string {
 			m, _ := p.servicesDiag(clk)(ctx).(map[string]string)
 			return m
@@ -228,4 +246,3 @@ func (p Places) llmText(ctx context.Context, fresh bool) (string, error) {
 	}
 	return text, nil
 }
-

@@ -283,3 +283,19 @@ func TestDevicesAndWarnings(t *testing.T) {
 }
 
 func iniDoc(s string) *ini.Doc { return ini.Parse([]byte(s)) }
+
+// Ubuntu's Pi kernels have no firmware throttling register; the rpi_volt sensor says the voltage now.
+func TestVoltSensor(t *testing.T) {
+	f := boxFiles()
+	delete(f.files, pathThrottled)
+	f.files["/sys/class/hwmon/hwmon0/name"] = "cpu_thermal\n"
+	f.files["/sys/class/hwmon/hwmon1/name"] = "rpi_volt\n"
+	f.files["/sys/class/hwmon/hwmon1/in0_lcrit_alarm"] = "1\n"
+	if l := throttleLines(f); len(l) != 1 || !strings.Contains(l[0], "Under-voltage currently detected") {
+		t.Fatal(l)
+	}
+	delete(f.files, "/sys/class/hwmon/hwmon1/in0_lcrit_alarm")
+	if l := throttleLines(f); len(l) != 0 {
+		t.Fatal(l)
+	}
+}
