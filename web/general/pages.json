@@ -114,12 +114,14 @@
     },
     {
       "id": "lanwan",
-      "shell_texts": true,
       "path": "/network/settings",
       "title_key": "page.lanwan.title",
       "label_key": "page.lanwan.title",
       "topics": [
         "status"
+      ],
+      "text_prefixes": [
+        "lanwan."
       ]
     },
     {
