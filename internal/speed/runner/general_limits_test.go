@@ -128,7 +128,7 @@ func TestEngineConfigRefusedRowAndGoOn(t *testing.T) {
 	m.makeErr.Store(true)
 	m.personEngine("all")
 	rows := m.rows()
-	if got := engines(rows); got != "librespeed:skipped_busy,iperf3:ok" || str(rows[0].ReasonCode) != "engine_config" {
+	if got := engines(rows); got != "librespeed:error,iperf3:ok" || str(rows[0].ReasonCode) != "engine_config" {
 		t.Fatalf("rows %s", got)
 	}
 }

@@ -121,10 +121,22 @@ func recordOf(t *testing.T, res speed.Result) map[string]any {
 
 func TestNoProgramBeforeAcceptance(t *testing.T) {
 	b := newBed(t)
-	for _, d := range []Deps{{}, {Install: b.deps.Install}, {Install: b.deps.Install, Exec: b.l.Run}} {
+	for _, d := range []Deps{{Install: b.deps.Install}, {Install: b.deps.Install, Exec: b.l.Run}} {
 		if _, err := New(d); !errors.Is(err, ErrTermsRequired) {
 			t.Fatalf("New without acceptance: %v", err)
 		}
+	}
+	// LOGFIX 7b: an acceptance without the install record (the Pi after a web withdraw and
+	// accept) is "not installed", and both refusals carry their own row reason
+	for _, d := range []Deps{{}, {Acceptance: b.deps.Acceptance, Exec: b.l.Run}} {
+		if _, err := New(d); !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("New without the install record: %v", err)
+		}
+	}
+	var cr interface{ ConfigReason() speed.Reason }
+	if !errors.As(ErrUnavailable, &cr) || cr.ConfigReason() != ReasonNotInstalled ||
+		!errors.As(ErrTermsRequired, &cr) || cr.ConfigReason() != ReasonTermsNotAccepted {
+		t.Fatal("refusal reasons")
 	}
 	if b.started() {
 		t.Fatal("program started")
