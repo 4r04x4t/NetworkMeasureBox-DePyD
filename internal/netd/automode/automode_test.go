@@ -145,6 +145,27 @@ func TestProbeDue(t *testing.T) {
 	}
 }
 
+// obsOf spreads one fuzz byte over the observation's flags (the top bit is the clock's).
+func obsOf(b byte) Obs {
+	return Obs{Carrier: b&1 != 0, Lease: b&2 != 0, Offer: b&4 != 0, Internet: b&8 != 0, PADO: b&16 != 0, PPPoELogin: b&32 != 0, USB: b&64 != 0}
+}
+
+// badDecision names what is wrong with a decision: router mode while a router is seen, a mode
+// outside the two, no reason, or router mode without a missing router (PPPoE aside).
+func badDecision(d Decision, cur string, router bool, missingFrom int) string {
+	switch {
+	case router && d.Mode != Standalone:
+		return "router seen"
+	case d.Mode != Standalone && d.Mode != Router:
+		return "mode " + d.Mode
+	case d.Reason == "":
+		return "no reason"
+	case d.Mode == Router && cur == Standalone && d.Reason != ReasonPPPoE && missingFrom < 0:
+		return "router mode without a missing router"
+	}
+	return ""
+}
+
 func FuzzDecide(f *testing.F) {
 	f.Add([]byte{0, 1, 2, 3, 4, 5, 6, 7})
 	f.Add([]byte{0xff, 0x80, 0x10, 0x01})
@@ -152,21 +173,14 @@ func FuzzDecide(f *testing.F) {
 		clk, e := newClock(), &Engine{}
 		cur, missingFrom := Standalone, -1
 		for i, b := range in {
-			o := Obs{Carrier: b&1 != 0, Lease: b&2 != 0, Offer: b&4 != 0, Internet: b&8 != 0, PADO: b&16 != 0, PPPoELogin: b&32 != 0, USB: b&64 != 0}
+			o := obsOf(b)
 			if b&128 != 0 {
 				clk.Advance(45 * time.Second)
 			}
 			d := e.Decide(clk.Mono(), cur, o)
 			router := o.Lease || o.Offer
-			switch {
-			case router && d.Mode != Standalone:
-				t.Fatalf("step %d: router seen, %+v", i, d)
-			case d.Mode != Standalone && d.Mode != Router:
-				t.Fatalf("step %d: mode %q", i, d.Mode)
-			case d.Reason == "":
-				t.Fatalf("step %d: no reason", i)
-			case d.Mode == Router && cur == Standalone && d.Reason != ReasonPPPoE && missingFrom < 0:
-				t.Fatalf("step %d: router mode without a missing router", i)
+			if why := badDecision(d, cur, router, missingFrom); why != "" {
+				t.Fatalf("step %d: %s, %+v", i, why, d)
 			}
 			if router || (o.Internet && cur == Standalone) {
 				missingFrom = -1
