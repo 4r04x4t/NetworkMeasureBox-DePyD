@@ -283,3 +283,39 @@ func TestModeEndsOnRemoteLost(t *testing.T) {
 		t.Fatalf("closing record: %s", r.lines[n])
 	}
 }
+
+// chainReader is a sink that reads the chain id while it takes a record, as remote.Sink does.
+type chainReader struct {
+	fakeRemote
+	l  *Log
+	id string
+}
+
+func (c *chainReader) AuditEnqueue(seq int64, line []byte, final bool) error {
+	c.id = c.l.Chain()
+	return c.fakeRemote.AuditEnqueue(seq, line, final)
+}
+
+// TestChainReadInsideEnqueue: the sink may read Chain inside Append without a deadlock.
+func TestChainReadInsideEnqueue(t *testing.T) {
+	c := &chainReader{}
+	l, err := Open(filepath.Join(t.TempDir(), "audit"), Deps{Clock: newClock(), Remote: func() Remote { return c }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	c.l = l
+	done := make(chan struct{})
+	go func() {
+		_, _ = l.Append(entry(ActionCheck), false)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Append blocked on Chain")
+	}
+	if c.id != l.Chain() {
+		t.Fatalf("chain %q", c.id)
+	}
+}

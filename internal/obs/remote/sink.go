@@ -128,6 +128,13 @@ func New(o Options) *Sink {
 	return s
 }
 
+// State is the sink's state (details.remote.state).
+func (s *Sink) State() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state
+}
+
 // MinLevel is remote_level.
 func (s *Sink) MinLevel() obslog.Level { return s.o.Level }
 

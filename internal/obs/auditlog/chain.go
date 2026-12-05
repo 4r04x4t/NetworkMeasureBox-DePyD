@@ -30,6 +30,7 @@ func (l *Log) resume() error {
 		return err
 	}
 	l.chain = id
+	l.chainID.Store(id)
 	if len(segs) == 0 {
 		return nil // a chain made but nothing written yet
 	}
@@ -132,6 +133,7 @@ func (l *Log) newChain() error {
 		return err
 	}
 	l.chain, l.seq, l.prev, l.seg, l.size = id, 0, wire.ZeroHash, 0, 0
+	l.chainID.Store(id)
 	return nil
 }
 

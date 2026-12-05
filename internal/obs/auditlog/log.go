@@ -19,6 +19,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"nmb/internal/clock"
 	"nmb/internal/collector/wire"
@@ -82,10 +83,12 @@ type Log struct {
 	mu    sync.Mutex
 	root  *os.Root
 	chain string
-	seq   int64
-	prev  string
-	seg   int   // the segment written now (0: none yet)
-	size  int64 // its size
+	// chainID mirrors chain for Chain (atomic.Value of string).
+	chainID atomic.Value
+	seq     int64
+	prev    string
+	seg     int   // the segment written now (0: none yet)
+	size    int64 // its size
 }
 
 // Open opens or makes the chain in dir. A missing chain file (a fresh install) or a stored
@@ -132,11 +135,13 @@ func (l *Log) Close() error {
 	return err
 }
 
-// Chain is the id of the chain written now (remote.CollectorLink.Chain).
+// Chain is the id of the chain written now (remote.CollectorLink.Chain). It takes no lock: the
+// sink calls it inside Append, which holds mu.
 func (l *Log) Chain() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.chain
+	if id, ok := l.chainID.Load().(string); ok {
+		return id
+	}
+	return ""
 }
 
 // LastSeq is the seq of the last record written (0: none in this chain).

@@ -41,6 +41,9 @@ type Deps struct {
 	Worker Worker
 	BoxUID func() string
 	Audit  func(event string, names []string) // nil: none
+	// LogSink is the remote log sink's state (remotewire.Wire.State: off, ok, collector_no_logs,
+	// remote_lost, ...); nil: not shown (package AUDIT-2).
+	LogSink func() string
 }
 
 // Area is the collector area.
@@ -105,13 +108,17 @@ func (a *Area) answer() server.Answer {
 	}
 	v := view{Enabled: s.Enabled, URL: s.URL, TokenSet: s.Token != "", CaseID: s.CaseID, Fingerprint: s.Fingerprint,
 		IntervalMin: s.IntervalMin, Ready: s.Ready(), BoxID: a.d.BoxUID() != "", Ignored: []string{}}
-	if s.ShareDiagnostics {
+	if s.ShareDiagnostics && a.d.LogSink == nil {
 		v.Ignored = append(v.Ignored, "share_diagnostics")
 	}
 	if s.AllowRemoteControl {
 		v.Ignored = append(v.Ignored, "allow_remote_control")
 	}
-	return server.Answer{Body: map[string]any{"settings": v, "status": a.d.Worker.Status()}}
+	body := map[string]any{"settings": v, "status": a.d.Worker.Status()}
+	if a.d.LogSink != nil {
+		body["logs"] = map[string]any{"state": a.d.LogSink()}
+	}
+	return server.Answer{Body: body}
 }
 
 func (a *Area) serveGet(*server.Request) server.Answer { return a.answer() }

@@ -107,6 +107,9 @@ func Open(comp obslog.Component, o Options) (*Svc, error) {
 	return &Svc{core: core, l: l, conf: conf, trace: o.Trace, run: run}, nil
 }
 
+// SetRemote hands the process's remote sink to the core (nil: none; package AUDIT-2).
+func (s *Svc) SetRemote(r obslog.RemoteSink) { s.core.SetRemote(r) }
+
 // Logger is the component's logger.
 func (s *Svc) Logger() *obslog.Logger { return s.l }
 

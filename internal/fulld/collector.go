@@ -224,7 +224,12 @@ func (p Places) collectorArea(clk clock.Clock) area {
 		if err != nil {
 			return err
 		}
-		a, err := upload.New(upload.Deps{Load: c.Load, Save: c.Save, Worker: w, BoxUID: uid, Audit: gp.Audit})
+		ud := upload.Deps{Load: c.Load, Save: c.Save, Worker: w, BoxUID: uid, Audit: gp.Audit}
+		if p.rl != nil {
+			p.rl.start(p, clk, gp.Warn)
+			ud.LogSink = p.rl.state
+		}
+		a, err := upload.New(ud)
 		if err != nil {
 			return err
 		}
