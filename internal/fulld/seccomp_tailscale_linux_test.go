@@ -20,9 +20,7 @@ import (
 // read over a Unix socket (socket AF_UNIX, connect, write, read) and the summary is whole. The
 // fake LocalAPI runs in the parent, outside the filter.
 func TestSeccompTailscale(t *testing.T) {
-	if raceOn {
-		t.Skip("not under -race: the race detector's own system calls are not the product's")
-	}
+	needProductBuild(t)
 	var opts []host.Option
 	if !host.InChild() {
 		opts = append(opts, host.WithEnv("NMB_TS_SOCKET="+serveLocalAPI(t, tsStatus)))
