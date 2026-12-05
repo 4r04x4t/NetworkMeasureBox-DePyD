@@ -5,6 +5,7 @@ package nmbcli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -291,4 +292,32 @@ func showLLM(d Deps, c call, bodies [][]byte) int {
 	}
 	_, _ = io.WriteString(d.Stdout, doc.Text)
 	return ExitOK
+}
+
+// llmViaSocket is root's llm: nmbd makes a fresh summary (diag.llm) and the text is printed; with
+// --json as the web route's {name, text}. Without the socket it refuses, never prints nothing.
+func llmViaSocket(d Deps, c call) int {
+	if d.Socket.LLM == nil {
+		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: llm: refused: nmbd's control socket is not wired here (use --web)\n")
+		return ExitFailure
+	}
+	text, err := d.Socket.LLM()
+	if err != nil || len(text) == 0 {
+		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: llm: refused: %v\n", orNoText(err))
+		return ExitFailure
+	}
+	if c.json {
+		b, _ := json.Marshal(map[string]string{"name": "nmb-llm-summary.md", "text": string(text)})
+		_, _ = d.Stdout.Write(append(b, '\n'))
+		return ExitOK
+	}
+	_, _ = d.Stdout.Write(text)
+	return ExitOK
+}
+
+func orNoText(err error) error {
+	if err == nil {
+		return errors.New("the daemon gave an empty summary")
+	}
+	return err
 }

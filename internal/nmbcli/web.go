@@ -74,8 +74,12 @@ func viaWeb(d Deps, c call) int {
 	return plan.print(d, c, bodies)
 }
 
-// readPassword takes the first line of standard input.
+// readPassword takes the first line of standard input; on a terminal it is asked without echo
+// (as the menu does), where that can be done.
 func readPassword(d Deps) (string, error) {
+	if d.StdinTerminal && d.ReadSecret != nil {
+		return askPassword(d)
+	}
 	if d.StdinTerminal || d.Stdin == nil {
 		return "", errors.New("the password goes on standard input from a pipe or a file, never a terminal")
 	}

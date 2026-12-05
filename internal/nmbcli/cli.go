@@ -52,6 +52,8 @@ type Socket struct {
 	Update func(apply bool, stdout, stderr io.Writer) int
 	// Terms is nmb-cli terms: list, show, accept or withdraw one engine's terms (root).
 	Terms func(op, engine string, stdin io.Reader, stdout, stderr io.Writer) int
+	// LLM is a fresh summary for AI made by nmbd (verb diag.llm, as the bot's /llm): the text.
+	LLM func() ([]byte, error)
 }
 
 // Deps are everything the program takes from outside.
@@ -118,6 +120,8 @@ func dispatch(d Deps, c call) int {
 		return local(d, c)
 	case d.Root && !c.web && c.cmd.route == routeRoot && !needsWebForJSON(c):
 		return viaSocket(d, c)
+	case d.Root && !c.web && c.name == "llm":
+		return llmViaSocket(d, c)
 	case c.write:
 		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: %s: refused: root only (run it with sudo)\n", c.name)
 		return ExitFailure

@@ -232,15 +232,12 @@ func checkUpdate(c call) (call, error) {
 
 // checkArgs checks the arguments that come from a fixed set.
 func checkArgs(c call) error {
+	if c.arg != "" {
+		if err := checkOptional(c); err != nil {
+			return err
+		}
+	}
 	switch c.name {
-	case "latest":
-		if c.arg != "" && !slices.Contains(engines(), c.arg) {
-			return fmt.Errorf("latest: unknown engine %q (one of: %s)", c.arg, strings.Join(engines(), ", "))
-		}
-	case "llm":
-		if c.arg != "" && c.arg != "fresh" {
-			return errors.New("llm: the only argument is \"fresh\"")
-		}
 	case "logs":
 		if c.arg != "" && !plainName(c.arg) {
 			return errors.New("logs: a service name is lower-case letters, digits, '-' and '_'")
@@ -259,6 +256,17 @@ func checkArgs(c call) error {
 		if !slices.Contains(termsEngines(), c.arg) {
 			return fmt.Errorf("%s: unknown engine %q (one of: %s)", c.name, c.arg, strings.Join(termsEngines(), ", "))
 		}
+	}
+	return nil
+}
+
+// checkOptional checks the optional arguments of latest and llm.
+func checkOptional(c call) error {
+	switch {
+	case c.name == "latest" && !slices.Contains(engines(), c.arg):
+		return fmt.Errorf("latest: unknown engine %q (one of: %s)", c.arg, strings.Join(engines(), ", "))
+	case c.name == "llm" && c.arg != "fresh":
+		return errors.New("llm: the only argument is \"fresh\"")
 	}
 	return nil
 }
