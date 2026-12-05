@@ -1,0 +1,39 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/edited-then-api-change",
+  "format": 1,
+  "op": "takeover",
+  "vectors": [
+    {
+      "desc": "an edited copy sets back no key a newer API change set: only lines that differ from the copy last written are taken (KF-0181, O-F04-169)",
+      "expect": {
+        "output": {
+          "values": {
+            "iperf.duration": "30",
+            "smtp.port": "2525"
+          }
+        }
+      },
+      "id": "config.bootcopy.edited-then-api-change",
+      "input": {
+        "api": [
+          {
+            "key": "smtp.port",
+            "op": "set",
+            "value": "2525"
+          }
+        ],
+        "copy": "[smtp]\nport = 587\n[iperf]\nduration = 30\n",
+        "file": "[smtp]\nport = 587\n\n[iperf]\nduration = 17\n",
+        "last_written": "[smtp]\nport = 587\n[iperf]\nduration = 17\n"
+      },
+      "kf": ["KF-0181"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

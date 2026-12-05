@@ -72,9 +72,14 @@ type job struct {
 	state   string
 	outcome string
 	reason  speed.Reason
+	gen     jobGeneral
 	rows    []RowSummary
 	cycleTS int64
 	lockAt  clock.Mono
+	// startedTS is the wall ms the job took the lock; 0: not started or the clock not synced.
+	startedTS int64
+	// engines counts the engine runs of the job (its own goroutine's; round 2, F3).
+	engines int
 }
 
 // newJobLocked makes a job with the next id; r.mu is held.
@@ -111,6 +116,9 @@ func (r *Runner) trimJobsLocked() {
 	}
 }
 
+// Job is the job id as speed.job answers it (for the daemon's web actions); false: not known.
+func (r *Runner) Job(id int64) (JobView, bool) { return r.jobOf(id) }
+
 // jobOf finds a job by id.
 func (r *Runner) jobOf(id int64) (JobView, bool) {
 	r.mu.Lock()
@@ -131,10 +139,14 @@ type JobView struct {
 	Outcome string       `json:"outcome,omitempty"`
 	Reason  string       `json:"reason,omitempty"`
 	Rows    []RowSummary `json:"rows"`
+	// StartedTS is when the job took the lock (wall ms); 0: not started yet or the clock was not
+	// synced then (never a made-up time).
+	StartedTS int64 `json:"started_ts,omitempty"`
 }
 
 func (j *job) view() JobView {
-	v := JobView{ID: j.id, Class: classCode(j.origin), State: j.state, Rows: append([]RowSummary{}, j.rows...)}
+	v := JobView{ID: j.id, Class: classCode(j.origin), State: j.state, Rows: append([]RowSummary{}, j.rows...),
+		StartedTS: j.startedTS}
 	if j.state == jobDone {
 		v.Outcome, v.Reason = j.outcome, string(j.reason)
 	}
@@ -143,16 +155,19 @@ func (j *job) view() JobView {
 
 // classCode is the run class as a code (M-04 3: schedule, person).
 func classCode(o budget.Origin) string {
-	if o == budget.OriginPerson {
-		return "person"
+	if o != budget.OriginScheduled {
+		return "person" // a run from the web page is a person's (queued and waited for like one)
 	}
 	return "schedule"
 }
 
 // triggerOf is the row's trigger code (F-04b 3.4) and the engine's (brief M-04a D16).
 func triggerOf(o budget.Origin) (string, speed.Trigger) {
-	if o == budget.OriginPerson {
+	switch o {
+	case budget.OriginPerson:
 		return "manual", speed.TriggerPerson
+	case budget.OriginWeb:
+		return "web", speed.TriggerPerson
 	}
 	return "schedule", speed.TriggerScheduled
 }
@@ -162,6 +177,9 @@ func (r *Runner) setRunning(j *job) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j.state, j.lockAt, j.cycleTS = jobRunning, r.o.Clock.Mono(), r.o.Clock.Wall().UnixMilli()
+	if r.sched.synced {
+		j.startedTS = j.cycleTS
+	}
 }
 
 // addRow records one row summary of a job and the status's last result.
@@ -169,6 +187,9 @@ func (r *Runner) addRow(j *job, s RowSummary, l lastResult) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j.rows = append(j.rows, s)
+	if !r.sched.synced {
+		l.ts = 0 // a wall time is shown only from a clock that is set
+	}
 	r.last = l
 	values := []kv{{"job_id", j.id}, {"class", classCode(j.origin)}, {"status", s.Status}, {"stored", s.Stored}}
 	if s.ReasonCode != "" {

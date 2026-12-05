@@ -1,0 +1,463 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "report",
+  "desc": "figures sample statistics: mean, median (mean of the two middles for an even count), p95 by nearest rank, min, max and sample standard deviation of stored microseconds, shown in ms with 2 decimals rounded half away from zero (brief R-01 2.2, 2.4; F-05 Q1, Q3)",
+  "format": 1,
+  "op": "stats",
+  "vectors": [
+    {
+      "desc": "even median on a half: 1005 us rounds to 1.01 (half away from zero)",
+      "expect": {
+        "output": {
+          "max_ms": "1.01",
+          "mean_ms": "1.01",
+          "median_ms": "1.01",
+          "min_ms": "1.00",
+          "n": 2,
+          "p95_ms": "1.01",
+          "stddev_ms": "0.01"
+        }
+      },
+      "id": "report.stats.half-middle",
+      "input": {
+        "values_us": [1000, 1010]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "same",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "one value: no standard deviation (Python shows 0.0)",
+      "expect": {
+        "output": {
+          "max_ms": "1.00",
+          "mean_ms": "1.00",
+          "median_ms": "1.00",
+          "min_ms": "1.00",
+          "n": 1,
+          "p95_ms": "1.00"
+        }
+      },
+      "id": "report.stats.n1",
+      "input": {
+        "values_us": [1000]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python sets stddev 0.0 for one value (metrics.py@ad3758c:451)",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "1..100 ms: p95 nearest rank 95",
+      "expect": {
+        "output": {
+          "max_ms": "100.00",
+          "mean_ms": "50.50",
+          "median_ms": "50.50",
+          "min_ms": "1.00",
+          "n": 100,
+          "p95_ms": "95.00",
+          "stddev_ms": "29.01"
+        }
+      },
+      "id": "report.stats.n100",
+      "input": {
+        "values_us": [
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000,
+          10000,
+          11000,
+          12000,
+          13000,
+          14000,
+          15000,
+          16000,
+          17000,
+          18000,
+          19000,
+          20000,
+          21000,
+          22000,
+          23000,
+          24000,
+          25000,
+          26000,
+          27000,
+          28000,
+          29000,
+          30000,
+          31000,
+          32000,
+          33000,
+          34000,
+          35000,
+          36000,
+          37000,
+          38000,
+          39000,
+          40000,
+          41000,
+          42000,
+          43000,
+          44000,
+          45000,
+          46000,
+          47000,
+          48000,
+          49000,
+          50000,
+          51000,
+          52000,
+          53000,
+          54000,
+          55000,
+          56000,
+          57000,
+          58000,
+          59000,
+          60000,
+          61000,
+          62000,
+          63000,
+          64000,
+          65000,
+          66000,
+          67000,
+          68000,
+          69000,
+          70000,
+          71000,
+          72000,
+          73000,
+          74000,
+          75000,
+          76000,
+          77000,
+          78000,
+          79000,
+          80000,
+          81000,
+          82000,
+          83000,
+          84000,
+          85000,
+          86000,
+          87000,
+          88000,
+          89000,
+          90000,
+          91000,
+          92000,
+          93000,
+          94000,
+          95000,
+          96000,
+          97000,
+          98000,
+          99000,
+          100000
+        ]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python p95 index 95 is 96.00; median 51.00",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "1..19 ms: p95 nearest rank 19",
+      "expect": {
+        "output": {
+          "max_ms": "19.00",
+          "mean_ms": "10.00",
+          "median_ms": "10.00",
+          "min_ms": "1.00",
+          "n": 19,
+          "p95_ms": "19.00",
+          "stddev_ms": "5.63"
+        }
+      },
+      "id": "report.stats.n19",
+      "input": {
+        "values_us": [
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000,
+          10000,
+          11000,
+          12000,
+          13000,
+          14000,
+          15000,
+          16000,
+          17000,
+          18000,
+          19000
+        ]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "same",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "two values: the median is the mean of the two middles",
+      "expect": {
+        "output": {
+          "max_ms": "2.00",
+          "mean_ms": "1.50",
+          "median_ms": "1.50",
+          "min_ms": "1.00",
+          "n": 2,
+          "p95_ms": "2.00",
+          "stddev_ms": "0.71"
+        }
+      },
+      "id": "report.stats.n2",
+      "input": {
+        "values_us": [1000, 2000]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes the upper middle, 2.00 (metrics.py@ad3758c:444)",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "1..20 ms: p95 nearest rank 19, not the maximum",
+      "expect": {
+        "output": {
+          "max_ms": "20.00",
+          "mean_ms": "10.50",
+          "median_ms": "10.50",
+          "min_ms": "1.00",
+          "n": 20,
+          "p95_ms": "19.00",
+          "stddev_ms": "5.92"
+        }
+      },
+      "id": "report.stats.n20",
+      "input": {
+        "values_us": [
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000,
+          10000,
+          11000,
+          12000,
+          13000,
+          14000,
+          15000,
+          16000,
+          17000,
+          18000,
+          19000,
+          20000
+        ]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python p95 index int(0.95*20) is the maximum 20.00; median 11.00",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "1..21 ms: p95 nearest rank 20",
+      "expect": {
+        "output": {
+          "max_ms": "21.00",
+          "mean_ms": "11.00",
+          "median_ms": "11.00",
+          "min_ms": "1.00",
+          "n": 21,
+          "p95_ms": "20.00",
+          "stddev_ms": "6.20"
+        }
+      },
+      "id": "report.stats.n21",
+      "input": {
+        "values_us": [
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000,
+          10000,
+          11000,
+          12000,
+          13000,
+          14000,
+          15000,
+          16000,
+          17000,
+          18000,
+          19000,
+          20000,
+          21000
+        ]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "same",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "three values",
+      "expect": {
+        "output": {
+          "max_ms": "4.00",
+          "mean_ms": "2.33",
+          "median_ms": "2.00",
+          "min_ms": "1.00",
+          "n": 3,
+          "p95_ms": "4.00",
+          "stddev_ms": "1.53"
+        }
+      },
+      "id": "report.stats.n3",
+      "input": {
+        "values_us": [1000, 2000, 4000]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "same",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "four values: even median",
+      "expect": {
+        "output": {
+          "max_ms": "4.00",
+          "mean_ms": "2.50",
+          "median_ms": "2.50",
+          "min_ms": "1.00",
+          "n": 4,
+          "p95_ms": "4.00",
+          "stddev_ms": "1.29"
+        }
+      },
+      "id": "report.stats.n4",
+      "input": {
+        "values_us": [1000, 2000, 3000, 4000]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python median 3.00 (upper middle)",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "2675 us is 2.68 ms (Python rounds the binary 2.675 to 2.67)",
+      "expect": {
+        "output": {
+          "max_ms": "2.68",
+          "mean_ms": "2.68",
+          "median_ms": "2.68",
+          "min_ms": "2.68",
+          "n": 1,
+          "p95_ms": "2.68"
+        }
+      },
+      "id": "report.stats.round-2675",
+      "input": {
+        "values_us": [2675]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(2.675, 2) == 2.67 in Python (KF-0414)",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "equal values",
+      "expect": {
+        "output": {
+          "max_ms": "5.00",
+          "mean_ms": "5.00",
+          "median_ms": "5.00",
+          "min_ms": "5.00",
+          "n": 3,
+          "p95_ms": "5.00",
+          "stddev_ms": "0.00"
+        }
+      },
+      "id": "report.stats.ties",
+      "input": {
+        "values_us": [5000, 5000, 5000]
+      },
+      "kf": ["KF-0408", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-01",
+        "history": [],
+        "python": "same",
+        "source": "written"
+      }
+    }
+  ]
+}

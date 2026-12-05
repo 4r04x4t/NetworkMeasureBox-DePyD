@@ -1,0 +1,373 @@
+{
+  "pages": [
+    {
+      "id": "dashboard",
+      "shell_texts": true,
+      "path": "/",
+      "title_key": "page.dashboard.title",
+      "label_key": "page.dashboard.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "speed",
+      "shell_texts": true,
+      "path": "/speed",
+      "title_key": "page.speed.title",
+      "label_key": "page.speed.title",
+      "topics": [
+        "status",
+        "speed"
+      ]
+    },
+    {
+      "id": "settings",
+      "path": "/speed/settings",
+      "title_key": "page.settings.title",
+      "label_key": "page.settings.label",
+      "text_prefixes": [
+        "config."
+      ],
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "automation",
+      "path": "/speed/automation",
+      "title_key": "page.automation.title",
+      "label_key": "page.automation.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "engines",
+      "path": "/speed/engines",
+      "title_key": "page.engines.title",
+      "label_key": "page.engines.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "iperf",
+      "shell_texts": true,
+      "path": "/speed/iperf",
+      "title_key": "page.iperf.title",
+      "label_key": "page.iperf.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "network",
+      "path": "/network",
+      "title_key": "page.network.title",
+      "label_key": "page.network.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "traceroute",
+      "shell_texts": true,
+      "path": "/network/traceroute",
+      "title_key": "page.traceroute.title",
+      "label_key": "page.traceroute.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "capture",
+      "shell_texts": true,
+      "path": "/network/capture",
+      "title_key": "page.capture.title",
+      "label_key": "page.capture.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "ports",
+      "shell_texts": true,
+      "path": "/network/ports",
+      "title_key": "page.ports.title",
+      "label_key": "page.ports.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "lanwan",
+      "shell_texts": true,
+      "path": "/network/settings",
+      "title_key": "page.lanwan.title",
+      "label_key": "page.lanwan.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "protect",
+      "shell_texts": true,
+      "path": "/network/protection",
+      "title_key": "page.protect.title",
+      "label_key": "page.protect.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "adblock",
+      "shell_texts": true,
+      "path": "/network/adblock",
+      "title_key": "page.adblock.title",
+      "label_key": "page.adblock.title",
+      "text_prefixes": [
+        "network.adblock_"
+      ],
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "tailscale",
+      "shell_texts": true,
+      "path": "/network/tailscale",
+      "title_key": "page.tailscale.title",
+      "label_key": "page.tailscale.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "vpn",
+      "shell_texts": true,
+      "path": "/vpn",
+      "title_key": "page.vpn.title",
+      "label_key": "page.vpn.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "openvpn",
+      "shell_texts": true,
+      "path": "/vpn/openvpn",
+      "title_key": "page.openvpn.title",
+      "label_key": "page.openvpn.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "remote",
+      "shell_texts": true,
+      "path": "/remote",
+      "title_key": "page.remote.title",
+      "label_key": "page.remote.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "devices",
+      "shell_texts": true,
+      "path": "/network/devices",
+      "title_key": "page.devices.title",
+      "label_key": "page.devices.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "backup",
+      "shell_texts": true,
+      "path": "/backup",
+      "title_key": "page.backup.title",
+      "label_key": "page.backup.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "shellsw",
+      "shell_texts": true,
+      "path": "/remote-shell",
+      "title_key": "page.shellsw.title",
+      "label_key": "page.shellsw.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "system",
+      "shell_texts": true,
+      "path": "/system",
+      "title_key": "page.system.title",
+      "label_key": "page.system.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "proxy",
+      "shell_texts": true,
+      "path": "/proxy",
+      "title_key": "page.proxy.title",
+      "label_key": "page.proxy.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "maint",
+      "shell_texts": true,
+      "path": "/maintenance",
+      "title_key": "page.maint.title",
+      "label_key": "page.maint.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "components",
+      "shell_texts": true,
+      "path": "/system/components",
+      "title_key": "page.components.title",
+      "label_key": "page.components.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "telegram",
+      "shell_texts": true,
+      "path": "/system/telegram",
+      "title_key": "page.telegram.title",
+      "label_key": "page.telegram.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "storage",
+      "shell_texts": true,
+      "path": "/system/storage",
+      "title_key": "page.storage.title",
+      "label_key": "page.storage.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "devlog",
+      "shell_texts": true,
+      "path": "/devlog",
+      "title_key": "page.devlog.title",
+      "label_key": "page.devlog.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "update",
+      "shell_texts": true,
+      "path": "/update",
+      "title_key": "page.update.title",
+      "label_key": "page.update.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "appearance",
+      "path": "/appearance",
+      "title_key": "page.appearance.title",
+      "label_key": "page.appearance.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "outages",
+      "shell_texts": true,
+      "path": "/outages",
+      "title_key": "page.outages.title",
+      "label_key": "page.outages.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "account",
+      "shell_texts": true,
+      "path": "/account",
+      "title_key": "page.account.title",
+      "label_key": "page.account.label",
+      "topics": [
+        "status"
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "id": "en",
+      "tag": "en",
+      "name": "English"
+    },
+    {
+      "id": "hu",
+      "tag": "hu",
+      "name": "Magyar"
+    },
+    {
+      "id": "de",
+      "tag": "de",
+      "name": "Deutsch"
+    },
+    {
+      "id": "fr",
+      "tag": "fr",
+      "name": "Français"
+    },
+    {
+      "id": "uk",
+      "tag": "uk",
+      "name": "Українська"
+    },
+    {
+      "id": "es",
+      "tag": "es",
+      "name": "Español"
+    },
+    {
+      "id": "it",
+      "tag": "it",
+      "name": "Italiano"
+    },
+    {
+      "id": "pt",
+      "tag": "pt",
+      "name": "Português"
+    },
+    {
+      "id": "pt_br",
+      "tag": "pt-BR",
+      "name": "Português (Brasil)"
+    },
+    {
+      "id": "ro",
+      "tag": "ro",
+      "name": "Română"
+    },
+    {
+      "id": "zh",
+      "tag": "zh",
+      "name": "中文"
+    }
+  ]
+}

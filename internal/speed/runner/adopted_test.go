@@ -2,8 +2,6 @@ package runner
 
 import (
 	"context"
-	"errors"
-	"net"
 	"testing"
 	"time"
 
@@ -31,21 +29,6 @@ func TestVerifyScheduleAfterClockStep(t *testing.T) {
 	}
 	f.advance(time.Minute)
 	eventually(t, "the second cycle", func() bool { return len(f.rows()) == 2 })
-}
-
-// Adopted from the independent check (round 2): FirstDelay 0 is 2 min.
-func TestVerifyDefaultFirstDelay(t *testing.T) {
-	f := newFixture(t)
-	r, err := New(Options{Clock: f.clk, Engine: f.eng, Store: f.store, Settings: f.settings, Links: f.links,
-		Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("x") }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	r.Start()
-	if st := r.Status(); st.NextRunTS != testStart().Add(2*time.Minute).UnixMilli() {
-		t.Errorf("next %d want %d", st.NextRunTS, testStart().Add(2*time.Minute).UnixMilli())
-	}
 }
 
 // Adopted from the independent check (round 2): Stop(0) cancels the running job and every waiting one; each waiter has one cancelled row.

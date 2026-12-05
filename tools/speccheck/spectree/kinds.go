@@ -72,8 +72,11 @@ func isTrue(v *specjson.Value) bool { return v != nil && v.Kind == specjson.Bool
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
-// Covers reports whether the folder entry holds the file at p.
+// Covers reports whether the folder entry holds the file at p, a clean path (cleanPath).
 func (f Folder) Covers(p string) bool {
+	if !cleanPath(p) {
+		return false
+	}
 	dir, name := path.Split(p)
 	dir = strings.TrimSuffix(dir, "/")
 	inside := dir == f.Path || (f.Sub && strings.HasPrefix(dir, f.Path+"/"))
@@ -107,4 +110,11 @@ func ValidPattern(pattern string) bool {
 		return pattern == "*"
 	}
 	return !strings.Contains(rest, "*") && !strings.Contains(rest, "/") && specfs.CheckPath(rest) == nil
+}
+
+// cleanPath reports whether p is written in its one clean form ("spec/x/y.json", not
+// "spec//x/y.json" or "./spec/x"); any other spelling is covered by no folder, so the folder
+// entries and the index, which walks path.Dir, answer alike (gate INT-2d, FuzzKinds).
+func cleanPath(p string) bool {
+	return p != "" && path.Clean(p) == p
 }

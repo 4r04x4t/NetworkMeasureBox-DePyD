@@ -1,0 +1,299 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "speed",
+  "desc": "iPerf3 download receive window (FIX-rcvbuf): with a memory budget B the box asks SO_RCVBUF = B / (2 x streams) (4 KiB..4 MiB) on each download stream before data flows, so the kernel's doubled buffers hold at most B; without one the kernel autotunes (the router: under net.ipv4.tcp_rmem max 524288 from /etc/sysctl.d/90-nmb-rmem.conf). At the window's end the bound is sum(per stream: SO_RCVBUF read back if fixed, else max(read back, ceiling)) x 8 / min_rtt, the queue-free RTT (tcpi_min_rtt, else the smallest RTT sample, else the control connection's RTT before data flowed; the receiver RTT is inflated by a full bottleneck queue and is only reported). window_limited = rate >= 0.4 x bound; absent when the window, the min RTT or the rate is not known, and for an autotuned buffer without a ceiling (ceiling 0)",
+  "format": 1,
+  "op": "iperf3_recv_window",
+  "vectors": [
+    {
+      "desc": "no budget (PC, Pi): nothing asked, the kernel autotunes; the bound is recorded, the flag is absent",
+      "expect": {
+        "output": {
+          "asked": 0,
+          "bound_bps": 16384000,
+          "limited": "absent"
+        }
+      },
+      "id": "speed.iperf3_recv_window.autotuned-absent",
+      "input": {
+        "budget": 0,
+        "buf_kernel": [131072, 131072],
+        "ceiling": 0,
+        "fixed": false,
+        "min_rtt_us": 128000,
+        "rate_bps": 7840000,
+        "rtt_us": 128000,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "autotuned under the package's 512 KiB ceiling, a 10 Mbit/s line at 150 ms with the queue inflating the receiver RTT: bound 2 x 512 KiB x 8 / 150 ms = 55.9 Mbit/s, 8.98 Mbit/s is not window-limited",
+      "expect": {
+        "output": {
+          "asked": 0,
+          "bound_bps": 55924053.333333336,
+          "limited": "false"
+        }
+      },
+      "id": "speed.iperf3_recv_window.autotuned-raised-ceiling",
+      "input": {
+        "budget": 0,
+        "buf_kernel": [262144, 300000],
+        "ceiling": 524288,
+        "fixed": false,
+        "min_rtt_us": 150000,
+        "rate_bps": 8980000,
+        "rtt_us": 700000,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "autotuned under a 128 KiB tcp_rmem max (the router's stock 182016 is near it), 150 ms, 2 streams: bound 2 x 128 KiB x 8 / 150 ms = 13.98 Mbit/s, 5.98 Mbit/s is window-limited",
+      "expect": {
+        "output": {
+          "asked": 0,
+          "bound_bps": 13981013.333333334,
+          "limited": "true"
+        }
+      },
+      "id": "speed.iperf3_recv_window.autotuned-small-ceiling",
+      "input": {
+        "budget": 0,
+        "buf_kernel": [131072, 131072],
+        "ceiling": 131072,
+        "fixed": false,
+        "min_rtt_us": 150000,
+        "rate_bps": 5980000,
+        "rtt_us": 160000,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "device test 10 as a fixed 2 x 128 KiB kernel buffer at 128 ms: bound 16.384 Mbit/s, 7.84 Mbit/s is flagged",
+      "expect": {
+        "output": {
+          "asked": 65536,
+          "bound_bps": 16384000,
+          "limited": "true"
+        }
+      },
+      "id": "speed.iperf3_recv_window.device-test-10",
+      "input": {
+        "budget": 262144,
+        "buf_kernel": [131072, 131072],
+        "ceiling": 0,
+        "fixed": true,
+        "min_rtt_us": 128000,
+        "rate_bps": 7840000,
+        "rtt_us": 128000,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a tiny budget asks the client's floor of 4 KiB per stream",
+      "expect": {
+        "output": {
+          "asked": 4096,
+          "bound_bps": 2048000,
+          "limited": "true"
+        }
+      },
+      "id": "speed.iperf3_recv_window.floor",
+      "input": {
+        "budget": 16384,
+        "buf_kernel": [8192, 8192, 8192, 8192],
+        "ceiling": 0,
+        "fixed": true,
+        "min_rtt_us": 128000,
+        "rate_bps": 1000000,
+        "rtt_us": 128000,
+        "streams": 4
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the verifier's netem bed: 150 ms path, 10 Mbit/s line, 1 MiB fixed kernel buffer: 8.98 Mbit/s with the receiver RTT at 752 ms (bound by it 11.2 Mbit/s, falsely limited); by the 150 ms min RTT the bound is 55.9 Mbit/s: false",
+      "expect": {
+        "output": {
+          "asked": 524288,
+          "bound_bps": 55924053.333333336,
+          "limited": "false"
+        }
+      },
+      "id": "speed.iperf3_recv_window.line-limited-inflated-rtt",
+      "input": {
+        "budget": 1048576,
+        "buf_kernel": [1048576],
+        "ceiling": 0,
+        "fixed": true,
+        "min_rtt_us": 150000,
+        "rate_bps": 8980000,
+        "rtt_us": 752000,
+        "streams": 1
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the kernel had no RTT at all (min RTT 0): bound and flag absent",
+      "expect": {
+        "output": {
+          "asked": 262144,
+          "bound_bps": 0,
+          "limited": "absent"
+        }
+      },
+      "id": "speed.iperf3_recv_window.no-rtt-absent",
+      "input": {
+        "budget": 1048576,
+        "buf_kernel": [524288, 524288],
+        "ceiling": 0,
+        "fixed": true,
+        "min_rtt_us": 0,
+        "rate_bps": 30000000,
+        "rtt_us": 0,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "budget 1 MiB, 2 streams: each asks 256 KiB (kernel holds 512 KiB); at 128 ms the bound is 65.536 Mbit/s and 30 Mbit/s is window-limited (>= 0.4 x bound)",
+      "expect": {
+        "output": {
+          "asked": 262144,
+          "bound_bps": 65536000,
+          "limited": "true"
+        }
+      },
+      "id": "speed.iperf3_recv_window.router-2-streams",
+      "input": {
+        "budget": 1048576,
+        "buf_kernel": [524288, 524288],
+        "ceiling": 0,
+        "fixed": true,
+        "min_rtt_us": 128000,
+        "rate_bps": 30000000,
+        "rtt_us": 128000,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the real router after the sysctl.d file: 31.79 Mbit/s to a 22 ms server, autotuned, 2 streams under 524288: bound 381 Mbit/s, not window-limited",
+      "expect": {
+        "output": {
+          "asked": 0,
+          "bound_bps": 381300363.6363637,
+          "limited": "false"
+        }
+      },
+      "id": "speed.iperf3_recv_window.router-22ms-measured",
+      "input": {
+        "budget": 0,
+        "buf_kernel": [262144, 262144],
+        "ceiling": 524288,
+        "fixed": false,
+        "min_rtt_us": 22000,
+        "rate_bps": 31790000,
+        "rtt_us": 30000,
+        "streams": 2
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "budget 1 MiB, 4 streams: each asks 128 KiB, the total kernel memory stays 1 MiB; line-limited at 10 Mbit/s while the full queue inflated the receiver RTT to 600 ms: the bound uses the 128 ms min RTT, so false",
+      "expect": {
+        "output": {
+          "asked": 131072,
+          "bound_bps": 65536000,
+          "limited": "false"
+        }
+      },
+      "id": "speed.iperf3_recv_window.router-4-streams",
+      "input": {
+        "budget": 1048576,
+        "buf_kernel": [262144, 262144, 262144, 262144],
+        "ceiling": 0,
+        "fixed": true,
+        "min_rtt_us": 128000,
+        "rate_bps": 10000000,
+        "rtt_us": 600000,
+        "streams": 4
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-rcvbuf",
+        "python": "not_comparable",
+        "python_note": "the Python NMB ran the iperf3 binary, which leaves SO_RCVBUF to the kernel and reports no window bound",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -129,6 +129,31 @@ var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "
 // allow list's residual risk).
 var netCalls = []string{"fstatfs64", "recvfrom", "recvmsg", "sendto"}
 
+// FIX-eperm (KF-0510): the probe counts a sendto that fails with EPERM as line loss
+// (lost_unsendable, internal/probe/engine/send.go), and EPERM is also this filter's default
+// answer (defaultAction). sendto must therefore stay allowed whatever its arguments are: an
+// argument rule on it would turn the filter's own refusals into fake outages. This checks every
+// argument, not only the first.
+func TestMipsSendtoHasNoArgumentRule(t *testing.T) {
+	nr, ok := sysnumTable(t)["sendto"]
+	if !ok {
+		t.Fatalf("sendto is not in %s", sysnumFile)
+	}
+	prog, err := build(filterSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < seccompArgs; i++ {
+		for _, v := range []uint64{0, 1, 0xffffffff} {
+			var args [seccompArgs]uint64
+			args[i] = v
+			if got := run(t, prog, call{arch: auditArch, nr: nr, args: args}); got != seccompRetAllow {
+				t.Errorf("sendto with argument %d = %#x: %#x, want allow (an EPERM here reads as line loss)", i, v, got)
+			}
+		}
+	}
+}
+
 // ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule,
 // TestMipsDup3Rule, TestMipsNetSocketRules).
 var ruledCalls = []string{"dup3", "getrandom", "getrusage", "setsockopt", "socket", "unshare"}

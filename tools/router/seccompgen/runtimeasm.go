@@ -6,6 +6,16 @@ import (
 	"strings"
 )
 
+// respell puts a name the toolchain's file misspells under the kernel's name: go1.27.4
+// runtime/sys_linux_amd64.s defines SYS_setittimer (38) for runtime.setitimer.
+func respell(names map[string]bool) {
+	const wrong, right = "setittimer", "setitimer"
+	if names[wrong] {
+		delete(names, wrong)
+		names[right] = true
+	}
+}
+
 // asmNames returns the system call names a runtime source file defines: "#define SYS_name N" in
 // runtime/sys_linux_mipsx.s and "SYS_NAME = N" in internal/runtime/syscall/linux/defs_linux_mipsx.go.
 func asmNames(r io.Reader) (map[string]bool, error) {

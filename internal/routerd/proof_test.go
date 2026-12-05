@@ -197,9 +197,11 @@ func TestTheBodyIsReachedThroughRunOnly(t *testing.T) {
 	// RedirectStderr, the descriptor move the body calls behind the proof (no way in either).
 	// SPD-1: Results, the results client, which checks the proof first as Status does, and
 	// ResultsUnfiltered, which exists only in the nmbprobe build, as StatusUnfiltered.
+	// FIX-clock: ClockSyncSource, like ClockSynced a read of the machine (adjtimex, one lstat).
 	// M-04a: SpeedTest, the speed test client, which checks the proof first as Status does, and
 	// SpeedTestUnfiltered, only in the nmbprobe build.
-	want := []string{"bootsrc.go NewBootSource", "clocksync.go ClockSynced", "memory.go ReadMemory", "probe.go ResultsUnfiltered",
+	want := []string{"bootsrc.go NewBootSource", "callroot_general.go CallRoot", // P-02: root update CLI, called by cmd/nmbd behind Require
+		"clocksync.go ClockSyncSource", "clocksync.go ClockSynced", "memory.go ReadMemory", "probe.go ResultsUnfiltered",
 		"probe.go RunUnfiltered", "probe.go SpeedTestUnfiltered", "probe.go StatusUnfiltered", "resultscli.go Results",
 		"routerd.go RefuseStart", "routerd.go Run", "signals.go Signals", "speedcli.go SpeedTest", "statuscli.go Status",
 		"stderrfd.go RedirectStderr"}

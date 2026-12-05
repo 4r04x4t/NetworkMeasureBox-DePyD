@@ -136,7 +136,8 @@ func (b *probeBed) idle() bool {
 		got += int(t.Answered + t.LostTimeout) // #nosec G115 -- counts of one test run
 	}
 	_, inFlight := b.r.NextDue()
-	return got == reqs || inFlight && got >= reqs-len(b.cfg.Targets)*4
+	// (the requests of 2 s can be without their reply: four per target at the bed's 500 ms)
+	return got == reqs || inFlight && got >= reqs-len(b.cfg.Targets)*int(2*time.Second/b.cfg.Interval)
 }
 
 // Router addendum, T-M01-12 (wiring): the daemon measures: after its first full minute the RAM
@@ -246,11 +247,12 @@ func TestDaemonWithoutRoute(t *testing.T) {
 	}
 }
 
-// Round 3, finding 1: every send fails locally (EPERM): no sample is made. The status is not ok:
+// Round 3, finding 1: every send fails locally (ENOBUFS; EPERM is line loss since FIX-eperm,
+// KF-0510): no sample is made. The status is not ok:
 // degraded, probe not_measuring with the error probe_not_measuring, the not-measured requests
 // counted per target and in total, and one line each for the errno and for the state.
 func TestDaemonNotMeasuring(t *testing.T) {
-	b := newProbeBed(t, func(int, netip.Addr) fakeicmp.Behaviour { return fakeicmp.Behaviour{SendErr: syscall.EPERM} })
+	b := newProbeBed(t, func(int, netip.Addr) fakeicmp.Behaviour { return fakeicmp.Behaviour{SendErr: syscall.ENOBUFS} })
 	done := b.startProbe()
 	b.advance(3*TickPeriod+time.Second, 50*time.Millisecond)
 	var a answer
@@ -260,7 +262,7 @@ func TestDaemonNotMeasuring(t *testing.T) {
 	})
 	d := a.details()
 	if tot, _ := d["probe_1_total"].(string); !strings.HasPrefix(tot, "sent 0 answered 0 lost_timeout 0 lost_unsendable 0 not_measured ") ||
-		d["probe_not_measured"] == float64(0) || d["probe_send_error"] != "eperm" {
+		d["probe_not_measured"] == float64(0) || d["probe_send_error"] != "enobufs" {
 		t.Fatalf("details %v", d)
 	}
 	errs, _ := a.Record["errors"].([]any)

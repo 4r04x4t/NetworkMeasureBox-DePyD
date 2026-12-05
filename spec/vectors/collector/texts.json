@@ -1,0 +1,369 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "T-COL-02: the text rule: cut at a UTF-8 boundary, LF and TAB kept, other control characters replaced, multi-line texts unchanged.",
+  "format": 1,
+  "op": "ingest_decode",
+  "vectors": [
+    {
+      "desc": "every other control character becomes U+FFFD: NUL, CR, U+001F, DEL, and the C1 characters U+0080, U+0085 and U+009F; U+00A0 is no control character",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "case_id": "a�b�c�d�e�f�g�h i"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-control-characters-replaced",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"case_id\": \"a\\u0000b\\rc\\u001fd\\u007fe\\u0080f\\u0085g\\u009fh\\u00a0i\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores them as sent (brief 5.2: text rules, NF-20)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a CR LF in a text: the LF is kept and the CR becomes U+FFFD (the native client turns CR LF into LF before it sends)",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "error": "a�\nb",
+              "id": 1
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.texts-crlf-from-an-engine",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"error\": \"a\\r\\nb\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_name of 79 ASCII bytes and a two-byte letter is 81 bytes: the letter does not fit and the text ends before it (79 bytes), never in the middle of it",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-cut-at-utf8-boundary",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\u00e9\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python cuts by characters: it keeps all 80 (NF-20) (brief 5.2: text rules, NF-20)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "after the first character that does not fit nothing more is kept, also not a shorter character that would fit",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-cut-keeps-fitting-prefix-only",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\ud83d\\ude00b\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "detail of 1999 ASCII bytes and a three-byte character: cut to 1999 bytes",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "events": [
+            {
+              "detail": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "id": 1
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.texts-detail-cut-2000-multibyte",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"events\": [{\"id\": 1, \"detail\": \"ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\u4e2d\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the empty string is the empty text, not NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "",
+            "case_id": ""
+          },
+          "speedtests": [
+            {
+              "error": "",
+              "id": 1,
+              "server_name": ""
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.texts-empty-text-is-not-null",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\", \"case_id\": \"\", \"speedtests\": [{\"id\": 1, \"error\": \"\", \"server_name\": \"\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "40 two-byte letters are exactly 80 bytes and are kept whole",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "éééééééééééééééééééééééééééééééééééééééé"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-exact-fit-multibyte",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "76 bytes and a four-byte character are exactly 80",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-four-byte-at-the-end",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\ud83d\\ude00\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "LF and TAB are kept in every text",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "a\tb\nc"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-lf-and-tab-kept",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\\tb\\nc\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the text rule also holds in the report",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "diagnostics": {
+            "markdown": "a�b�[0m",
+            "state": "ok",
+            "ts": 1800000000000
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-markdown-control-characters",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"diagnostics\": {\"ts\": 1800000000000, \"markdown\": \"a\\u0007b\\u001b[0m\"}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores the report as sent (NF-28; brief 5.2: future time not stored, text rule)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a multi-line event detail arrives unchanged",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "events": [
+            {
+              "detail": "Traceback (most recent call last):\n\tFile \"speedtest\", line 419\nTimeoutError: timed out after 30 s",
+              "id": 1,
+              "kind": "speed_failed",
+              "severity": "warn",
+              "source": "speed",
+              "ts": 5
+            }
+          ],
+          "share_diagnostics": true
+        }
+      },
+      "id": "collector.ingest_decode.texts-multi-line-detail",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"share_diagnostics\": true, \"events\": [{\"id\": 1, \"ts\": 5, \"severity\": \"warn\", \"source\": \"speed\", \"kind\": \"speed_failed\", \"detail\": \"Traceback (most recent call last):\\n\\tFile \\\"speedtest\\\", line 419\\nTimeoutError: timed out after 30 s\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a Python box's multi-line error text arrives unchanged, with its LF and TAB",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "error": "Traceback (most recent call last):\n\tFile \"speedtest\", line 419\nTimeoutError: timed out after 30 s",
+              "id": 1,
+              "status": "error"
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.texts-multi-line-error",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"status\": \"error\", \"error\": \"Traceback (most recent call last):\\n\\tFile \\\"speedtest\\\", line 419\\nTimeoutError: timed out after 30 s\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a report with tables, a code block, TAB, non-ASCII text arrives unchanged",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "diagnostics": {
+            "markdown": "# Diagnostics\n\n| if | state |\n| :--- | :--- |\n| eth0 | up |\n\n```\nip -br addr\n\tlo UNKNOWN\n```\nÁrvíztűrő 📦\n",
+            "state": "ok",
+            "ts": 1800000000000
+          },
+          "share_diagnostics": true
+        }
+      },
+      "id": "collector.ingest_decode.texts-multi-line-markdown",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"share_diagnostics\": true, \"diagnostics\": {\"ts\": 1800000000000, \"markdown\": \"# Diagnostics\\n\\n| if | state |\\n| :--- | :--- |\\n| eth0 | up |\\n\\n```\\nip -br addr\\n\\tlo UNKNOWN\\n```\\n\\u00c1rv\\u00edzt\\u0171r\\u0151 \\ud83d\\udce6\\n\"}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "the limit counts the stored bytes: 78 letters and one control character are 81 bytes once the character is U+FFFD, so it does not fit",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.texts-replacement-counts-before-the-cut",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\u0001\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    }
+  ]
+}

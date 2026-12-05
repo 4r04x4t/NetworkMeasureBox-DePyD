@@ -184,9 +184,19 @@ type sentAt struct {
 	o  result.Outcome
 }
 
-// feedAt feeds the results in the order given.
+// feedAt feeds the results of the first target in the order given, which is the order their
+// outcomes are known in. A request that is fed later but was sent no later than one fed
+// already is in flight meanwhile (the bed's queue says so, as the engine would).
 func (b *bed) feedAt(seq ...sentAt) {
-	for _, r := range seq {
+	var latest int64
+	for k, r := range seq {
+		latest = max(latest, r.ms)
+		b.queue = b.queue[:0]
+		for _, later := range seq[k+1:] {
+			if later.ms <= latest {
+				b.queue = append(b.queue, queued{r: result.Result{TxMono: b.origin.Add(time.Duration(later.ms) * time.Millisecond)}})
+			}
+		}
 		b.feed(result.Result{Outcome: r.o, TxMono: b.origin.Add(time.Duration(r.ms) * time.Millisecond), TxWallMs: at(r.ms)})
 	}
 }
@@ -219,43 +229,48 @@ func TestOrderRulesPlants(t *testing.T) {
 	}
 }
 
-// M02A-R10 with the engine's word on requests in flight: a result that comes while an older
-// request of the target is in flight shows no gap, however far its send time lies from the
-// latest known one (an interval shorter than a third of the timeout); with none in flight the
-// same distance is a gap.
-func TestGapNeedsNothingInFlight(t *testing.T) {
-	for _, inFlight := range []bool{true, false} {
+// M02A-R10: a hole is more than the gap bound between two requests, not between two results.
+// Requests that bridge the distance between two results are no hole, whenever their outcomes
+// come (an interval shorter than a third of the timeout); the same distance with nothing sent
+// between is one, also when the first request after it is known last.
+func TestGapIsBetweenSends(t *testing.T) {
+	const T, U = result.LostTimeout, result.LostUnsendable
+	for _, c := range []struct {
+		seq  []sentAt
+		gaps uint64
+	}{
+		{[]sentAt{{0, U}, {1400, U}, {500, T}, {1000, T}}, 0},
+		{[]sentAt{{0, U}, {1400, U}}, 1},
+		{[]sentAt{{0, U}, {1400, U}, {200, T}}, 1},
+		{[]sentAt{{0, U}, {1400, U}, {1200, T}}, 1},
+	} {
 		b := newBed(t, 200*time.Millisecond, time.Second, Public)
-		b.feedAt([]sentAt{{0, result.LostTimeout}}...)
-		if inFlight {
-			b.queue = []queued{{r: result.Result{TxMono: b.origin.Add(200 * time.Millisecond)}}}
-		}
-		b.feedAt([]sentAt{{1400, result.LostUnsendable}}...)
-		if gaps := b.d.Counts().Gaps; (gaps == 0) != inFlight {
-			t.Fatalf("in flight %v: %d gaps", inFlight, gaps)
+		b.feedAt(c.seq...)
+		if gaps := b.d.Counts().Gaps; gaps != c.gaps {
+			t.Fatalf("%v: %d gaps, want %d", c.seq, gaps, c.gaps)
 		}
 	}
 }
 
-// R2-4: the last proven loss of an open outage. A loss sent while an older request of the
-// target is in flight does not move it (that request may yet be answered, and a probe that
-// stops then must not claim the loss): the state entry and a row ended because the probe
-// stopped observing end at the last loss with nothing older in flight, not at the latest
-// result seen.
+// R2-4: the last loss of an open outage, for the state file and for a row that ends because
+// the probe stopped observing. A loss that is known while an older request of the target is
+// in flight is not the outage's yet (that request may still be answered, which would end the
+// outage before it): the state entry ends at the last loss with nothing older in flight.
 func TestLastProvenLossOfAnOpenOutage(t *testing.T) {
 	b := newBed(t, half, thr, Public)
 	b.play(rep("U", 40) + "TU") // the timeout of 20.0 s is in flight when the refused send of 20.5 s is known
 	e, open := b.d.Entry()
-	if !open || e.LastTS != at(19_500) || e.LostUnsendable != 41 {
+	// (nor is that refused send counted yet: it waits for the request sent before it)
+	if !open || e.LastTS != at(19_500) || e.LostUnsendable != 40 {
 		t.Fatalf("entry with a request in flight: %+v", e)
 	}
-	// rounds not measured from 21.0 s on: the timeout of 20.0 s is known at 21.5 s and is proven
-	// (nothing older in flight); the refused send of 20.5 s, known before it, stays out of the
-	// proof. The stretch without a measurement counts from 21.5 s and is over the bound at 23.5 s
+	// rounds not measured from 21.0 s on. The timeout of 20.0 s is known at 21.5 s; with it the
+	// refused send of 20.5 s is the outage's last loss. The target is unmeasured from 21.0 s:
+	// the stretch without a measurement is over the bound at 23.0 s
 	b.play("NNNNNN")
 	b.want("OC")
-	wantRow(t, "stopped", b.events[1].ev.Row, Row{StartTS: at(0), EndTS: at(20_000), DurationMs: 20_000, DurationSrc: SrcMono,
-		Cause: CauseAllLost, LostUnsendable: 41, LostTimeout: 1, NotMeasured: 6, End: EndProbeStopped})
+	wantRow(t, "stopped", b.events[1].ev.Row, Row{StartTS: at(0), EndTS: at(20_500), DurationMs: 20_500, DurationSrc: SrcMono,
+		Cause: CauseAllLost, LostUnsendable: 41, LostTimeout: 1, NotMeasured: 5, End: EndProbeStopped})
 	if b.d.Counts().Gaps != 1 {
 		t.Fatalf("the stop is not counted: %+v", b.d.Counts())
 	}

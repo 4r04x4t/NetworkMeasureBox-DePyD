@@ -5,8 +5,12 @@
 // daemon of package RT-1043b1 and --status [--json] asks it for its status record (package
 // RT-1043b2); --results prints the daemon's speed test rows (package SPD-1) and --outages its
 // outage rows (package M-02a); --speedtest asks it
-// for a speed test and --speedtest-cancel stops one (package M-04a); all of them are of the
-// router build only, the full build refuses them.
+// for a speed test and --speedtest-cancel stops one (package M-04a); --web-password sets the
+// password of the read-only web page from standard input and --web-password-clear removes it
+// (package S-01r). The usage text is the profile's (usage_router.go, usage_full.go). In the full
+// build (package P-10a) --daemon and the clients are wired to the same daemon body on the places
+// of a PC or Pi (profile_full.go, internal/fulld); --speedtest-direct, of the full build only,
+// runs one LibreSpeed test in the foreground without the daemon (package M-17), for diagnosis.
 package main
 
 import (
@@ -17,6 +21,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 
 	"nmb/internal/buildinfo"
 	"nmb/internal/sandbox"
@@ -28,61 +33,6 @@ const (
 	exitFailure = 1
 	exitUsage   = 2
 )
-
-// usage is the --help text. docs/cli/nmbd.md carries the same text; a test keeps them equal.
-const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
-            | --outages | --speedtest | --speedtest-cancel
-
-nmbd is the native NetworkMeasureBox program. --help and --version change
-nothing and need no root.
-
-Options:
-  -h, --help   print this text and exit
-  --version    print the build information and exit
-  --daemon     router build only: run as the router daemon (started by the
-               init script, not by hand). It pings its targets every 500 ms
-               and writes minute summaries. It writes log lines to standard
-               output, its run markers, minute file and control socket below
-               the run folder, and minute files on the USB data stick when
-               it is mounted; it refuses to start without its seccomp
-               filter. It records an outage when every target is lost for
-               15 seconds. It takes no other option.
-  --status     router build only, as root: ask the running daemon for its
-               status record and print it, one "key: value" line each. It
-               writes nothing else and refuses to run without the seccomp
-               filter. It takes no other option but --json.
-  --json       with --status: print the answer as one JSON object
-  --results    router build only, as root: ask the running daemon for its
-               speed test rows and print each as one JSON line, oldest
-               first. It writes nothing else, refuses to run without the
-               seccomp filter and takes no other option.
-  --outages    router build only, as root: ask the running daemon for the
-               outages of the line it recorded and print each as one JSON
-               line, oldest first, the open one last. It writes nothing
-               else, refuses to run without the seccomp filter and takes
-               no other option.
-  --speedtest  router build only, as root: ask the running daemon for a
-               speed test against the iPerf3 servers of its settings, wait
-               for its end and print each of its rows as one JSON line. It
-               refuses to run without the seccomp filter and takes no
-               other option.
-  --speedtest-cancel
-               router build only, as root: ask the running daemon to stop
-               its running and waiting speed tests and print its answer as
-               one JSON line. It takes no other option.
-
-Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
-or SIGQUIT, --status when the daemon answered with a fresh record in the
-state ok, --results and --outages when every row was printed (also none),
---speedtest when every row of the test is ok, and --speedtest-cancel when
-the daemon answered; 2 for any other use; 1 when the output cannot be
-written, the build information is missing, the daemon cannot start (no
-seccomp filter, run folder refused, another instance running), --status
-found no daemon, a record that is not fresh, or a state other than ok,
---results or --outages could not ask the daemon or got a bad answer, or
---speedtest was refused, could not ask the daemon or had a row that is
-not ok; 70 after a panic.
-`
 
 func main() {
 	os.Exit(entry(machine(), os.Args[1:], os.Stdout, os.Stderr))
@@ -109,11 +59,19 @@ type system struct {
 	// speed is --speedtest (cancel false) and --speedtest-cancel of the build's profile
 	// (package M-04a); the same.
 	speed func(state sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int
+	// webPassword is --web-password (clear false) and --web-password-clear of the build's
+	// profile (package S-01r); the same.
+	webPassword func(state sandbox.Outcome, clear bool, stdout, stderr io.Writer) int
+	// speedDirect is --speedtest-direct of the build's profile (package M-17; P-10a): the same.
+	speedDirect func(state sandbox.Outcome, stdout, stderr io.Writer) int
+	// rtrConsent is --rtr-accept (withdraw false) and --rtr-withdraw of the build's profile
+	// (package M-08): the same.
+	rtrConsent func(state sandbox.Outcome, withdraw bool, stdout, stderr io.Writer) int
 }
 
 // machine is the real system.
 func machine() system {
-	return system{
+	return withRTR(system{
 		install:  sandbox.Install,
 		getenv:   os.Getenv,
 		setProcs: runtime.GOMAXPROCS,
@@ -125,7 +83,11 @@ func machine() system {
 		status:   startStatus,
 		results:  startResults,
 		speed:    startSpeedTest,
-	}
+		// the web page's password (package S-01r)
+		webPassword: startWebPassword,
+		// the foreground speed test of the full build (package M-17), behind the filter too
+		speedDirect: startSpeedDirect,
+	})
 }
 
 // entry is the whole program. Its first statement installs the filter (RT-1043a3 A3-R06: on
@@ -139,7 +101,22 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
-	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) })
+	if code, done := ooklaCommand(state, args, stdout, stderr); done {
+		return code
+	}
+	if code, ok := configEntry(state, args, stdout, stderr); ok {
+		return code
+	}
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, rtrConsentOf(sys, state))
+}
+
+// rtrConsentOf is --rtr-accept and --rtr-withdraw of the build, or nil where the build has no
+// RTR engine (rtrBuild false: the router build links none of it).
+func rtrConsentOf(sys system, state sandbox.Outcome) rtrConsentFunc {
+	if !rtrBuild {
+		return nil
+	}
+	return func(withdraw bool, out, errOut io.Writer) int { return sys.rtrConsent(state, withdraw, out, errOut) }
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.
@@ -154,9 +131,15 @@ type resultsFunc func(outages bool, stdout, stderr io.Writer) int
 // speedFunc runs --speedtest (cancel false) or --speedtest-cancel of the build's profile.
 type speedFunc func(cancel bool, stdout, stderr io.Writer) int
 
+// webPasswordFunc runs --web-password (clear false) or --web-password-clear of the profile.
+type webPasswordFunc func(clear bool, stdout, stderr io.Writer) int
+
+// rtrConsentFunc runs --rtr-accept (withdraw false) or --rtr-withdraw of the profile.
+type rtrConsentFunc func(withdraw bool, stdout, stderr io.Writer) int
+
 // modes are the options of one invocation.
 type modes struct {
-	help, version, daemon, status, json, results, outages, speed, cancel bool
+	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear, direct, rtrAccept, rtrWithdraw bool
 }
 
 // misuse says what is wrong with the combination of options, or nil: --daemon stands alone,
@@ -167,7 +150,9 @@ func (m modes) misuse() error {
 	for _, alone := range []struct {
 		on   bool
 		name string
-	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"}} {
+	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"},
+		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}, {m.direct, "--speedtest-direct"},
+		{m.rtrAccept, "--rtr-accept"}, {m.rtrWithdraw, "--rtr-withdraw"}} {
 		if alone.on && n > 1 {
 			return errors.New(alone.name + " takes no other option")
 		}
@@ -187,7 +172,7 @@ func (m modes) misuse() error {
 // print and exit.
 func (m modes) count() int {
 	n := 0
-	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel} {
+	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear, m.direct, m.rtrAccept, m.rtrWithdraw} {
 		if on {
 			n++
 		}
@@ -196,7 +181,12 @@ func (m modes) count() int {
 }
 
 // run handles one invocation and returns the exit code. It only writes to stdout and stderr.
-func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc) int {
+//
+//nmb:allow-long one flag per option, as the usage lists them
+func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc, rtrConsent rtrConsentFunc) int {
+	if secretArgs(args) {
+		return usageError(stderr, errors.New("--web-password takes no value and no other argument: the password is read from standard input only"))
+	}
 	fs := flag.NewFlagSet("nmbd", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	help := fs.Bool("help", false, "print the usage and exit")
@@ -209,6 +199,14 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	asOutages := fs.Bool("outages", false, "print the router daemon's outage rows")
 	asSpeed := fs.Bool("speedtest", false, "ask the router daemon for a speed test")
 	asCancel := fs.Bool("speedtest-cancel", false, "stop the router daemon's speed tests")
+	asWeb := fs.Bool("web-password", false, "set the web page's password from standard input")
+	asWebClear := fs.Bool("web-password-clear", false, "remove the web page's password")
+	asDirect := fs.Bool("speedtest-direct", false, "run one speed test in the foreground, without the daemon")
+	asRTRAccept, asRTRWithdraw := new(bool), new(bool)
+	if rtrBuild {
+		asRTRAccept = fs.Bool("rtr-accept", false, "accept RTR-NetTest's terms for this box")
+		asRTRWithdraw = fs.Bool("rtr-withdraw", false, "withdraw the acceptance of RTR-NetTest's terms")
+	}
 	if err := fs.Parse(args); err != nil {
 		return usageError(stderr, err)
 	}
@@ -216,10 +214,16 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return usageError(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
 	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults,
-		outages: *asOutages, speed: *asSpeed, cancel: *asCancel}
+		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear, direct: *asDirect,
+		rtrAccept: *asRTRAccept, rtrWithdraw: *asRTRWithdraw}
 	if err := m.misuse(); err != nil {
 		return usageError(stderr, err)
 	}
+	return m.dispatch(stdout, stderr, read, daemon, status, results, speed, webPassword, direct, rtrConsent)
+}
+
+// dispatch runs the one mode the options name.
+func (m modes) dispatch(stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc, rtrConsent rtrConsentFunc) int {
 	switch {
 	case m.daemon:
 		return daemon(stdout, stderr)
@@ -229,10 +233,33 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return results(m.outages, stdout, stderr)
 	case m.speed || m.cancel:
 		return speed(m.cancel, stdout, stderr)
+	case m.web || m.webClear:
+		return webPassword(m.webClear, stdout, stderr)
+	case m.direct:
+		return direct(stdout, stderr)
+	case m.rtrAccept || m.rtrWithdraw:
+		return rtrConsent(m.rtrWithdraw, stdout, stderr)
 	case m.help:
 		return write(stdout, stderr, usage)
 	}
 	return printVersion(stdout, stderr, read)
+}
+
+// secretArgs: --web-password is given with a value ("--web-password=...") or beside any other
+// argument. Then nothing of the arguments may be echoed (it could be the password typed on the
+// command line by mistake): the usage error names none of them (brief S-01r R1).
+func secretArgs(args []string) bool {
+	web := false
+	for _, a := range args {
+		name := strings.TrimLeft(a, "-")
+		if strings.HasPrefix(name, "web-password") {
+			if strings.Contains(name, "=") {
+				return true
+			}
+			web = true
+		}
+	}
+	return web && len(args) > 1
 }
 
 func usageError(stderr io.Writer, err error) int {

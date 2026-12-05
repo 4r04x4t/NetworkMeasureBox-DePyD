@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net"
 	"path/filepath"
 	"runtime"
@@ -33,6 +34,14 @@ type stubEngine struct {
 	start chan struct{}
 	// hold, when set, is waited for instead of the context: an engine deaf to its cancel (DIAG-1)
 	hold <-chan struct{}
+	// during, when set, runs inside each Run (what happens while a test runs).
+	during func()
+}
+
+func (e *stubEngine) count() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.runs
 }
 
 func (e *stubEngine) Code() string { return "iperf3" }
@@ -40,8 +49,11 @@ func (e *stubEngine) Code() string { return "iperf3" }
 func (e *stubEngine) Run(ctx context.Context, _ speed.Request) (speed.Result, error) {
 	e.mu.Lock()
 	e.runs++
-	block := e.block
+	block, during := e.block, e.during
 	e.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if block {
 		e.start <- struct{}{}
 		if e.hold != nil {
@@ -73,11 +85,31 @@ func runBed(t *testing.T, conf string, eng *stubEngine, first time.Duration) *be
 	mkdirMode(t, dir, 0o755)
 	writeFile(t, filepath.Join(dir, speedconf.FileName), conf, 0o644)
 	b.speed.Config = func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: dir, Owner: b.uid}) }
-	b.speed.Run = RunDeps{Engine: eng, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: first}
+	b.speed.Run = RunDeps{Engine: eng, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: first, line: lineUp}
 	return b
 }
 
-const confOneServer = "[iperf]\ntarget_host = 192.0.2.10\nduration = 3\n"
+// schedRecord is the record's details once the daemon's first record (the one of its start) is
+// there: the clock is not moved for it.
+func (b *bed) schedRecord() map[string]any {
+	b.t.Helper()
+	var d map[string]any
+	b.eventually("the record shows the schedule", func() bool {
+		d = b.record().details()
+		return d["speed_sched_state"] != nil
+	})
+	return d
+}
+
+// lineUp is the line state of a bed without the probe (the tests' seam of RunDeps).
+func lineUp() string { return "up" }
+
+// confOneServer: a server and nothing else: the schedule is off (brief M-04b D1). confScheduled
+// switches it on.
+const (
+	confOneServer = "[iperf]\ntarget_host = 192.0.2.10\nduration = 3\n"
+	confScheduled = confOneServer + "automated_enabled = true\n[speedtest]\nschedule_jitter_pct = 0\n"
+)
 
 // stepClock is the bed's clock for the client: each of its sleeps moves the fake clock by
 // exactly that much (the daemon sees the time pass as the client waits).
@@ -142,7 +174,9 @@ func checkSpeedRecord(t *testing.T, b *bed) {
 		return d["speed_last_status"] == "ok" && d["speed_last_down_bps"] == 50e6 && d["speed_state"] == "idle"
 	})
 	d := b.record().details()
-	if d["speed_interval_s"] != 3600.0 || d["speed_next_run_ts"] == nil || d["speed_last_cpu_limited"] != false {
+	// a server alone switches no schedule on (brief M-04b D1): off, no next start, nothing ran
+	if d["speed_interval_s"] != 3600.0 || d["speed_next_run_ts"] != nil || d["speed_last_cpu_limited"] != false ||
+		d["speed_sched_state"] != "off" || d["speed_sched_next_in_s"] != nil || d["speed_sched_runs"] != 0.0 {
 		t.Errorf("details %v", d)
 	}
 	if !strings.Contains(b.out.String(), `"event":"speedtest_result"`) {
@@ -150,17 +184,135 @@ func checkSpeedRecord(t *testing.T, b *bed) {
 	}
 }
 
-// M04A-R3: the daemon's schedule runs a cycle by itself; the row has the trigger schedule.
+// M04A-R3, M04B-R13, R16: the daemon's schedule runs a job by itself; the row has the trigger
+// schedule in nmbd --results, and the record shows the schedule: its state, the time to the next
+// start from the monotonic clock, the last outcome, the count. The bed's clock is not synced, so
+// no wall time of the schedule is shown.
 func TestScheduledRunThroughTheDaemon(t *testing.T) {
-	b := runBed(t, confOneServer, &stubEngine{}, time.Minute)
+	b := runBed(t, confScheduled, &stubEngine{}, time.Minute)
 	done := b.start()
+	if d := b.schedRecord(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 60.0 || d["speed_sched_last"] != nil {
+		t.Fatalf("before the first job: %v", d)
+	}
 	b.clk.Advance(time.Minute)
 	b.eventually("the scheduled row", func() bool {
 		code, rows, _ := runResults(t, b)
-		return code == ExitOK && strings.Contains(rows, `"trigger":"schedule"`)
+		return code == ExitOK && strings.Contains(rows, `"trigger":"schedule"`) && !strings.Contains(rows, `"trigger":"manual"`)
 	})
+	var passed time.Duration // the record is the loop's: it is built at a tick
+	b.eventually("the record shows the job", func() bool {
+		b.clk.Advance(TickPeriod)
+		passed += TickPeriod
+		return b.record().details()["speed_sched_last"] == "ok"
+	})
+	checkSchedRecord(t, b.record().details(), passed)
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Fatal("unclean stop")
+	}
+}
+
+// checkSchedRecord: the record after one scheduled job, at most passed after it.
+func checkSchedRecord(t *testing.T, d map[string]any, passed time.Duration) {
+	t.Helper()
+	age, _ := d["speed_sched_last_age_s"].(float64)
+	if d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600-age || d["speed_sched_runs"] != 1.0 {
+		t.Errorf("after the job: %v", d)
+	}
+	if age <= 0 || age > passed.Seconds() || d["speed_next_run_ts"] != nil || d["speed_last_run_ts"] != nil {
+		t.Errorf("after the job (%v passed): %v", passed, d)
+	}
+	for name := range d {
+		if strings.HasPrefix(name, "speed_skip_") {
+			t.Errorf("a skip counter of 0 is shown: %s", name)
+		}
+	}
+}
+
+// M04B-R1, R13: a mistyped schedule key in nmb.conf: the record says refused, config_invalid and
+// the key; nothing is scheduled.
+func TestScheduleRefusedInTheRecord(t *testing.T) {
+	for name, c := range map[string]struct {
+		conf string
+		want map[string]any
+	}{
+		"a mistyped window": {confScheduled + "schedule_quiet = 22-6\n",
+			map[string]any{"speed_sched_key": "speedtest.schedule_quiet", "speed_sched_issue": "type", "speed_sched_line": 7.0}},
+		"a line that is not UTF-8 (round 2, F1)": {confScheduled + "schedule_mode = manual\xa0\n",
+			map[string]any{"speed_sched_key": nil, "speed_sched_issue": "encoding", "speed_sched_line": 7.0}},
+		"the section in another case": {"[Speedtest]\nschedule_mode = manual\n" + confScheduled,
+			map[string]any{"speed_sched_key": nil, "speed_sched_issue": "section_name", "speed_sched_line": 1.0}},
+	} {
+		eng := &stubEngine{}
+		b := runBed(t, c.conf, eng, time.Minute)
+		done := b.start()
+		b.clk.Advance(time.Hour)
+		var d map[string]any
+		b.eventually("a record after the hour", func() bool { // the record is the loop's: built at a tick
+			b.clk.Advance(TickPeriod)
+			d = b.record().details()
+			return d["speed_sched_state"] != nil
+		})
+		if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_next_in_s"] != nil || eng.count() != 0 {
+			t.Errorf("%s: details %v, %d engine runs", name, d, eng.count())
+		}
+		for member, want := range c.want {
+			if d[member] != want {
+				t.Errorf("%s: %s is %v, want %v", name, member, d[member], want)
+			}
+		}
+		// a person's test is not held by the schedule's refusal
+		if code, out, errOut := runCLI(t, b, false); code != ExitOK || eng.count() != 1 {
+			t.Errorf("%s: a person's test: exit %d out %q err %q", name, code, out, errOut)
+		}
+		if b.stop(done, syscall.SIGTERM) != ExitOK {
+			t.Fatal("unclean stop")
+		}
+	}
+}
+
+// M04B-R5 (D9): a daemon without the probe has no outage engine: the line is not known, and the
+// schedule starts nothing (fail closed); a person's test still runs.
+func TestScheduleLineNotWatched(t *testing.T) {
+	eng := &stubEngine{}
+	b := runBed(t, confScheduled, eng, time.Minute)
+	b.speed.Run.line = nil // no seam: the daemon's own source, and this bed has no probe
+	done := b.start()
+	b.clk.Advance(time.Minute)
+	var d map[string]any
+	b.eventually("the record shows the hold", func() bool {
+		b.clk.Advance(TickPeriod)
+		d = b.record().details()
+		return d["speed_sched_last"] == "held"
+	})
+	if d["speed_sched_last_reason"] != "line_unknown" || d["speed_skip_line_unknown"] != 1.0 || d["speed_sched_runs"] != 0.0 ||
+		d["line"] != nil || eng.count() != 0 {
+		t.Fatalf("details %v, %d engine runs", d, eng.count())
+	}
+	if code, out, errOut := runCLI(t, b, false); code != ExitOK || eng.count() != 1 {
+		t.Fatalf("a person's test: exit %d out %q err %q", code, out, errOut)
+	}
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// M04B-R11 (D6): a crash loop is no traffic generator: twenty starts of the daemon on one stick,
+// each ended 59 minutes after it began, start no test.
+func TestCrashLoopStartsNoTest(t *testing.T) {
+	eng := &stubEngine{}
+	b := runBed(t, confScheduled, eng, 0)
+	for range 20 {
+		done := b.start()
+		if d := b.schedRecord(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600.0 {
+			t.Fatalf("after a start: %v", d)
+		}
+		b.clk.Advance(59 * time.Minute)
+		if b.stop(done, syscall.SIGTERM) != ExitOK {
+			t.Fatal("unclean stop")
+		}
+	}
+	if eng.count() != 0 {
+		t.Errorf("%d tests in a crash loop", eng.count())
 	}
 }
 
@@ -269,5 +421,54 @@ func TestSpeedUsageWaitsForTheClockSync(t *testing.T) {
 	})
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Fatal("unclean stop")
+	}
+}
+
+// FIX-clock (field bug: busybox ntpd never clears STA_UNSYNC): with a daily data limit the
+// schedule fails closed while the clock is not synchronised (data_count_failed, no run); the
+// same daemon whose clock is synchronised through busybox ntpd's marker knows the usage period
+// and runs the scheduled test.
+func TestSpeedScheduleRunsOnceTheNTPDMarkerSaysSynced(t *testing.T) {
+	for _, marker := range []bool{false, true} {
+		b := speedBed(t, 0, true) // the usage on the stick: whole windows once the clock is synced
+		dir := filepath.Join(t.TempDir(), "conf")
+		mkdirMode(t, dir, 0o755)
+		writeFile(t, filepath.Join(dir, speedconf.FileName), confScheduled+"daily_data_limit_mb = 1000\n", 0o644)
+		b.speed.Config = func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: dir, Owner: b.uid}) }
+		b.speed.Run = RunDeps{Engine: &stubEngine{}, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: time.Minute, line: lineUp}
+		src := clockSources{
+			adjtimex: func(tx *syscall.Timex) (int, error) { tx.Status = staUnsync; return 0, nil },
+			lstat: func(string) (fs.FileInfo, error) {
+				if !marker {
+					return nil, fs.ErrNotExist
+				}
+				return markerInfo{mode: 0o644, mtime: b.clk.Wall().Add(-time.Minute)}, nil
+			},
+			now: b.clk.Wall, marker: "/m",
+		}
+		d := b.deps()
+		d.ClockSynced = func() (bool, bool) { s, k, _ := src.state(); return s, k }
+		done := b.launch(d)
+		if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+			t.Fatalf("the daemon did not reach its loop: %v", err)
+		}
+		ok := false
+		var det map[string]any
+		for n := 0; n < 40 && !ok; n++ { // 40 ticks pass the first delay of one minute
+			det = b.tick().details()
+			if !marker {
+				ok = det["speed_sched_last_reason"] == "data_count_failed" && det["speed_sched_runs"] == 0.0 &&
+					det["usage_unknown_reason"] == "clock_unsynced"
+			} else {
+				ok = det["speed_sched_last"] == "ok" && det["speed_sched_runs"] == 1.0 && det["usage_period_known"] == true &&
+					det["usage_day_known"] == true && det["usage_unknown_reason"] == nil
+			}
+		}
+		if !ok {
+			t.Fatalf("marker %v: the schedule's first outcome: %v", marker, det)
+		}
+		if b.stop(done, syscall.SIGTERM) != ExitOK {
+			t.Fatal("unclean stop")
+		}
 	}
 }

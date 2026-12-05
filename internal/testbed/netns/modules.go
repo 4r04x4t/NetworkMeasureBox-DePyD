@@ -17,6 +17,7 @@ func kindModules() map[string]string {
 	return map[string]string{
 		"veth": "veth", "bridge": "bridge", "netem": "sch_netem", "tap": "tun",
 		"nftables": "nf_tables", "nft-reject": "nft_reject_inet", "dummy": "dummy", "macvlan": "macvlan", "vlan": "8021q",
+		"wireguard": "wireguard",
 	}
 }
 
@@ -75,6 +76,13 @@ func haveModule(src moduleSource, module string) bool {
 		}
 	}
 	return false
+}
+
+// NeedKind is needKind for a test that makes the link with product code (N-13's WireGuard
+// link): the same "not run" when the module is neither loaded nor built in.
+func (b *Bed) NeedKind(kind string) {
+	b.t.Helper()
+	b.needKind(kind)
 }
 
 // needKind ends the test as "not run: module <name> not loaded" when a kind's module is neither

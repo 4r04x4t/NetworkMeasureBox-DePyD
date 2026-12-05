@@ -59,7 +59,7 @@ func TestStatusHostileAnswer(t *testing.T) {
 	checkHostileBytes(t, "json", asJSON)
 	checkHostilePlain(t, plain)
 	var a answer
-	if err := json.Unmarshal([]byte(asJSON), &a); err != nil || !a.Known || len(a.details()) != maxDetailMembers || a.DetailsDropped < 900 || len(asJSON) > 32<<10 {
+	if err := json.Unmarshal([]byte(asJSON), &a); err != nil || !a.Known || len(a.details()) != maxDetailMembers || float64(len(a.details()))+a.DetailsDropped < 1000 || len(asJSON) > 32<<10 {
 		t.Fatalf("the JSON answer of %d bytes: %v, %d members, %v dropped", len(asJSON), err, len(a.details()), a.DetailsDropped)
 	}
 }

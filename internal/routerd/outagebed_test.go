@@ -32,6 +32,9 @@ const (
 	// lineSlowAnswer (the verifier's script of round 2): timeouts until 14.0 s after the start,
 	// the request of 14.5 s answered after 1.2 s, no route from 15.0 to 17.5 s, then answers.
 	lineSlowAnswer
+	// lineRefusedLocally: every send is refused by the router itself (EPERM, a local nft output
+	// drop; owner decision 2026-11-28, KF-0510): line loss like no route.
+	lineRefusedLocally
 )
 
 // lostReply is a reply that comes after the echo timeout: the request is lost by timeout, and
@@ -44,6 +47,11 @@ type outageBed struct {
 	line atomic.Int32
 	// began is the clock at the start of the running daemon's engine.
 	began clock.Mono
+	// extraTimers: the timers on the clock beside the loop's and the engine's (the schedule's).
+	extraTimers int
+	// loose: the clock moves without the wait for exactly those timers (a speed test in flight
+	// has timers of its own); a round of the probe may then be a little late.
+	loose bool
 }
 
 // newOutageBed starts with the given line; stick says whether the data stick is mounted.
@@ -71,6 +79,8 @@ func (b *outageBed) script(int, netip.Addr) fakeicmp.Behaviour {
 	switch b.line.Load() {
 	case lineNoRoute:
 		return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH}
+	case lineRefusedLocally:
+		return fakeicmp.Behaviour{SendErr: syscall.EPERM}
 	case lineLost:
 		return fakeicmp.Behaviour{Delay: lostReply}
 	case lineSlowAnswer:
@@ -118,7 +128,8 @@ func (b *outageBed) ticked() {
 		// The engine's timer is armed and the round is not sent: it armed the timer late (it was
 		// handling a reply when the clock moved, which the timer count cannot show). The clock
 		// goes on by a millisecond until that timer fires; the round is then that much late.
-		if b.clk.Pending() >= 2 && b.sent() < need {
+		// (the schedule's timer, when the bed has one, is not the engine's: it is counted off)
+		if b.clk.Pending() >= 2+b.extraTimers && b.sent() < need {
 			b.clk.Advance(time.Millisecond)
 		}
 		runtime.Gosched()
@@ -135,7 +146,7 @@ func (b *outageBed) steps(d, step time.Duration) {
 	// While they are there the probe bed's wait for "two timers" (the loop's ticker and the
 	// engine's) does not see whether the engine has armed its own; a clock moved before that
 	// makes the engine's next round late. So: only those two, before the clock moves.
-	for b.clk.Pending() != 2 {
+	for !b.loose && b.clk.Pending() != 2+b.extraTimers {
 		select {
 		case <-b.deadline():
 			b.t.Fatalf("%d timers on the clock, want the loop's and the engine's", b.clk.Pending())

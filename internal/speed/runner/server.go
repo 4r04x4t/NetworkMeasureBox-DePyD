@@ -70,7 +70,7 @@ func (r *Runner) prepare(ctx context.Context, s server) (target, speed.Reason) {
 	if addr.Is6() {
 		family = 6
 	}
-	link, err := r.o.Links.Route(family)
+	link, err := r.routeOf(family)
 	if err != nil {
 		return t, reasonLinkMissing
 	}
@@ -142,17 +142,22 @@ type usageRun struct {
 // the bytes and stores the row. It reports whether the job's context ended the run.
 func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) bool {
 	ts, m0 := r.o.Clock.Wall().UnixMilli(), r.o.Clock.Mono()
+	j.engines++
+	if j.origin != budget.OriginScheduled {
+		r.rebase(m0) // the engine's interval counts from any run of it (brief M-04b R12)
+	}
 	ctx, cancel := r.o.Clock.WithTimeout(j.ctx, deadlineOf(plan))
 	defer cancel()
 	stop := r.sample(t.link)
 	_, trig := triggerOf(j.origin)
-	req := speed.Request{Dial: r.o.Dial, Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
+	req := speed.Request{Dial: r.runDial(), Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
 		Link: speed.Link{Name: t.link}, Target: speed.Target{Host: t.addr.String(), Port: t.s.port}, Plan: plan,
 		Meter: &speed.Meter{}}
 	res, ran := r.safeRun(ctx, req)
 	samp := stop()
 	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
 		engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(), resets: samp.Resets()}
+	res.RawJSON = r.withCross(res.RawJSON, u, m0)
 	u.counted = budget.Count(u.engine, u.counter)
 	if !v.Budget.Unlimited {
 		u.budgetMax = &v.Budget.MaxBytes

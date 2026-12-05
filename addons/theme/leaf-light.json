@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "accent": "#2f6f12",
+    "bg": "#fafafa",
+    "border": "#d6ddd2",
+    "fail": "#b3261e",
+    "field_border": "#6f909d",
+    "focus": "#2f6f12",
+    "info": "#1f5f7a",
+    "ok": "#1c6b45",
+    "on_accent": "#ffffff",
+    "skeleton": "#e6e9e3",
+    "surface": "#fafafa",
+    "surface_alt": "#f0f2ee",
+    "text": "#000000",
+    "text_muted": "#555555",
+    "warn": "#7a5200"
+  },
+  "format": "nmb-theme/1",
+  "id": "leaf-light",
+  "licence": "MIT",
+  "name": "Leaf light",
+  "tokens": 1,
+  "version": "1.0.0"
+}

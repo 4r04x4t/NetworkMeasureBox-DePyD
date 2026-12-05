@@ -1,0 +1,282 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "log",
+  "desc": "log.level ttl_s (F-04c 3.6.3, 3.10.2; brief C-03 3.3, O-F04-364): 0 only for info and above (until the process restarts, not stored), else 60..86400; refused otherwise with invalid and the issue code range on ttl_s.",
+  "format": 1,
+  "op": "level_ttl",
+  "vectors": [
+    {
+      "desc": "crit with ttl_s 0: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.crit-0",
+      "input": {
+        "level": "crit",
+        "ttl_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "debug with ttl_s 0: refused with range",
+      "expect": {
+        "output": {
+          "accepted": false,
+          "code": "range"
+        }
+      },
+      "id": "log.level-ttl.debug-0",
+      "input": {
+        "level": "debug",
+        "ttl_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "debug with ttl_s 1: refused with range",
+      "expect": {
+        "output": {
+          "accepted": false,
+          "code": "range"
+        }
+      },
+      "id": "log.level-ttl.debug-1",
+      "input": {
+        "level": "debug",
+        "ttl_s": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "debug with ttl_s 59: refused with range",
+      "expect": {
+        "output": {
+          "accepted": false,
+          "code": "range"
+        }
+      },
+      "id": "log.level-ttl.debug-59",
+      "input": {
+        "level": "debug",
+        "ttl_s": 59
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "debug with ttl_s 60: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.debug-60",
+      "input": {
+        "level": "debug",
+        "ttl_s": 60
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "debug with ttl_s 86400: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.debug-86400",
+      "input": {
+        "level": "debug",
+        "ttl_s": 86400
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "debug with ttl_s 86401: refused with range",
+      "expect": {
+        "output": {
+          "accepted": false,
+          "code": "range"
+        }
+      },
+      "id": "log.level-ttl.debug-86401",
+      "input": {
+        "level": "debug",
+        "ttl_s": 86401
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "error with ttl_s 0: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.error-0",
+      "input": {
+        "level": "error",
+        "ttl_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "info with ttl_s -60: refused with range",
+      "expect": {
+        "output": {
+          "accepted": false,
+          "code": "range"
+        }
+      },
+      "id": "log.level-ttl.info--60",
+      "input": {
+        "level": "info",
+        "ttl_s": -60
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "info with ttl_s 0: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.info-0",
+      "input": {
+        "level": "info",
+        "ttl_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "trace with ttl_s 0: refused with range",
+      "expect": {
+        "output": {
+          "accepted": false,
+          "code": "range"
+        }
+      },
+      "id": "log.level-ttl.trace-0",
+      "input": {
+        "level": "trace",
+        "ttl_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "trace with ttl_s 3600: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.trace-3600",
+      "input": {
+        "level": "trace",
+        "ttl_s": 3600
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "warn with ttl_s 0: accepted",
+      "expect": {
+        "output": {
+          "accepted": true,
+          "code": null
+        }
+      },
+      "id": "log.level-ttl.warn-0",
+      "input": {
+        "level": "warn",
+        "ttl_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    }
+  ]
+}

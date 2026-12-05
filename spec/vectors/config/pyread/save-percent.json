@@ -1,0 +1,32 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/save-percent",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.save.percent",
+      "expect": {
+        "output": {
+          "map": {
+            "isp": {
+              "name": "100% Fiber"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.save-percent.0",
+      "input": {
+        "file": "[isp]\nname = 100% Fiber\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    }
+  ]
+}

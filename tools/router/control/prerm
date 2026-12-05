@@ -12,4 +12,6 @@ if [ -z "${IPKG_INSTROOT}" ] && [ "${PKG_UPGRADE}" != "1" ] && [ -n "$(uci -q ge
 	[ ! -e /var/run/fw4.state ] || fw4 -q reload ||
 		logger -t nmbd -p daemon.err 'fw4 reload failed after firewall.nmbd_ports was removed'
 fi
+# FIX-rcvbuf: opkg removes /etc/sysctl.d/90-nmb-rmem.conf with the package; the kernel's own
+# tcp_rmem comes back at the next boot (its value before the install is not known here).
 exit "$rc"

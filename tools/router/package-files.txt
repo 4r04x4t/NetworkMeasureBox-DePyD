@@ -8,10 +8,15 @@
 drwxr-xr-x	./etc/
 drwxr-xr-x	./etc/capabilities/
 -rw-r--r--	./etc/capabilities/nmbd.json
+drwxr-xr-x	./etc/hotplug.d/
+drwxr-xr-x	./etc/hotplug.d/ntp/
+-rw-r--r--	./etc/hotplug.d/ntp/90-nmbd
 drwxr-xr-x	./etc/init.d/
 -rwxr-xr-x	./etc/init.d/nmbd
 drwxr-xr-x	./etc/nmbd/
 -rw-r--r--	./etc/nmbd/fw4-ports.nft
+drwxr-xr-x	./etc/sysctl.d/
+-rw-r--r--	./etc/sysctl.d/90-nmb-rmem.conf
 drwxr-xr-x	./etc/uci-defaults/
 -rw-r--r--	./etc/uci-defaults/95-nmbd-fw4
 drwxr-xr-x	./lib/

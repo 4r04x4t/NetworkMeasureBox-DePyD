@@ -1,0 +1,65 @@
+# NetworkMeasureBox iPerf3 server, general build (package G3c). Off until the owner switches it
+# on (the page /speed/iperf, or `nmb-iperf3 on` as root); the state is kept in its own folder.
+# While on it serves iPerf3 tests on TCP port 5201 (TCP only, one test at a time, at most 120 s
+# and 16 streams) to devices of the box's own private networks: a peer must be loopback, or a
+# private or link-local address on one of the box's own networks. It tells nmb-netd (verb
+# its one verb for the iPerf3 port, the only verb its uid may send), which keeps that in its own file and
+# opens the port on the owner's links only; in router mode the LAN reaches it and the WAN never.
+#
+# It has no capability (the port is above 1024), reads no configuration file and runs no
+# program. AF_NETLINK only reads the box's own addresses (the peer check). nmbd reaches it over
+# /run/nmb-iperf3/ctl.sock (SO_PEERCRED: nmbd and root only). Its log holds codes and counts,
+# never a peer's address.
+[Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
+Description=NetworkMeasureBox iPerf3 server (native, general build)
+After=nmb-netd.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-iperf3 --serve
+User=nmb-iperf3
+Group=nmb-iperf3
+RuntimeDirectory=nmb-iperf3
+RuntimeDirectoryMode=0755
+StateDirectory=nmb-iperf3
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+MemoryMax=64M
+TasksMax=64
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

@@ -7,10 +7,14 @@ package speedstore
 func (s *Store) Check() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.o.Stick == nil {
+	if s.o.Stick == nil || s.sealed.Load() {
 		return
 	}
 	dir, err := s.o.Stick()
+	if err == nil && s.sealed.Load() {
+		_ = dir.Close() // sealed while the look waited: nothing is opened or written any more
+		return
+	}
 	if s.usbDir != nil {
 		if err != nil {
 			s.detach(false) // gone (unmounted, refused) since the last look
@@ -23,6 +27,9 @@ func (s *Store) Check() {
 	if err != nil {
 		return // not mounted (or refused): memory alone
 	}
+	// a usage write that a kill or a power cut ended left its temporary file: only that name's,
+	// the folder is shared with the outage engine's state file (fault KF-0508); best effort
+	_, _ = dir.SweepOf(usageName)
 	usb, err := openRing(dir, s.ruleStick(0), USBGeometry())
 	if err != nil {
 		_ = dir.Close()
@@ -36,6 +43,7 @@ func (s *Store) Check() {
 		return
 	}
 	delete(s.errs, CodeStickWrite)
+	s.noteStickRuns()
 	s.takeUsage()
 }
 

@@ -1,0 +1,4 @@
+# The kernel's PPP device for nmb-netd's PPPoE WAN (router mode, wan_proto pppoe): its group may
+# open it; nmb-netd still needs its own CAP_NET_ADMIN to use it. Also the node made before the
+# ppp_generic module is loaded.
+KERNEL=="ppp", GROUP="nmb-netd", MODE="0660", OPTIONS+="static_node=ppp"

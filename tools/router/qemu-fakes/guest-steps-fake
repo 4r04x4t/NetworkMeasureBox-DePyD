@@ -3,7 +3,7 @@
 # real guest half prints for a healthy daemon, at once. Called by qemu-system-fake as
 #   guest-steps-fake MARK STEP [ARG...] (MARK: the runner's NMB-RC name, e.g. gs-counts7)
 # FAKE_D=NAME plants one fault, named after what the PC half must catch:
-#   oom status-rc status-sandbox status-starts status-uptime counts-starts counts-unclean tree-grows
+#   oom status-rc status-sandbox status-starts status-uptime status-sched (M-04b) counts-starts counts-unclean tree-grows
 #   stop-slow stop-noline stop-unclean stop-reason rss-high rss-none writes-etc writes-empty
 #   ro-none ro-writable ro-status etc-notfull etc-left tmp-notfull tmp-grows tmp-loop tmp-dead
 #   tmp-noanswer tmp-nomount tmp-bigmount tmp-bigfill tmp-ok tmp-room tmp-wrongsize crash-many
@@ -44,14 +44,16 @@ tries() {
 
 # status N STARTS UNCLEAN UPTIME REASON: one healthy nmbd --status answer.
 status() {
-	local sb=installed rc=0 pid=1234
+	local sb=installed rc=0 pid=1234 sched=off
 	[ "$f" != pid-digits-ok ] || [[ "$mark" != gs-counts[0-9]* ]] || pid=12345
 	tries "status$1"
 	[ "$f" != status-sandbox ] || sb=unsupported
 	[ "$f" != status-rc ] || rc=1
+	[ "$f" != status-sched ] || sched=waiting
 	printf 'NMB-S%s %s\n' "$1" 'daemon: ok' "$1" 'age_ms: 812' "$1" 'errors: 0' "$1" "last_restart: $5" \
 		"$1" 'profile: router' "$1" "pid: $pid" "$1" "uptime_s: $4" "$1" "starts: $2" "$1" "unclean: $3" \
-		"$1" "sandbox: $sb" "$1" 'gomaxprocs: 1' "$1" 'mem_limit_bytes: 5242880' "$1" 'go_sys_kb: 6912'
+		"$1" "sandbox: $sb" "$1" 'gomaxprocs: 1' "$1" 'mem_limit_bytes: 5242880' "$1" 'go_sys_kb: 6912' \
+		"$1" "speed_sched_state: $sched"
 	row "status$1_rc" "$rc"
 }
 
@@ -235,6 +237,13 @@ abort)
 		[ "$f" != abort-stack ] || printf '%s.err nmbd[%s]: SIGABRT: abort\n%s.err nmbd[%s]: goroutine 1 [running]:\n' "$l" "$p" "$l" "$p"
 		echo "$l.info nmbd[$p]: jail: jail ($((p + 1))) exited with exit: 2"
 	done
+	# IMG-1 guest run 1: the loop ends just after procd started the next daemon, read before it
+	# logged anything (abort-tail-ok: one such start passes; abort-tail2: two are a fault)
+	case $f in abort-tail-ok | abort-tail2)
+		echo "NMB-L Sun Nov 22 10:00:00 2026 daemon.info nmbd[3900]: jail: exec-ing /usr/sbin/nmbd"
+		[ "$f" != abort-tail2 ] || echo "NMB-L Sun Nov 22 10:00:00 2026 daemon.info nmbd[3902]: jail: exec-ing /usr/sbin/nmbd"
+		;;
+	esac
 	row last_b "$([ "$f" = abort-big ] && echo 20000 || echo 5120)"
 	row last_head "$([ "$f" = abort-head ] && echo 'panic: x' || echo 'SIGABRT: abort')"
 	[ "$f" != abort-file ] || echo 'NMB-W /tmp/nmb/nmbd/core'

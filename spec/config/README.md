@@ -9,7 +9,7 @@ committed output differs from a fresh run (F04a-R24).
 
 | File | Holds | Owner |
 | :--- | :--- | :--- |
-| `keys.json` | every key of `nmb.conf` (250) and the known and reserved sections | F-04a 3.5 (contract); C-01 writes it |
+| `keys.json` | every key of `nmb.conf` (252) and the known and reserved sections | F-04a 3.5 (contract); C-01 writes it |
 | `rules.json` | the cross-key rules of F-04a 3.9.3 and R-PSK, R-GUEST-PSK, R-PF-LAN (C-01 brief section 9) | as above |
 | `codes.json` | the codes of F-04a 3.9.1, the codes C-01 adds, and the code lists the store writes | as above |
 | `weak-values.json` | values never accepted as a password (KF-0076) | as above |
@@ -45,7 +45,7 @@ A **key row** has these members (absent optional members take the value in brack
 | `alternatives` | literal words valid beside the type, each with the value it means: `[{word, means}]` (`means` `""` = not set) |
 | `empty_allowed` | (false) `""` is valid beside the type and means "not set" (or "detect", with `default_rule: detect`) |
 | `unknown_items` | (`refuse`) for lists: `drop` drops an invalid item with a warning instead of refusing the value |
-| `separators` | (`[","]`) read separators of a list; the written separator is always `,` |
+| `separators` | (`[",", ";"]`) read separators of a list; white space always separates too (no item type admits it; SCHEDFIX2); the written separator is always `,` |
 | `schemes` | URL schemes a `url` key takes (O-F04-133) |
 | `cidr_form` | `interface` (host bits kept as written) or `network` (host bits zero) (O-F04-154) |
 | `prefix_min`, `prefix_max` | prefix length limits of a `cidr4`/`cidr6` or `ipv4mask` key |
@@ -131,3 +131,21 @@ the store writes (`config_channel`, `config_version_reason`, `config_revert_reas
 
 `spec/meta/` does not exist yet (F-07 is not merged), so the `$schema` names of these files are proposals, and so
 are the members F-04a section 5 does not list: see `docs/briefs/C-01c-notes.md` section *Open format questions*.
+
+## Changelog items: keys the native version no longer uses (F-04a 3.13, REQ-RM-1241)
+
+P-13 copies this list into the changelog with the code. `TestChangelogItems` (internal/config) fails when a key of
+`keys.json` with status `removed` or `compat-ignored` is missing here.
+
+| Key | Status | What the native version does |
+| :--- | :--- | :--- |
+| `[logging] file_path` | compat-ignored | read and ignored; C-03 takes the log location from the platform part |
+| `[speedtest] user_agent_mode` | removed | one warning and the status field `user_agent_mode_ignored`; the bridge word `nmb_identity` gives neither |
+| `[system] data_dir` | compat-ignored | read and ignored; the native layout comes from the platform part (REQ-RM-1278) |
+| `[system] log_dir` | compat-ignored | read and ignored; no reader in Python either |
+| `[system] run_dir` | compat-ignored | read and ignored; the run folder comes from the platform part |
+| `[system] sqm_algorithm` | removed | an existing line is kept, never written into a file that lacks it |
+| `[traffic_gate] cooldown_sec` | removed | read and ignored (REQ-CL-0432) |
+| `[traffic_gate] sample_window_sec` | removed | read and ignored (REQ-CL-0432) |
+| `[web] admin_password` | compat-ignored | read once to migrate into `admin_password_hash`; written only by the store's migration step |
+| `[web] terminal_enabled` | compat-ignored | read and ignored; the browser terminal's switch-on is P-05's state, not a setting |

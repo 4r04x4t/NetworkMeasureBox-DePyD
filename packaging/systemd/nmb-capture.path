@@ -1,0 +1,12 @@
+# The packet capture request watch (package G7b): nmbd writes /var/lib/nmb-capture/want; this
+# starts the capture helper once per change. Part of the optional component "capture" (off by
+# default: not installed).
+[Unit]
+Description=NetworkMeasureBox packet capture request watch
+
+[Path]
+PathChanged=/var/lib/nmb-capture/want
+Unit=nmb-capture.service
+
+[Install]
+WantedBy=multi-user.target

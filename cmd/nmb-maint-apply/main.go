@@ -1,0 +1,96 @@
+//go:build !router
+
+// Command nmb-maint-apply is the root helper of the box's maintenance (package G6).
+// nmb-maint.path starts it when nmbd's request file changes. It takes no argument, reads nmbd's
+// request as untrusted input (internal/maint), acts only on allow-listed units and kernel keys,
+// runs the audit and publishes the status.
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"nmb/internal/config/schema"
+	"nmb/internal/config/value"
+	"nmb/internal/maint"
+	"nmb/internal/redact"
+	"nmb/internal/web/api/config"
+)
+
+func main() {
+	if len(os.Args) != 1 {
+		fmt.Fprintln(os.Stderr, "nmb-maint-apply: takes no argument")
+		os.Exit(2)
+	}
+	if os.Geteuid() != 0 {
+		fmt.Fprintln(os.Stderr, "nmb-maint-apply: must run as root")
+		os.Exit(1)
+	}
+	store := maint.FileStore{Dir: maint.StateDir}
+	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
+	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Check: bootCheck(schema.Load())}
+	crash := &maint.CrashScanner{Sys: maint.Machine{}, Scrub: crashScrub()}
+	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot, Crash: crash}
+	st := a.Run(maint.ReadWant())
+	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
+	if boot.Done != nil {
+		fmt.Println(bootAudit(boot.Done))
+	}
+	if len(crash.Found) > 0 {
+		fmt.Printf("nmb-maint-apply: crash_trace units=%s\n", strings.Join(crash.Found, ","))
+	}
+}
+
+// crashScrub masks a trace by the log profile before it leaves the helper; nil (nothing handed
+// over) when no scrubber can be built.
+func crashScrub() func([]byte) []byte {
+	sc, err := redact.BuildScrubber(redact.ProfileLog, nil)
+	if err != nil {
+		return nil
+	}
+	return func(b []byte) []byte { return sc.Scrub(nil, b) }
+}
+
+// bootCheck is the boot file's key check: a key of the table that the boot copy may write,
+// never a secret (schema class or a name that says it is one), its value passing its row.
+func bootCheck(keys *schema.Table) func(name, text string) string {
+	return func(name, text string) string {
+		k, ok := keys.Lookup(name)
+		switch {
+		case ok && (k.Class == schema.ClassSecret || redact.RefusedName(name)):
+			return maint.BootCodeSecret
+		case !ok || !k.MayWrite("bootcopy"):
+			return maint.BootCodeUnknown
+		case !value.Check(k, text).OK:
+			return maint.BootCodeInvalid
+		}
+		return ""
+	}
+}
+
+// bootAudit is the journal's line of an import: folder, result, key names and refusal codes.
+func bootAudit(r *maint.BootReport) string {
+	return fmt.Sprintf("nmb-maint-apply: boot_config dir=%s result=%s keys=%s refused=%s", r.Dir, r.Result,
+		strings.Join(r.Keys, ","), strings.Join(r.Refused, ","))
+}
+
+// settingsCheck is the strict check of nmbd's settings files: each line a key of the file's own
+// list whose value passes the same check the web page uses.
+func settingsCheck(keys *schema.Table) func(name string, b []byte) bool {
+	type rule struct {
+		keys  []string
+		check func(*schema.Table, string, string) (string, string)
+	}
+	rules := map[string]rule{
+		"bot-settings.conf": {config.BotKeys(), config.CheckBotValue},
+		"box-settings.conf": {config.BoxKeys(), config.CheckBoxValue},
+	}
+	return func(name string, b []byte) bool {
+		r, ok := rules[name]
+		return ok && maint.StrictKV(b, r.keys, func(k, v string) bool {
+			canon, code := r.check(keys, k, v)
+			return code == "" && canon == v
+		})
+	}
+}

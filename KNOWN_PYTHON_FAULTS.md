@@ -7655,3 +7655,167 @@ Answered on 2026-11-11. Each answer is written into the entries it decides, as "
 - Status, Go: open; note: the tests pass on the branch, fixed once they pass in the gate
 - Status, C: not started
 - Status, Python: fixed; note: not applicable, the Python version has no such thread
+
+### KF-0500: Loss episodes were counted in the order outcomes became known, not in send order
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base on the real router (device test 7 part 3, main at e35978c), not a fault of the Python version, which counts no loss episodes. The detector takes the probe's results in the order their outcomes are known: a request sent in the echo timeout (1.5 s) before an answer times out after that answer. Episodes were counted from that order with rules for "late" losses. As first built the rule compared with the target's latest answer, which moves on every tick: every outage added one `target_micro` per target (`outages 1 line_macro 1 line_micro 0 target_macro 4 target_micro 4` with four targets), and every loss burst of two or more timeouts ended by an answer was counted as two episodes. A first fix (6dbba19) remembered the last counted episode only: a small episode right after an outage's end displaced the outage's, and the count still depended on the echo timeout being three intervals and on the engine handling a tick's expiry before its answer (independent check: 1147 of 4096 timeout-only streams miscounted with the answer first, 2838 of 4096 at 250 ms).
+- Correct behaviour: An episode is a loss period in send order (RFC 3357 section 4; brief M-02 section 3.4; brief M-02a M02A-R12, D18): a maximal run of consecutive lost results of one target, ended by an answered or unmeasured result or by a hole longer than the gap bound; for the line, the time in which every measured deciding target is inside one. The count is the same for every order in which the outcomes become known and for every ratio of echo timeout to interval: a result is counted only when every request sent before it has its outcome. One outage is one line macro episode and one episode of each deciding target.
+- Source: internal/probe/outage/outage.go at 9cfd6e1, function Detector.lost (native repository); internal/probe/outage/late.go at 6dbba19, function Detector.lateLoss (native repository); WORK_STATUS.md at 9cfd6e1, device test 7 part 3, finding 3 (native repository); docs/briefs/M-02a-notes.md sections 9 and 10 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version keeps one loss counter per target that an answer sets to 0 and a late timeout raises again (nmb/probe/engine.py@ad3758c:282, 296), and counts no episodes
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.late-timeouts-in-the-row, probe.outage_decide.late-timeouts-one-episode, probe.outage_decide.late-timeouts-two-episodes, probe.outage_decide.episode-after-the-end, probe.outage_decide.episode-after-the-end-answer-first
+- Native test, Go: TestEpisodesInSendOrder, TestEpisodeAfterTheEndTakesNothing, TestNotMeasuredAfterTheEnd, TestLateTimeoutsAreNoNewEpisode, TestLateBurstIsOneEpisode, TestLineEpisodeAndAnUnmeasuredTarget, TestDecideVectors (internal/probe/outage); TestOutageRowHoldsTheLossesInFlight, TestOutageRowWithAnEpisodeAfterTheEnd (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix1, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version counts no loss episodes
+
+### KF-0501: An outage's row missed the losses still in flight at its end
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base on the real router (device test 7 part 3, main at e35978c), not a fault of the Python version, whose outage rows hold no loss counts. The row was made at the moment the first answer became known, with the losses known by then. The requests sent in the echo timeout before that answer were still in flight and timed out afterwards, so the row's `lost_timeout` was short by them: 340 against the probe's own count of 348 (two per target) and 612 against 624 (three per target). A first fix (6dbba19) lost them again when the target had a refused send and an answer right after the end (independent check: 77 for 80 at 250 ms, 39 for 40 at 500 ms with the answer handled before the expiry).
+- Correct behaviour: The row counts, in send order and for every order of the outcomes, every lost request of a deciding target sent from the outage's start to before its end, whenever its outcome becomes known and whatever lies between (a request that was not measured, a hole), up to that target's own first answer inside the outage; none sent at or after the end; and of a target that is in a run when the outage opens also that run's losses from its own first loss, which may lie before the start (brief M-02a notes N4, brief D19). A written row is never changed, so the row, its log line and the list entry are made when no request of a deciding target sent before the end is in flight any more: at once when there is none, else at most one echo timeout after the end; the end itself (the send time of the first answer that becomes known, brief M-02a D13) and the duration do not move, the line state is up from the end on, and the state file keeps the outage until the row is made. For one outage the row then holds at least the losses the probe counted between its start and its end. Two outages that follow each other while one target never answers both count that target's run from its first loss (N4, not changed here), so such a pair adds up to more. Derived from the honest-data rule (roadmap Quality Bar; a count that is short is a wrong value) and brief M-02a M02A-R6, D13, D18 and D19.
+- Source: internal/probe/outage/outage.go at 9cfd6e1, functions Detector.answered and Detector.closeAt (native repository); internal/probe/outage/late.go at 6dbba19, function Detector.heldLoss (native repository); WORK_STATUS.md at 9cfd6e1, device test 7 part 3, finding 3 (native repository); docs/briefs/M-02a-notes.md sections 9 and 10 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version's outage row holds start, end and cause only (nmb/probe/engine.py@ad3758c, function _evaluate_outage)
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.late-timeouts-in-the-row, probe.outage_decide.late-timeouts-other-target-still-lost, probe.outage_decide.episode-after-the-end, probe.outage_decide.episode-after-the-end-answer-first, probe.outage_decide.not-measured-inside-the-run
+- Native test, Go: TestRowCountsTheLossesInFlightAtTheEnd, TestRowAndEpisodesOfRandomOutages, TestRandomOutagesInEveryOrder, TestEpisodeAfterTheEndTakesNothing, TestHeldRow, TestHeldRowCountsOnlyItsOwnLosses, TestHeldRowLeavesOutWhatFollowedAnAnswer, TestHeldRowIsBounded, TestRowIsMadeAtOnceWhenNothingIsOwed, TestNoOutageOpensOverAHeldRow, TestNotMeasuredInsideAnOutage, TestRowHoldsWhatWasSentInsideIt, TestUnmeasuredTargetBringsItsLossesFromTheStart, TestDecideVectors (internal/probe/outage); TestOutageRowHoldsTheLossesInFlight, TestOutageRowWithAnEpisodeAfterTheEnd, TestOutageFlushHandsOverTheHeldRow (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix1, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version's rows hold no loss counts
+
+### KF-0502: A loss episode's class was decided before its last losses were known
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (package M-02a notes N5, confirmed by the independent check of M-02a-fix1), not a fault of the Python version, which classifies no episodes. An episode was classed micro or macro at the answer that ended it, from the losses known by then. The requests of the last echo timeout before that answer were still in flight, so the span was 1.0 to 1.5 s short: a target or a line lost for 5.0 to about 6 s by timeouts was counted micro. A loss of the whole line shorter than the echo timeout made no line episode at all.
+- Correct behaviour: An episode whose first and last lost request are at least 5,000 ms apart in send order is macro, else micro (brief M-02a M02A-R12, D5: a line loss of 5 s up to the threshold is a macro episode; REQ-RM-0111, REQ-RE-0141). The class does not depend on when the outcomes become known.
+- Source: internal/probe/outage/outage.go at 9cfd6e1, function Detector.endRun (native repository); docs/briefs/M-02a-notes.md N5 and section 10 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.class-five-seconds-macro, probe.outage_decide.class-below-five-seconds-micro
+- Native test, Go: TestEpisodeClassInSendOrder, TestEpisodesInSendOrder, TestDecideVectors (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix1, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version classifies no episodes
+
+### KF-0503: A stall of the probe behind a request in flight counted as outage time
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (package M-02a-fix1 round 3 and its recheck; present since M-02a round 2, on main too), not a fault of the Python version as such, which has no notion of a stall at all. A hole in the probe's sends was judged between two results, and only when no older request of the target was in flight. When the first request after a hole timed out and a later one was refused or answered first, the hole was never judged: the later result came with an older request in flight, and the timeout that came after it was sent before the latest result. Time the probe did not observe then counted as outage time without bound: two refused sends, 60 s with no request, a timeout and two refused sends were an outage of 62.5 s from five losses; an open outage ran on over 60 s with no request (one row of 80.5 s, `outage_gaps` 0). An engine that says truthfully what is in flight produces this after any stall whose first round times out.
+- Correct behaviour: Time the probe did not observe is never outage evidence (brief M-02a M02A-R10, D22; brief M-02 section 3.10). A hole is more than the gap bound between two consecutive requests of a target by their send times, and it is judged at the first result of any request sent after it, whatever the order of the outcomes: the target's run ends, an open outage ends at its last proven loss with end `probe_stopped`, the gap is counted, and no run and no threshold time reaches over the hole (a loss sent before the hole that becomes known after it joins no run). On every stream without such a hole and without an unmeasured request the decision is unchanged.
+- Source: internal/probe/outage/outage.go at 8622d4b, function Detector.gap (native repository); docs/briefs/M-02a-notes.md sections 11 and 12 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version's loss counter runs on over a stall of its loop (nmb/probe/engine.py@ad3758c, function _check_timeouts)
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.hole-inside-loss, probe.outage_decide.hole-few-losses-no-outage
+- Native test, Go: TestHoleBehindARequestInFlight, TestOutageAfterAHole, TestHolesAgainstTheSends, TestRandomLinesWithHoles, TestGapIsBetweenSends, TestHoleAfterARestart, TestDecisionIsThatOfInt2, TestDecideVectors (internal/probe/outage); TestInFlightAfter (internal/probe/engine); TestOutageWatchAsksForTheRequestsInFlight, TestOutageEndsAtAStallOfTheProbe (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix2, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: open; note: the Python version does not notice a stall of its probe loop
+
+### KF-0504: An outage's start around an unmeasured request depended on the order of the outcomes
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (rechecks of package M-02a-fix1), not a fault of the Python version, which counts an unmeasured request as a loss (KF-0152). A request that was not measured is known at once and ended its target's run; the timeouts sent in the echo timeout before it became known after it and began the run again, so the run, and with it the outage's start, lay before the unmeasured request, by an amount that depended on the order in which the outcomes of one tick were handled. The loss before the unmeasured request was then partly inside the outage and partly in no line counter (9.5 s of loss, one unmeasured request, 20 s of loss: one line macro episode, 8.5 s of total loss in no counter and not in the outage's duration), and rows held one to three losses from before an unmeasured request.
+- Correct behaviour: A request that was not measured ends the target's streak where it was sent (brief M-02a M02A-R3, D23): no loss sent before it joins a run that begins after it, whenever its outcome becomes known. The outage's start is the same in every order of the outcomes, and the loss before the unmeasured request is a loss episode of its own. The decision differs from before only where an unmeasured request follows a timeout of its target within the echo timeout.
+- Source: internal/probe/outage/outage.go at 8622d4b, functions Detector.notMeasured and Detector.lost (native repository); docs/briefs/M-02a-notes.md section 12 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.not-measured-inside-the-run, probe.outage_decide.not-measured-splits-the-loss
+- Native test, Go: TestNotMeasuredInsideAnOutage, TestDecisionIsThatOfInt2, TestLastProvenLossOfAnOpenOutage, TestDecideVectors (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix2, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version has no unmeasured outcome (KF-0152 is its own fault)
+
+### KF-0505: A line loss episode with no later answer was never counted
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (recheck of package M-02a-fix1 round 3), not a fault of the Python version, which counts no episodes. A line episode that ended with no answer of a deciding target sent after it waited for one, to know that no outage would claim it. On a line that was lost and then not measured (6 s of loss ended by unmeasured requests, never an answer) it was never counted, also not when the probe stopped; the status showed no line episode for hours.
+- Correct behaviour: A line episode is counted as soon as no outage can start inside it or before it (brief M-02a D24): when no deciding target is in a run of the decision that began at or before its last loss, at an answer of a deciding target sent after it, at an outage that starts after it, and when the probe stops. It is not counted when an outage opens that starts no later than its last loss (it is that outage's episode).
+- Source: internal/probe/outage/line.go at 8622d4b, function Detector.endLine (native repository); docs/briefs/M-02a-notes.md section 12 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.line-episode-without-an-answer
+- Native test, Go: TestLineEpisodeIsCountedWithoutAnAnswer, TestLineEpisodeWaitsForTheRunsThatReachIt, TestWaitingLineEpisodeAndTheRuns, TestWaitingLineEpisodesAreBounded, TestDecideVectors (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix2, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version counts no loss episodes
+
+### KF-0506: Whether a loss was an outage depended on the order in which outcomes became known
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (recheck of package M-02a-fix2; present since M-02a, on main too), not a fault of the Python version as such (KF-0222, KF-0361 are its own order faults). The decision followed the results in the order their outcomes became known, with rules for losses known late (brief M-02a D2, M02A-R9). The proven end of a run moved only to the run's last loss or to the result being fed, never to "the latest loss sent before every request in flight" as M02A-R5 says: 29 refused sends, then a timeout, a refused send, a timeout and a refused send (16.5 s of loss) were an outage when a round's timeouts were handed over before its refused sends and none in the order the engine has. A loss whose 15 s were complete only with a timeout that became known after the first answer was no outage; one that an unmeasured request followed before its last timeouts were known was none either. The outage's end was the first answer that became known, up to one echo timeout after the first answer sent.
+- Correct behaviour: The same requests with the same outcomes give the same outages, with the same start, end, cause and counts, whatever the order in which the outcomes become known (brief M-02a D25; M02A-R5, R6 as written, read in send order): the line is down when every measured deciding target has a run of at least 3 consecutive losses, in send order, that reaches the threshold past the latest of their first losses; the outage ends at the first answer of a deciding target in send order. On lines with refused sends as the only losses and answers at once the decision is unchanged; otherwise no outage of before is gone, one may start or end earlier, and outages that the order of outcomes had hidden appear.
+- Source: internal/probe/outage/outage.go at db9fb94, functions target.settle, Detector.answered and Detector.lost (native repository); docs/briefs/M-02a-notes.md section 13 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.refused-and-timeouts-at-the-threshold, probe.outage_decide.refused-and-timeouts-at-the-threshold-answer-first, probe.outage_decide.threshold-complete-after-the-answer, probe.outage_decide.threshold-complete-after-the-answer-answer-first
+- Native test, Go: TestOutageInEveryOrder, TestEveryScriptInEveryOrder, TestRandomLinesInEveryOrder, TestOutagesAgainstFix2, TestOutageEndsAtTheFirstAnswerSent, TestDecideVectors (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix3, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version decides per flush from counters (its own order faults are KF-0222 and KF-0361)
+
+### KF-0507: A stall between a restart and the new probe's first result was not judged
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (recheck of package M-02a-fix2; present since M-02a), not a fault of the Python version in this form (KF-0150 is its own restart fault). The limit of 120 s for carrying an open outage over a restart was checked when the state file was read, against the time of the start. When the new probe then sent nothing for a long time, the outage was carried on all the same: a stop of 30 s, 300 s with no result, then losses and an answer were one row of 352 s, with no gap counted. A target's first result had no check against the time before it.
+- Correct behaviour: A stop of the probe is never outage time (brief M-02a M02A-R15, D26; REQ-CL-0263): an open outage of the state file is carried on only when the first request of the new run is sent at most 120 s after the saved last loss, judged by that request's send time when its result is applied. Otherwise the outage ends at the saved last loss with end `probe_stopped`, and the gap is counted.
+- Source: internal/probe/outage/state.go at db9fb94, functions Detector.Resume and Detector.carry (native repository); docs/briefs/M-02a-notes.md section 13 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: none yet (F-07); note: a restart is not an input of the vector format of probe.outage_decide; the Go tests are its proof
+- Native test, Go: TestRestartThenNothingForALongTime (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix3, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version settles outages left open from its stored samples (KF-0150)
+
+### KF-0508: A speed test left behind by the stop started writes to the data stick after the stop had returned
+
+- Area: Speed result store and the router daemon's stop (Go code base, internal/speedstore, internal/routerd, internal/statefile)
+- What went wrong: Found in the Go code base, not in the Python version (int/2 gate at 8622d4b, step test:C, TestStopWhileASpeedTestHangs under qemu-aarch64-static: the test's folder could not be removed, `stick/usage.json` of 255 bytes was written into it after the daemon had returned). The stop waits for the speed-test runner and for the store's close at most 300 ms each (DIAG-1), because a write to a stick that hangs cannot be waited for; a job it leaves goes on alone until the process exits. Nothing told that job or the store that the stop had begun: once the stick answered, or once a slow engine had ended, the job's count wrote `usage.json` and its row was appended to the stick's ring, both after the stop line and after the clean-stop marker, while the system may already unmount the stick. After the store's close the count was sent to the closed stick folder (a nil folder: a panic the runner caught as a failed job), and a later look at the mount opened the stick again and wrote the counters. A usage write that a kill ended left its temporary file `.usage.json.<pid>.<hex>.tmp` on the stick for good: only the run folder was swept at a start.
+- Correct behaviour: The stop seals the store before it waits for its close, without waiting on the store's lock: from then on no write to the stick starts, the mount is not looked at or opened again, and a write that was still looking at the mount starts none either. A count or row that comes after the seal is kept in memory only (lost with the process, as the rows of a box without a stick are; the cut test's bytes are then not in the data usage), and the store says memory for where its rows and counts go. A write that was already under way when the seal came is not taken back: it is waited for inside the stop's share (300 ms), and on a stick that hangs inside it, it ends whenever the stick answers. A runner that ends in its share still stores its last row and count on the stick before the seal. A speed test that hangs still does not hold the stop beyond its bound (stop_cut speed_runner). When the store opens the stick it removes the stale temporary files of `usage.json` and of no other name (the folder is shared with the outage engine, whose write may be under way), at most 64 per opening, by unlinkat, never through a link. Derived from brief DIAG-1 R3 (the stop ends inside its bound whatever hangs), brief C-03a 3.11.4 (stale temporary files are swept at a start) and the roadmap's rule that a stopped component changes no state.
+- Source: internal/routerd/speed.go at 8622d4b, function daemon.stopSpeed (native repository); internal/speedstore/store.go at 8622d4b, functions Store.AddUsage, Store.stickHere and Store.Close (native repository); int/2 gate log of 8622d4b, test_C.log lines 43-50; the independent check of pkg/FIX-stopspeed at 2757330 (the temporary file, the facts after the seal)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version writes its results to SQLite on the box's own disk and has no bounded stop of this kind
+- Package that proves it: M-04a (also M-02a; fix package FIX-stopspeed)
+- Spec vector: none yet (F-07); note: not expressible as input and output (the order of a stop and a write of another goroutine), the Go tests are the proof
+- Native test, Go: TestSealStopsWritesThatWaitedOnTheStick, TestSealedStoreLeavesTheMountAlone, TestSealWhileTheCheckLooksAtANewStick, TestNoStickWriteAfterClose, TestStaleUsageTempIsSweptFromTheStick (internal/speedstore); TestSweepOfOneNameOnly, TestSweepOfBoundedAndNotInFlight (internal/statefile); TestStopWhileASpeedTestHangs (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/FIX-stopspeed, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version has no data stick and no bounded stop
+
+### KF-0509: The probe's recorder left behind by the stop wrote minute and outage files after the stop had returned
+
+- Area: Probe recorder and outage files at the router daemon's stop (Go code base, internal/routerd)
+- What went wrong: Found in the Go code base by the independent check of pkg/FIX-stopspeed at 2757330, not in the Python version. The stop waits 300 ms for the recorder's goroutine, which writes the probe's minute files and the outage engine's list and state file to the data stick and `probe.txt` to the run folder. A recorder left after that share (stop_cut recorder: its write waits on a stick that hangs) wrote `pm-*.txt`, `outages-YYYYMM.txt`, `open_outages.json` and `probe.txt` once the stick answered, after the stop line. When the engine did not end in its share (stop_cut probe) the stop returned with the recorder's channel open, so the recorder went on writing every minute that still came until the process exited. A killed write of the state file left `.open_outages.json.<pid>.<hex>.tmp` on the stick for good.
+- Correct behaviour: The stop seals the probe's writes before it returns, on each of its ways out (clean, recorder cut, probe cut), after the recorder's share: on a clean stop the last minute and the outage's state are written before the seal as before. From the seal on the recorder starts no write: not a minute file, not `probe.txt`, and the outage engine's stick folder is not opened (a row that ends then is counted as not written, the store says memory). A write that was looking at the stick when the seal came starts nothing; one already under way is not taken back and ends inside the share or, on a stick that hangs inside it, whenever the stick answers. The stale temporary files of the outage state file, and of no other name, are removed from the stick before the engine starts. Derived as KF-0508.
+- Source: internal/routerd/measure.go at 2757330, function daemon.stopMeasure (lines 171-173: the return with the channel open); internal/routerd/measurefiles.go at 2757330, functions recorder.run, recorder.write and recorder.append; internal/routerd/outage.go at 2757330, functions outageWatch.write and outageWatch.writeWaiting (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-04a (also M-02a; fix package FIX-stopspeed)
+- Spec vector: none yet (F-07); note: not expressible as input and output (the order of a stop and a write of another goroutine), the Go tests are the proof
+- Native test, Go: TestRecorderLeftAtTheStopWritesNothing, TestOutageWriteLeftAtTheStopWritesNothing, TestStopMeasureSealsOnEveryPath, TestRecorderSealed, TestSealedStick, TestOutageTempIsSwept, TestStartSweepsTheOutageTemp (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/FIX-stopspeed, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version has no data stick and no bounded stop
+
+### KF-0510: A send the router itself refused (EPERM) was not measured, so no outage opened
+
+- Area: Probe send classification (Go code base, internal/probe/engine)
+- What went wrong: Found in the Go code base on the real TP-Link (device test 8), not in the Python version. Brief M-01 3.5 (a † proposal of the brief, not an owner decision and not a Python port) put `sendto` EPERM in the "not measured" row as a local fault of the probe. A local nft output drop makes every ping fail with EPERM: the daemon logged `probe_send_failed errno eperm`, then `probe_not_measuring` after 5 s, every request was `not_measured` and no outage opened, while ENETUNREACH (no route) was counted `lost_unsendable` and opened one. The Python reference (`engine.py@ad3758c:225-230`) counts every OSError of `sendto`, EPERM among them, as a lost sample.
+- Correct behaviour: Owner decision 2026-11-28: a send refused by the router itself (`sendto` EPERM) is line loss like ENETUNREACH: a lost sample at once, counted `lost_unsendable`, and it opens an outage after the usual rule. EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM and every other send errno stay not measured; a socket that cannot be opened (EACCES from the group range, EMFILE) stays not measured.
+- Source: internal/probe/engine/send.go at 8d718a3, function unsendableErrnos; docs/briefs/M-01.md section 3.5 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, Python already counted it as lost
+- Package that proves it: M-01 (fix package FIX-eperm)
+- Spec vector: probe.send_classify.eperm (spec/vectors/probe/send-classify.json)
+- Native test, Go: TestSendClassifyVectors, TestSendErrors (internal/probe/engine); TestDaemonLocalRefusalOpensOutage (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/FIX-eperm, fixed once they pass in the gate
+- Status, C: not started

@@ -1,0 +1,476 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "S13-R4: the strict box id rule on both routes. The same inputs are fed to internal/identity CheckNative by the Go test.",
+  "format": 1,
+  "op": "ingest_decode",
+  "vectors": [
+    {
+      "desc": "box_uid written with escapes is its decoded text",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-accepted-escaped",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-\\u0061bcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcd-efgh-jkmn\" passes the strict rule",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-accepted-generated",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" passes the strict rule",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-accepted-longest",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcdef\" passes the strict rule",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcdef"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-accepted-shortest",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcdef\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-ABCD-0189-xyZ\" passes the strict rule",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-ABCD-0189-xyZ"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-accepted-upper-and-digits",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-ABCD-0189-xyZ\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a body without box_uid",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-absent",
+      "input": {
+        "body": "{\"protocol\": 1}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcd.efgh\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-dot",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd.efgh\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-empty",
+      "input": {
+        "body": "{\"box_uid\": \"\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcd\\nefgh\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-newline",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd\\nefgh\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"abcd-efgh-jkmn-nmb\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-no-prefix",
+      "input": {
+        "body": "{\"box_uid\": \"abcd-efgh-jkmn-nmb\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-\\u00e1bcd-efgh\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-non-ascii-letter",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-\\u00e1bcd-efgh\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's rule counts characters and takes any letter (NF-12)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid must be a JSON string: [\"nmb-abcd-efgh-jkmn\"] is refused",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-not-a-string-array",
+      "input": {
+        "body": "{\"box_uid\": [\"nmb-abcd-efgh-jkmn\"]}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python turns any value into text first",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid must be a JSON string: null is refused",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-not-a-string-null",
+      "input": {
+        "body": "{\"box_uid\": null}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python turns any value into text first",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid must be a JSON string: 12345678901 is refused",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-not-a-string-number",
+      "input": {
+        "body": "{\"box_uid\": 12345678901}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python turns any value into text first",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid must be a JSON string: true is refused",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-not-a-string-true",
+      "input": {
+        "body": "{\"box_uid\": true}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python turns any value into text first",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcd\\u0000efgh\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-nul",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd\\u0000efgh\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-/../../x\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-path",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-/../../x\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcd efgh\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-space",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd efgh\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-too-long",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcde\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-too-short",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcde\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"nmb-abcd_efgh\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-underscore",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd_efgh\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_uid \"NMB-abcd-efgh-jkmn\" fails the strict rule",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.ingest_decode.box-uid-refused-wrong-prefix",
+      "input": {
+        "body": "{\"box_uid\": \"NMB-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    }
+  ]
+}

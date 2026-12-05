@@ -432,10 +432,10 @@ expect daemon-no-nic-by-default 0 '^none$' cat "$tmp/dargs"
 for o in hour status-hour; do expect "daemon-$o-needs-steps" 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" "--$o"; done
 expect daemon-shour-not-with-hour 2 'two guest runs' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --status-hour
 # planted fault : the step that must fail
-for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop \
+for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status status-sched:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop \
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
 	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full tmp-wrongsize:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
-	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
+	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop abort-tail2:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
 	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log probe-range:probe probe-nofile:probe probe-down:probe probe-nosent:probe \
 	status-tries4:status status-notries:status counts-tries4:respawn-counts stop-tries4:stop probe-tries4:probe rss-anon:rss rss-shmem:rss rss-flash:rss rss-nofs:rss \
 	speed-noreason:speedtest speed-norow:speedtest speed-rc:speedtest speed-notstored:speedtest \
@@ -447,6 +447,7 @@ done
 # guest run's VmRSS of 6,452 kB passes when the daemon's own memory is under the bound (G2)
 for c in status-retry-ok:status:'call status1: no_answer 1 times, then asked again' counts-retry-ok:respawn-counts:'call status1: no_answer 1 times' \
 	stop-retry-ok:stop:'call status1: no_answer 1 times' probe-retry-ok:probe:'call status1: no_answer 1 times' \
+	abort-tail-ok:crashloop:'8 crash_trace lines' \
 	outage-retry-ok:outage:'call status1: no_answer 1 times' outage-route-ok:outage:'the guest has a default route: no outage is demanded' \
 	pid-digits-ok:respawn-counts:'starts 8, unclean 7, run folder 4 214' rss-vmrss-ok:rss:'VmRSS 6452 kB.*' rss-vmrss-ok:rss:'own memory \(RssAnon \+ Shmem not the binary.s\): 1500 kB'; do
 	f=${c%%:*} r=${c#*:} st=${r%%:*} pat=${r#*:}

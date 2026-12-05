@@ -1,0 +1,70 @@
+# NetworkMeasureBox results collector (package S-13b): a server of its own, not part of nmbd,
+# for a VPS or a home server. Boxes running the Python version and native boxes upload their
+# speed tests and ping hours to it over HTTPS (protocol 1, unchanged).
+#
+# It listens on 8600 (TLS): with the certificate set by `nmb-collector tls-set CERT KEY`, else
+# with the self-signed one it makes in its data folder (`nmb-collector fingerprint` shows its
+# SHA-256 to hand to the box owners). Plain HTTP exists only on a loopback address (--plain),
+# for a TLS proxy on the same machine. Device keys: `nmb-collector token-add NAME` as root.
+#
+# It holds no capability (8600 is above 1024; for 443 put a proxy in front or hand it a socket),
+# writes only its data folder, and makes no outgoing connection.
+#
+# Left out, each for a reason:
+#   PrivateNetwork=    it must take connections from boxes.
+#   IPAddressDeny=     boxes upload from any address.
+[Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
+Description=NetworkMeasureBox results collector
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-collector --data /var/lib/nmb-collector serve --port 8600
+User=nmb-collector
+Group=nmb-collector
+StateDirectory=nmb-collector
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+MemoryMax=512M
+Environment=GOMEMLIMIT=384MiB
+TasksMax=256
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# @system-service without @privileged and @resources, as one allow list (a key given twice
+# fails the unit lint): its groups less @chown @resources @setuid, the gid calls of @setuid,
+# and its single calls less capset setfsuid setfsuid32.
+SystemCallFilter=@aio @basic-io @default @file-system @io-event @ipc @keyring @memlock @network-io @process @signal @sync @timer setgid setgid32 setregid setregid32 setresgid setresgid32 arm_fadvise64_64 capget copy_file_range fadvise64 fadvise64_64 flock get_mempolicy getcpu getpriority ioctl ioprio_get kcmp madvise mremap name_to_handle_at oldolduname olduname personality readahead readdir remap_file_pages sched_get_priority_max sched_get_priority_min sched_getattr sched_getparam sched_getscheduler sched_rr_get_interval sched_rr_get_interval_time64 sched_yield sendfile sendfile64 setfsgid setfsgid32 setpgid setsid splice sysinfo tee umask uname userfaultfd vmsplice
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>{{.Title}}</title><style>{{template "css"}}</style></head>
+<body><header><h1>{{.Title}}</h1><p class="sub">{{.Subtitle}}</p><p class="disclaimer">{{.Short}}</p>
+<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl></header>
+<section><h2>{{.ContractTitle}}</h2>{{if .ContractNone}}<p>{{.ContractNone}}</p>{{else}}<dl class="cards">{{range .Contract}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}</section>
+<section class="verdict v-{{.VerdictClass}}"><h2>{{.VerdictTitle}}</h2><p class="big">{{.Verdict}}</p>{{if .Reasons}}<p>{{.Reasons}}</p>{{end}}<p class="note">{{.VerdictNote}}</p></section>
+<section><dl class="cards">{{range .KPIs}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl></section>
+<section><h2>{{.MethodTitle}}</h2>{{range .Method}}<p>{{.}}</p>{{end}}</section>
+<section><h2>{{.ChartsTitle}}</h2>{{range .Charts}}<figure>{{.}}</figure>{{end}}</section>
+<section><h2>{{.StatsTitle}}</h2>{{template "table" .Stats}}</section>
+<section><h2>{{.OutagesTitle}}</h2>{{if .OutagesNone}}<p>{{.OutagesNone}}</p>{{else}}{{template "table" .Outages}}{{end}}</section>
+<section><h2>{{.TestsTitle}}</h2>{{if .TestsNone}}<p>{{.TestsNone}}</p>{{else}}{{template "table" .Tests}}{{end}}</section>
+<section><h2>{{.TargetsTitle}}</h2>{{template "table" .Targets}}</section>
+<section><h2>{{.MinutesTitle}}</h2><p>{{.MinutesIntro}}</p>{{if .MinutesNone}}<p>{{.MinutesNone}}</p>{{else}}{{if .MinutesCut}}<p class="note">{{.MinutesCut}}</p>{{end}}{{template "table" .Minutes}}{{end}}</section>
+<section><h2>{{.CompareTitle}}</h2><p>{{.CompareIntro}}</p>{{if .CompareNone}}<p>{{.CompareNone}}</p>{{else}}{{template "table" .Compare}}{{end}}<p class="note">{{.CompareCountry}}</p></section>
+{{if .Downloads}}<section class="noprint"><h2>{{.DownloadsTitle}}</h2><ul>{{range .Downloads}}<li><a href="{{.Href}}" rel="noopener noreferrer">{{.Text}}</a></li>{{end}}</ul></section>{{end}}
+<footer><p class="disclaimer">{{.Full}}</p><p>{{.Footer}}</p><p>{{.Unsigned}}</p></footer></body></html>
+{{define "table"}}<table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td{{if .Class}} class="{{.Class}}"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}

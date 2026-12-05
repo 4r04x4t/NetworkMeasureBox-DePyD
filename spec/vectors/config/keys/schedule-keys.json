@@ -1,0 +1,157 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the schedule keys added by package M-04b (orchestrator order of 2026-11-26): [speedtest] schedule_jitter_pct and schedule_quiet; the window's grammar HH:MM-HH:MM is the reader's check (internal/config/speedconf), not a type of the key table yet",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "the schedule keys of package M-04b have their defaults in a file without them: 10 percent, no quiet window",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.schedule_jitter_pct": "10",
+            "speedtest.schedule_quiet": ""
+          }
+        }
+      },
+      "id": "config.load.schedule-jitter-default",
+      "input": {
+        "file": "[speedtest]\n"
+      },
+      "local": ["M04B-R1"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a negative percentage is refused",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "range",
+              "key": "speedtest.schedule_jitter_pct",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "speedtest.schedule_jitter_pct": "10"
+          }
+        }
+      },
+      "id": "config.load.schedule-jitter-negative",
+      "input": {
+        "file": "[speedtest]\nschedule_jitter_pct = -1\n"
+      },
+      "local": ["M04B-R1"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "0 percent is no jitter",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.schedule_jitter_pct": "0"
+          }
+        }
+      },
+      "id": "config.load.schedule-jitter-none",
+      "input": {
+        "file": "[speedtest]\nschedule_jitter_pct = 0\n"
+      },
+      "local": ["M04B-R1"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "more than half the interval is refused; the reader keeps the default and the schedule refuses to run (brief M-04b R1)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "range",
+              "key": "speedtest.schedule_jitter_pct",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "speedtest.schedule_jitter_pct": "10"
+          }
+        }
+      },
+      "id": "config.load.schedule-jitter-over",
+      "input": {
+        "file": "[speedtest]\nschedule_jitter_pct = 51\n"
+      },
+      "local": ["M04B-R1"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a word is not a number",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "speedtest.schedule_jitter_pct",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "speedtest.schedule_jitter_pct": "10"
+          }
+        }
+      },
+      "id": "config.load.schedule-jitter-word",
+      "input": {
+        "file": "[speedtest]\nschedule_jitter_pct = some\n"
+      },
+      "local": ["M04B-R1"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a quiet window over midnight",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.schedule_quiet": "23:00-06:00"
+          }
+        }
+      },
+      "id": "config.load.schedule-quiet-window",
+      "input": {
+        "file": "[speedtest]\nschedule_quiet = 23:00-06:00\n"
+      },
+      "local": ["M04B-R1"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "source": "written"
+      }
+    }
+  ]
+}

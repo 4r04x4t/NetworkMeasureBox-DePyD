@@ -1,0 +1,77 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/weakening-key-refused",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "access keys from a stick are refused by name, the ordinary key is applied",
+      "expect": {
+        "output": {
+          "changed": ["iperf.duration"],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "network.wifi_security"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "ooni.enabled"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "smtp.tls"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "tailscale.advertise_exit_node"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "web.auth_enabled"
+            }
+          ]
+        }
+      },
+      "id": "config.import.weakening-key-refused",
+      "input": {
+        "channel": "usb",
+        "current": "[web]\nport = 8080\n[iperf]\nduration = 17\n",
+        "mode": "partial",
+        "text": "[web]\nauth_enabled = false\n[network]\nwifi_security = open\n[smtp]\ntls = false\n[tailscale]\nadvertise_exit_node = true\n[ooni]\nenabled = true\n[iperf]\nduration = 20\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the same access key through a restore merge is refused too (O-F04-191)",
+      "expect": {
+        "output": {
+          "changed": [],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "web.auth_enabled"
+            }
+          ]
+        }
+      },
+      "id": "config.import.weakening-key-refused-2",
+      "input": {
+        "channel": "restore",
+        "current": "[web]\nport = 8080\n",
+        "mode": "partial",
+        "text": "[web]\nauth_enabled = false\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

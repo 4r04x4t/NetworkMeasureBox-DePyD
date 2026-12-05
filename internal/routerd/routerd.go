@@ -92,6 +92,9 @@ type Deps struct {
 	// ClockSynced reports the kernel's clock-sync state (ClockSynced); nil or not known: lines
 	// carry clock "unsynced" (brief 3.7) and the record has no clock_synced.
 	ClockSynced func() (synced, known bool)
+	// ClockSyncSource names the source that says synchronised (ClockSyncSource: kernel, ntpd,
+	// none) for the record's clock_sync_source; nil or "": left out.
+	ClockSyncSource func() string
 	// Profile is the build's profile as a code (details.profile); "": left out.
 	Profile string
 	// Peers is the profile's uid table of the control socket; a uid outside it calls nothing.
@@ -108,10 +111,15 @@ type Deps struct {
 	Redirect Redirector
 	// Probe is what the daemon measures (package M-01; measure.go); nil: nothing.
 	Probe *ProbeConfig
+	// Web wires the read-only web server (package RT-WEB-1; web.go); zero: none.
+	Web WebDeps
+	// Durable describes the profile's durable place (durable.go); zero: the router's USB stick.
+	Durable Durable
 }
 
 // daemon is one run.
 type daemon struct {
+	daemonExtra
 	clock   clock.Clock
 	dir     *statefile.Dir
 	rule    statefile.FileRule
@@ -138,6 +146,7 @@ type daemon struct {
 	revision, commitTime    string
 	memory                  func() Memory
 	synced                  func() (synced, known bool)
+	syncSource              func() string
 	// crash is the run before's crash that this start found (crashfile.go); nil: none.
 	crash *crashSeen
 	// probe is the configuration of the measuring and measure the running probe (measure.go).
@@ -148,8 +157,16 @@ type daemon struct {
 	// speed is the speed foundation (speed.go); speedDeps what wires it.
 	speed     speedPart
 	speedDeps SpeedDeps
+	// web is the read-only web server (web.go); webDeps what wires it.
+	web     webPart
+	webDeps WebDeps
+	// durable is the profile's durable place and durableSince since when (wall ms) each store
+	// that needs it is without it (durable.go).
+	durable      Durable
+	durableSince [durableParts]int64
 	// stopCut is the first part of the stop that did not end within its share ("": none).
 	stopCut string
+	seal    stopSeal // the probe's writes end at the stop (stopseal.go)
 }
 
 // Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
@@ -231,8 +248,8 @@ func runBody(d Deps) (code int) {
 func (d Deps) daemon(dir *statefile.Dir) *daemon {
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
 		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
-		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, probe: d.Probe,
-		speedDeps: d.Speed}
+		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, syncSource: d.ClockSyncSource, probe: d.Probe,
+		speedDeps: d.Speed, webDeps: d.Web, durable: d.Durable}
 	dm.status.broken = make(chan struct{})
 	dm.revision, dm.commitTime = buildFacts(d.Build)
 	return dm
@@ -326,6 +343,7 @@ func (dm *daemon) run() int {
 			dm.ticks++
 			dm.onTick()
 			dm.speedTick()
+			dm.webTick()
 		}
 	}
 }
@@ -399,12 +417,20 @@ func (dm *daemon) start() {
 	dm.log.emit(record{level: levelInfo, event: "component_start", msg: "daemon started", values: values})
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
-	dm.startSpeed(dm.speedDeps)
 	if dm.probe != nil {
-		dm.outage = dm.newOutage(dm.probe) // before the status server: its verb reads it
+		// before the status server (its verb reads it) and before the runner (its schedule asks
+		// it for the line state: package M-04b)
+		dm.outage = dm.newOutage(dm.sealedProbe())
 	}
+	dm.openHistory() // general build: before the runner and the probe feed it (samples_general.go)
+	dm.startSpeed(dm.speedDeps)
+	dm.importFiles()                // general build: the one-time import of the file history
+	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()
-	dm.startMeasure(dm.probe)
+	dm.startMeasureFed(dm.probe)
+	if web {
+		dm.startWeb(dm.webDeps)
+	}
 }
 
 // writeFailed: a marker that cannot be written is one line and the error run_write_failed of
@@ -439,9 +465,11 @@ func (dm *daemon) stop() int {
 		dm.writeFailed("run", err)
 	}
 	dm.publish(status.StateStopping)
+	dm.stopWeb(until)
 	dm.closeServer(dm.left(until, serverCloseBound))
 	dm.stopSpeed(until)
 	dm.stopMeasure(until.Add(-flushBound))
+	dm.historyStop() // general build: final rollup and snapshot, beyond StopBound (samples_general.go)
 	dm.outageLog()
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}
@@ -460,28 +488,4 @@ func (dm *daemon) stop() int {
 	dm.log.close(record{level: levelInfo, event: "component_stop", msg: "daemon stopped", values: values},
 		max(dm.left(until, flushBound), stopLineFloor))
 	return ExitOK
-}
-
-// left is d, or what is left until the instant until when that is less (never below zero).
-func (dm *daemon) left(until clock.Mono, d time.Duration) time.Duration {
-	return min(d, max(until.Sub(dm.clock.Mono()), 0))
-}
-
-// cutShort notes the first part of the stop that did not end within its share (a code of the
-// stop line: probe, recorder, speed_store).
-func (dm *daemon) cutShort(part string) {
-	if dm.stopCut == "" {
-		dm.stopCut = part
-	}
-}
-
-// bounded runs fn on a goroutine of its own and waits for it on the daemon's clock, at most d;
-// false when it did not end in time (it then goes on alone until the process exits).
-func (dm *daemon) bounded(fn func(), d time.Duration) bool {
-	done := make(chan struct{})
-	spawn(func() {
-		defer close(done)
-		fn()
-	}, func() {})
-	return dm.waitFor(done, d)
 }

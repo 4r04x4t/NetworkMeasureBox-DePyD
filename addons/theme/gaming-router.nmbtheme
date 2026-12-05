@@ -1,0 +1,30 @@
+{"format": "nmb-theme/2", "id": "gaming-router", "name": "Gaming router", "version": "1.0.0", "licence": "MIT", "tokens": 1,
+"layout": "top", "density": "compact", "icons": "solid",
+"colors": {"bg": "#09090b", "surface": "#121216", "surface_alt": "#1b1b21", "border": "#3a1c22", "field_border": "#8c8c99",
+"text": "#f2f2f4", "text_muted": "#a9a9b4", "accent": "#ff3347", "on_accent": "#000000", "focus": "#ff5a6a",
+"ok": "#2fd07a", "warn": "#f5b82e", "fail": "#ff7070", "info": "#6cb8ff", "skeleton": "#1f1f26"}}
+@nmb-css
+/* Gaming router: black and red, angled panels and a red edge on the bar, as on gaming router
+   admin pages. Generic: no maker's name, logo or image. */
+:root {
+  --nmb-font: Rajdhani, "Segoe UI", Roboto, Arial, sans-serif;
+  --nmb-radius: 0;
+  --nmb-control-radius: 0;
+  --nmb-card-shadow: 0 0 0 1px rgba(255, 51, 71, .08), 0 6px 18px rgba(0, 0, 0, .5);
+}
+body { background: radial-gradient(ellipse at top, #1a0a0e, var(--nmb-bg) 55%) fixed; }
+.top { background: linear-gradient(100deg, #24070d, #09090b 65%); border-bottom: 2px solid var(--nmb-accent); }
+.brand { font-style: italic; text-transform: uppercase; letter-spacing: .14em; }
+.menu { background: #0e0e12; }
+.menu a { border-radius: 0; text-transform: uppercase; letter-spacing: .06em; font-size: .875rem; }
+.menu a[aria-current] { background: linear-gradient(90deg, rgba(255, 51, 71, .22), transparent); }
+h1 { text-transform: uppercase; letter-spacing: .1em; border-left: 4px solid var(--nmb-accent); padding-left: .625rem; }
+h2 { text-transform: uppercase; letter-spacing: .08em; }
+.card, .tile { background: linear-gradient(160deg, #17171c, var(--nmb-surface) 60%); clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); }
+.tile { border-left: 3px solid var(--nmb-accent); }
+button { border-left-width: 3px; text-transform: uppercase; letter-spacing: .06em; }
+button[type="submit"] { box-shadow: 0 0 12px rgba(255, 51, 71, .45); }
+th { background: #1f0d11; }
+@media (max-width: 30rem) {
+  .card, .tile { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+}

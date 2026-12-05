@@ -1,0 +1,39 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: mark/every-key",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "the mark keeps any key, a non-secret one too, beside a real change",
+      "expect": {
+        "output": {
+          "file": "[web]\nport = 8080\n[iperf]\nduration = 20\n"
+        }
+      },
+      "id": "config.mark.every-key",
+      "input": {
+        "changes": [
+          {
+            "key": "web.port",
+            "op": "set",
+            "value": "__KEEP_CURRENT__"
+          },
+          {
+            "key": "iperf.duration",
+            "op": "set",
+            "value": "20"
+          }
+        ],
+        "channel": "api",
+        "file": "[web]\nport = 8080\n[iperf]\nduration = 17\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

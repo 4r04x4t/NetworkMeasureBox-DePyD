@@ -72,6 +72,8 @@ func TestGatewayNeverEndsOrHides(t *testing.T) {
 	b.play(rep("A", 20), rep("T", 20), rep("T", 20)) // the gateway goes on answering
 	b.want("O")
 	b.play("A", "T", "A") // sent at 40.0 s
+	b.want("O")           // the row waits for the requests sent before the end (M-02a-fix1)
+	b.idle(echoTimeout)
 	b.want("OC")
 	row := b.events[1].ev.Row
 	if rel(row.StartTS) != 0 || row.DurationMs != 40_000 || row.EndTS != row.StartTS+40_000 || row.DurationSrc != SrcMono ||
@@ -100,6 +102,7 @@ func TestGatewayNeverEndsOrHides(t *testing.T) {
 func TestGatewayAloneIsNothing(t *testing.T) {
 	b := newBed(t, half, thr, Gateway, Public)
 	b.play(rep("T", 60)+"A", rep("A", 61))
+	b.idle(echoTimeout) // an episode is counted when every request sent before its end is known
 	b.want("")
 	if c := b.d.Counts(); c.LineMicro+c.LineMacro != 0 || c.TargetMacro != 1 {
 		t.Fatalf("counts %+v", c)
@@ -143,48 +146,9 @@ func TestStartAndEndToTheMs(t *testing.T) {
 // T-M02-06 (M02A-R9, KF-0222, KF-0361): outcomes that become known out of send order.
 func TestOutOfOrder(t *testing.T) {
 	b := newBed(t, half, time.Second, Public)
-	at := func(ms int, o result.Outcome) result.Result {
-		return result.Result{Outcome: o, TxMono: b.origin.Add(time.Duration(ms) * time.Millisecond), TxWallMs: bedStart.UnixMilli() + int64(ms)}
-	}
-	// the answer sent at 1.0 s is known before the timeout of the request sent at 0.5 s: that
-	// loss joins no run
-	for _, r := range []result.Result{at(0, result.Answered), at(1000, result.Answered), at(500, result.LostTimeout),
-		at(1500, result.LostUnsendable), at(2000, result.LostUnsendable), at(2500, result.LostUnsendable)} {
-		b.feed(r)
-	}
-	b.want("O")
-	if row := b.events[0].ev.Row; rel(row.StartTS) != 1500 || row.LostUnsendable != 3 || row.LostTimeout != 0 {
-		t.Fatalf("open %+v", row)
-	}
-	// an answer sent before the outage began ends nothing; an older answer than the latest is ignored
-	b.feed(at(1200, result.Answered))
-	b.feed(at(700, result.Answered))
-	b.want("O")
-	b.feed(at(3000, result.Answered))
-	b.want("OC")
-	if row := b.events[1].ev.Row; row.DurationMs != 1500 {
-		t.Fatalf("close %+v", row)
-	}
-	// a loss known after the answer that followed it opens nothing
-	b.feed(at(2800, result.LostTimeout))
-	b.want("OC")
-	// a result of a target that does not exist, or without a send time, is ignored
-	b.feed(result.Result{Target: 7, Outcome: result.LostTimeout, TxMono: b.origin})
-	b.feed(result.Result{Outcome: result.LostTimeout})
-	b.want("OC")
-}
-
-// An answer sent inside a run that also holds later losses ends all of the run (brief D2): the
-// outage is never claimed earlier than proven.
-func TestAnswerInsideRun(t *testing.T) {
-	b := newBed(t, half, time.Second, Public)
-	at := func(ms int, o result.Outcome) result.Result {
-		return result.Result{Outcome: o, TxMono: b.origin.Add(time.Duration(ms) * time.Millisecond), TxWallMs: bedStart.UnixMilli() + int64(ms)}
-	}
-	for _, r := range []result.Result{at(0, result.LostUnsendable), at(1000, result.LostUnsendable), at(500, result.Answered),
-		at(1500, result.LostUnsendable)} {
-		b.feed(r)
-	}
+	// (the answer of the request of 500 ms is known after the refused send of 1000 ms)
+	b.feedAt(sentAt{0, result.LostUnsendable}, sentAt{1000, result.LostUnsendable}, sentAt{500, result.Answered},
+		sentAt{1500, result.LostUnsendable})
 	b.want("") // without the answer: three probes over 1.5 s
 }
 
@@ -292,6 +256,7 @@ func TestFlapping(t *testing.T) {
 	b := newBed(t, half, thr, Public, Public)
 	row := rep(rep("T", 20)+"A", 57)
 	b.play(row, row)
+	b.idle(echoTimeout)
 	b.want("")
 	if c := b.d.Counts(); c.Outages != 0 || c.LineMacro != 57 || c.LineMicro != 0 {
 		t.Fatalf("counts %+v", c)

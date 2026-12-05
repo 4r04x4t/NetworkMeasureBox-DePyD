@@ -23,6 +23,7 @@ type session struct {
 
 	mu      sync.Mutex
 	ctrl    net.Conn
+	ctrlRTT time.Duration // the control connection's RTT before data flowed (readCtrlRTT)
 	streams []*stream
 	closed  bool
 
@@ -31,6 +32,7 @@ type session struct {
 	stopping  atomic.Bool   // the running window has ended: senders stop
 	sent      atomic.Uint64 // payload written, for the Meter
 	recv      atomic.Uint64 // payload read, for the Meter
+	meterMu   sync.Mutex    // orders the Meter stores: the last one holds the newest counts
 	overrun   atomic.Bool   // the budget was crossed after the window: kept, flagged
 	stopped   atomic.Bool   // the budget was crossed inside the window: the run is stopped
 	cancel    context.CancelCauseFunc
@@ -41,6 +43,9 @@ type session struct {
 func newSession(cfg Config, deps Deps, cookie proto.Cookie) *session {
 	if deps.TCPInfo == nil {
 		deps.TCPInfo = readTCPInfo
+	}
+	if deps.SockBuf == nil {
+		deps.SockBuf = sockRecvBuf
 	}
 	return &session{cfg: cfg, deps: deps, clk: deps.Clock, cookie: cookie, phase: PhaseConnect}
 }
@@ -110,7 +115,11 @@ func (s *session) connect(ctx context.Context, m *Measurement) error {
 		if _, err := c.Write(s.cookie[:]); err != nil {
 			return err
 		}
-		return s.expect(proto.ParamExchange)
+		if err := s.expect(proto.ParamExchange); err != nil {
+			return err
+		}
+		s.readCtrlRTT()
+		return nil
 	})
 }
 
@@ -165,6 +174,9 @@ func (s *session) openStream(ctx context.Context) error {
 	}
 	if !s.addStream(st) {
 		return context.Canceled
+	}
+	if !s.sizeRecvBuffer(st) {
+		return &Failure{Reason: speed.ReasonStreamFailed, Phase: PhaseStreams, Err: errors.New("SO_RCVBUF refused")}
 	}
 	return s.guard(ctx, func(context.Context) error {
 		_, err := c.Write(s.cookie[:])
@@ -286,21 +298,31 @@ func (s *session) account(n int, sender bool) {
 		s.recv.Add(uint64(n)) // #nosec G115 -- n is positive
 	}
 	if s.deps.Meter != nil {
+		// Load and store under one lock: unlocked, a stream preempted between its loads and its
+		// store could overwrite another stream's newer figure, and the Meter stayed below what
+		// was read once the streams were idle (gate INT-2b, a runner waiting on it hung).
+		s.meterMu.Lock()
 		s.deps.Meter.Store(speed.Usage{BytesDown: s.recv.Load(), BytesUp: s.sent.Load()})
+		s.meterMu.Unlock()
 	}
 	t := s.total.Add(uint64(n)) // #nosec G115 -- n is positive
 	if s.cfg.MaxBytes == 0 || t < s.cfg.MaxBytes {
 		return
 	}
-	if s.stopped.Load() {
-		return // the budget already stopped the run inside its window
-	}
+	// stopping is read before stopped: a stop inside the window stores stopped before the
+	// cancel that ends the window and sets stopping, so a stream that sees stopping also sees
+	// that stop. Read the other way round, a stream preempted between the two reads while
+	// another stream stopped the run flagged a stop inside the window as after it (gate
+	// main+int/2, mips and armv7 under QEMU).
 	if s.stopping.Load() {
-		s.overrun.Store(true) // after the window: the measurement stands (decision N-2 of round 3)
+		if !s.stopped.Load() {
+			s.overrun.Store(true) // after the window: the measurement stands (decision N-2 of round 3)
+		}
 		return
 	}
-	s.stopped.Store(true)
-	s.cancel(errBudget)
+	if s.stopped.CompareAndSwap(false, true) {
+		s.cancel(errBudget)
+	}
 }
 
 // failure turns an error of a step into a *Failure: a done context is the budget, the person's

@@ -72,6 +72,7 @@ type Config struct {
 
 // Deps is everything the engine uses.
 type Deps struct {
+	depsExtra
 	Clock clock.Clock
 	// Open makes the socket of a family.
 	Open func(echo.Family) (Conn, error)

@@ -11,7 +11,8 @@ import (
 
 // What the status record and the log show of the probe (package M-01, router addendum). The
 // details carry, after the daemon's own members: probe (ok, or the reason the IPv4 socket is
-// not open), probe_stamps (new, old, none), probe_targets, probe_minutes (minutes finished),
+// not open), probe_stamps (new, old, none), probe_targets, probe_minutes (target-minutes finished: one per
+// target and minute with a sent request),
 // probe_minute (the start of the latest finished minute, RFC 3339 UTC), one probe_<n> per
 // target (n from 1) with that target's latest minute in the words of probeLine, probe_store
 // (usb or ram), and the counters that are not 0. A value that is not known is left out.
@@ -41,7 +42,7 @@ func (dm *daemon) measureMembers() []status.Member {
 		add("probe_stamps", sk.Stamps.Code())
 	}
 	add("probe_targets", int64(len(snap.Targets)))
-	add("probe_minutes", int64(snap.Minutes)) // #nosec G115 -- a count of minutes
+	add("probe_minutes", int64(snap.Minutes)) // #nosec G115 -- a count of target-minutes
 	if latest, ok := latestMinute(snap); ok {
 		add("probe_minute", time.Unix(latest*60, 0).UTC().Format(time.RFC3339))
 	}
@@ -58,13 +59,16 @@ func (dm *daemon) measureMembers() []status.Member {
 		add(n+"_total", probeTotal(t))
 	}
 	if rec.store != storeNone {
-		add("probe_store", string(rec.store))
+		add("probe_store", dm.durable.placeCode(string(rec.store)))
 	}
 	if snap.SendError != "" {
 		add("probe_send_error", snap.SendError) // the errno code of the last send that failed
 	}
 	for _, c := range probeCounters(snap, rec, ms.dropped.Load()) {
 		if c.always || c.n > 0 {
+			if c.name == dataWriteErrors {
+				c.name = "probe_" + dm.durable.placeCode(string(storeUSB)) + "_write_errors"
+			}
 			add(c.name, int64(min(c.n, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
 		}
 	}
@@ -89,8 +93,12 @@ func probeCounters(s engine.Snapshot, rec recView, minutesDropped uint64) []prob
 		{"probe_dropped", s.OverCapacity, false}, {"probe_ticks_skipped", s.TicksSkipped, false}, {"probe_foreign", s.Foreign, false},
 		{"probe_late", s.Late, false}, {"probe_duplicate", s.Duplicate, false}, {"probe_rtt_kernel", s.RTTKernel, false},
 		{"probe_rtt_mono", s.RTTMono, false}, {"probe_minutes_dropped", minutesDropped, false},
-		{"probe_ram_write_errors", rec.ramErrors, false}, {"probe_usb_write_errors", rec.dataErrors, false}}
+		{"probe_ram_write_errors", rec.ramErrors, false}, {dataWriteErrors, rec.dataErrors, false}}
 }
+
+// dataWriteErrors is the counter of failed writes to the durable place, under the router's
+// name; a profile with another code for the place has that code in the name (Durable).
+const dataWriteErrors = "probe_usb_write_errors"
 
 // probeTotal is one target's outcomes since the start.
 func probeTotal(t engine.TargetReading) string {
@@ -192,7 +200,7 @@ func (dm *daemon) measureTick() {
 	}
 	if store := ms.rec.snapshot().store; store != ms.lastStore {
 		ms.lastStore = store
-		dm.log.emit(record{level: levelInfo, event: "probe_store", msg: "probe minutes stored", values: []kv{{"store", string(store)}}})
+		dm.log.emit(record{level: levelInfo, event: "probe_store", msg: "probe minutes stored", values: []kv{{"store", dm.durable.placeCode(string(store))}}})
 	}
 }
 

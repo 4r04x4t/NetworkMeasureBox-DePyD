@@ -43,15 +43,18 @@ const (
 
 // Config is one test. Address is host:port as the dialer takes it.
 type Config struct {
-	Address       string
-	Reverse       bool // true: the server sends (download); false: the client sends (upload)
-	Streams       int
-	Duration      time.Duration
-	BlockSize     int    // bytes per write of a sending stream, sent as "len"
-	RecvBuffer    int    // bytes per read of a receiving stream
-	MaxResults    int    // the largest result frame read from the server
-	MaxBytes      uint64 // stop when the payload of both directions reaches it; 0 = no limit
-	ClientVersion string // the own identity in "client_version"
+	Address    string
+	Reverse    bool // true: the server sends (download); false: the client sends (upload)
+	Streams    int
+	Duration   time.Duration
+	BlockSize  int // bytes per write of a sending stream, sent as "len"
+	RecvBuffer int // bytes per read of a receiving stream
+	// SockRecvBuffer is SO_RCVBUF asked on each receiving stream; 0 leaves the kernel to
+	// autotune it (spec/vectors/speed/iperf3-recv-window.json).
+	SockRecvBuffer int
+	MaxResults     int    // the largest result frame read from the server
+	MaxBytes       uint64 // stop when the payload of both directions reaches it; 0 = no limit
+	ClientVersion  string // the own identity in "client_version"
 }
 
 // Limits of a Config this package accepts.
@@ -72,6 +75,8 @@ func (c Config) validate() error {
 		return fmt.Errorf("iperf3 client: duration %v (whole seconds, 1 s to 1 h)", c.Duration)
 	case c.BlockSize < minBuffer || c.BlockSize > maxBuffer, c.RecvBuffer < minBuffer || c.RecvBuffer > maxBuffer:
 		return fmt.Errorf("iperf3 client: buffers %d/%d out of %d..%d", c.BlockSize, c.RecvBuffer, minBuffer, maxBuffer)
+	case c.SockRecvBuffer != 0 && (c.SockRecvBuffer < minSockRecvBuffer || c.SockRecvBuffer > maxSockRecvBuffer):
+		return fmt.Errorf("iperf3 client: socket receive buffer %d out of %d..%d", c.SockRecvBuffer, minSockRecvBuffer, maxSockRecvBuffer)
 	case c.MaxResults < 1<<10 || c.MaxResults > 1<<20:
 		return fmt.Errorf("iperf3 client: results limit %d", c.MaxResults)
 	}
@@ -85,6 +90,8 @@ type Deps struct {
 	Random func([]byte) error // random bytes for the cookie and the payload seed (kernrand.Read)
 	// TCPInfo reads a connection's TCP_INFO; nil reads it with getsockopt.
 	TCPInfo func(conn any) (TCPInfo, bool)
+	// SockBuf sets and reads SO_RCVBUF; nil uses setsockopt/getsockopt.
+	SockBuf SockBufFunc
 	// Meter, when set, gets this test's payload written and read so far after every write and
 	// read: two atomic stores, never a call out of the stream goroutines.
 	Meter *speed.Meter
@@ -93,6 +100,8 @@ type Deps struct {
 // TCPInfo is the part of the kernel's struct tcp_info the client uses.
 type TCPInfo struct {
 	RTT          time.Duration // smoothed RTT
+	RcvRTT       time.Duration // the receiver's RTT estimate (tcpi_rcv_rtt), 0 when none
+	MinRTT       time.Duration // the smallest RTT seen (tcpi_min_rtt), 0 when the kernel had none
 	SndCwnd      uint32        // segments
 	SndMSS       uint32        // bytes
 	TotalRetrans uint32
@@ -110,8 +119,9 @@ type Measurement struct {
 	WindowRecv uint64        // bytes received inside Window (download rate)
 	PerStream  []uint64      // bytes per stream (sent or received)
 	Server     proto.Results
-	Local1s    Samples // sending streams' TCP_INFO (upload only)
-	Congestion string  // this side's congestion algorithm, "" when not read
+	Local1s    Samples    // sending streams' TCP_INFO (upload only)
+	Recv       RecvWindow // receiving streams' buffers and RTT (download only)
+	Congestion string     // this side's congestion algorithm, "" when not read
 	// BudgetAfterWindow: the byte budget was crossed by bytes after the window (the measurement
 	// is kept).
 	BudgetAfterWindow bool

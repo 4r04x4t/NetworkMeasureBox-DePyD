@@ -1,0 +1,73 @@
+# NetworkMeasureBox OONI runner, general build (package M-13). nmbd's own seccomp filter allows
+# no fork or exec, so this small service is the one place that holds and starts OONI's pinned
+# miniooni. nmbd asks it over /run/nmb-ooni/ooni.sock; the service checks the peer's uid
+# (SO_PEERCRED: nmbd only) and takes a fixed set of requests. It fetches the program (pinned
+# version, SHA-256 checked before the file gets its name and before every start) only when nmbd
+# asks after the owner accepted OONI's risks on the page /speed/engines; withdrawing deletes it.
+#
+# Runs: nmbd asks (the owner's consent first, then the page or the weekly schedule); the service
+# starts miniooni through the open file it hashed, with --yes and -n unless the owner consented
+# to uploading, one run at a time, bounded to 2 h, writing -o into /var/lib/nmb-ooni/reports.
+# Group=nmbd: the reports folder (0750) and its files (0640) are nmbd's to read; the home is
+# made 0700 by the service at start. miniooni uses the box's own resolver (no bound resolver
+# file, unlike Python's 1.1.1.1).
+#
+# Its own user, whose only writable places are its home and the reports folder; no capability; the system read-only;
+# bounded memory, tasks and CPU weight. Left out, each for a reason:
+#   MemoryDenyWriteExecute=  miniooni is OONI's program, not ours (Go, but its runtime and
+#                            plugins are unknown until it runs on the box).
+#   IPAddressDeny=           OONI measures the line: it must reach the tested sites.
+#   PrivateNetwork=          the same.
+[Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
+Description=NetworkMeasureBox OONI runner (native, general build)
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-ooni --serve
+User=nmb-ooni
+Group=nmbd
+RuntimeDirectory=nmb-ooni
+RuntimeDirectoryMode=0755
+StateDirectory=nmb-ooni/home nmb-ooni/reports
+StateDirectoryMode=0750
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+MemoryMax=512M
+TasksMax=128
+CPUWeight=20
+IOWeight=20
+
+[Install]
+WantedBy=multi-user.target

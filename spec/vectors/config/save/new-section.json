@@ -1,0 +1,34 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: save/new-section",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a missing section is appended after a blank line",
+      "expect": {
+        "output": {
+          "file": "[web]\nport = 8080\n\n[iperf]\nduration = 20\n"
+        }
+      },
+      "id": "config.save.new-section",
+      "input": {
+        "changes": [
+          {
+            "key": "iperf.duration",
+            "op": "set",
+            "value": "20"
+          }
+        ],
+        "channel": "api",
+        "file": "[web]\nport = 8080\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -104,15 +104,21 @@ func (dm *daemon) startStatus() {
 	// here: its only caller is the API, which this build does not have.
 	verb := pub.GetVerb(ipc.Spec{Callers: ipc.Callers{AnyComponent: true}})
 	verb.Handle = st.guarded(verb.Handle)
-	srv, err := ipc.NewServer(ipc.Config{Clock: dm.clock, Self: []string{Component}, Verbs: append(append([]ipc.Verb{verb}, dm.speedVerbs()...), dm.outageVerbs()...),
+	srv, err := ipc.NewServer(ipc.Config{Clock: dm.clock, Self: []string{Component}, Verbs: append(append(append([]ipc.Verb{verb}, dm.speedVerbs()...), dm.outageVerbs()...), dm.historyVerbs()...),
 		Peers: dm.peers, Notice: st.notices.add})
 	if err != nil {
 		dm.statusUnavailable()
 		return
 	}
 	st.pub, st.srv = pub, srv
-	dm.listen()
+	// the first record with details is published before the socket serves, so no client reads
+	// the bare starting record after the start line (round 3 of RT-WEB-1); a failed socket marks
+	// the record dirty and it is published again, degraded
 	dm.publish("")
+	dm.listen()
+	if st.dirty {
+		dm.publish("")
+	}
 }
 
 // statusUnavailable: the publisher or the server could not be made (their inputs are
@@ -208,7 +214,7 @@ func (dm *daemon) statusErrors() []status.ErrorItem {
 	if ts := dm.status.listenFailedTS; ts != 0 {
 		out = append(out, status.ErrorItem{Code: errStatusListen, SinceTS: ts})
 	}
-	return append(out, dm.measureErrors()...)
+	return append(append(out, dm.measureErrors()...), dm.durableErrors()...)
 }
 
 // details are the members of the record's details, in the order of brief 3.5: codes and
@@ -251,12 +257,16 @@ func (dm *daemon) details() []status.Member {
 			add("clock_synced", synced)
 		}
 	}
+	if dm.syncSource != nil {
+		text("clock_sync_source", dm.syncSource())
+	}
 	add("log_write_errors", dm.log.writeErrors())
 	text("revision", dm.revision)
 	text("commit_time", dm.commitTime)
 	m = append(m, dm.measureMembers()...)
 	m = append(m, dm.outageMembers()...)
-	return append(m, dm.speedDetails()...)
+	m = append(m, dm.speedDetails()...)
+	return append(append(m, dm.webMembers()...), dm.webLoginMember()...)
 }
 
 // closeServer closes the status server at the stop: every connection is closed and the

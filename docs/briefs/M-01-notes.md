@@ -99,8 +99,8 @@ store yet; the minute summaries are computed in-process and written to files ins
   (counted `probe_ticks_skipped`) and sends one round. Timeout 1.5 s from the request's own Mono; a reply read after
   it is late even when the expiry sweep had not run yet.
 - **D12 Outcomes** as brief 3.5 and KF-0025: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN, ENODEV,
-  EADDRNOTAVAIL → lost at once with the tick's send time, counted as `lost_unsendable`; every other send error
-  (EPERM, EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM ...) → not measured, no sample. No socket → not
+  EADDRNOTAVAIL, EPERM (FIX-eperm, KF-0510) → lost at once with the tick's send time, counted as `lost_unsendable`; every other send error
+  (EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM ...) → not measured, no sample. No socket → not
   measured. A request in flight when its socket's reader ends → not measured (taken out of sent and of its
   minute). A request that does not fit the minute's buffer is not sent (dropped). ICMP errors the kernel
   reports on the socket are read errors (counted inside sock); their request times out (lost). `sent` is always
@@ -149,7 +149,7 @@ Round 3 keeps `sent 120 lost 120` and adds the cause:
   (`TestReaderEndIsNotMeasured`); the recorder splits a batch at the hour (`TestRecorderSplitsAtTheHour`); D15
   corrected (32 slots).
 - **D20** (micro-round N1 after the recheck of 5c37d3c; brief 3.6.2, REQ-CL-0152, F-04b `sent >= 1`) a minute
-  without samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not emitted: no
+  without samples (`sent` 0: every due request failed locally, e.g. `ENOBUFS`, or was dropped) is not emitted: no
   line in `probe.txt` or on the stick, no `probe_<n>`, not counted in `probe_minutes`/`probe_minute`, as no
   minute is written without a socket. Its gaps stay in `probe_<n>_why` (the engine's reading keeps it as the
   latest minute), `probe_<n>_total` and `probe_not_measured`. Tests `TestMinuteWithoutSamplesIsAbsent`

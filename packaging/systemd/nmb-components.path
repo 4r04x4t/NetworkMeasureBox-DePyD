@@ -1,0 +1,11 @@
+# The optional parts (package COMP): nmbd writes its request file; this unit starts the root
+# helper. The helper reads the file as untrusted input and acts only on its fixed catalog.
+[Unit]
+Description=NetworkMeasureBox optional parts watch
+
+[Path]
+PathChanged=/var/lib/nmbd/components/want
+Unit=nmb-components.service
+
+[Install]
+WantedBy=multi-user.target

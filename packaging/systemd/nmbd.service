@@ -1,0 +1,72 @@
+# NetworkMeasureBox native measuring daemon, full profile (PC, Raspberry Pi; package P-10a,
+# docs/briefs/P-10a.md 2.4).
+#
+# The history database (package S-02x): its live file in /run/nmbd-db (RAM, kept over a
+# restart; the daemon sets that folder to 0700 itself) and its persistent copy in
+# /var/lib/nmbd-db, written every 15 min and at the stop.
+#
+# The daemon stays in the foreground and writes one JSON line per record to standard output
+# (the journal). It needs no capability: the probe uses the datagram ICMP socket, which needs
+# net.ipv4.ping_group_range to hold the group of user nmbd (packaging/nmbd-ping-range.sh). It
+# does not wait for the network: it measures the line also while the line is down.
+#
+# The unit is not part of nmb.target: it runs beside the Python version, with a run folder, a
+# state folder and a user of its own name. It names no other unit and touches no other service.
+#
+# Hardening: everything the daemon's work allows is on. The daemon's files are the two folders
+# systemd makes for it; it reads /etc/nmb, a few files of /proc (boot id, uptime, tcp_rmem, the
+# routing table, its own socket tables and memory figures) and /sys/class/net.
+# Left out, each for a reason:
+#   SystemCallFilter=   the daemon installs its own seccomp filter as its first statement and
+#                       refuses to run without it; a second list here would only drift from it.
+#   ProtectClock=       it blocks adjtimex altogether (systemd.exec(5)); the daemon reads the
+#                       kernel's clock-sync state with adjtimex (no mode bit, nothing is set) for
+#                       the clock field of every record. It holds no CAP_SYS_TIME either way.
+#   ProcSubset=pid      it hides /proc/sys, /proc/uptime and /proc/net, which hold the boot id,
+#                       the uptime, tcp_rmem and the routing table the daemon reads.
+#   IPAddressDeny=      the daemon measures the line: it must reach any address.
+#   PrivateNetwork=, PrivateUsers=   it measures the real network, and the control socket's
+#                       peers are checked by their real uid.
+[Unit]
+Description=NetworkMeasureBox measuring daemon (native)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmbd --daemon
+User=nmbd
+RuntimeDirectory=nmbd nmbd-db
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=restart
+StateDirectory=nmbd nmbd-db
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/nmb-capture
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

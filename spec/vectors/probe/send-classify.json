@@ -1,0 +1,339 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "probe",
+  "desc": "engine.classify: the outcome of one sendto of the probe by its errno (brief M-01 3.5 as changed by FIX-eperm): lost_unsendable (a lost sample at once, counted toward an outage), not_measured (no sample) or sent",
+  "format": 1,
+  "op": "send_classify",
+  "vectors": [
+    {
+      "desc": "sendto fails with EACCES: a fault of the probe or the box: no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.eacces",
+      "input": {
+        "errno": "eacces"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "sendto fails with EADDRNOTAVAIL: the network or the router refused the send: line loss, nothing left the box",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.eaddrnotavail",
+      "input": {
+        "errno": "eaddrnotavail"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto fails with EAGAIN: a fault of the probe or the box: no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.eagain",
+      "input": {
+        "errno": "eagain"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "sendto fails with EHOSTDOWN: the network or the router refused the send: line loss, nothing left the box",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.ehostdown",
+      "input": {
+        "errno": "ehostdown"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto fails with EHOSTUNREACH: the network or the router refused the send: line loss, nothing left the box",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.ehostunreach",
+      "input": {
+        "errno": "ehostunreach"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto fails with EINVAL: a fault of the probe or the box: no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.einval",
+      "input": {
+        "errno": "einval"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "sendto fails with EMSGSIZE: a fault of the probe or the box: no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.emsgsize",
+      "input": {
+        "errno": "emsgsize"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "sendto fails with ENETDOWN: the network or the router refused the send: line loss, nothing left the box",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.enetdown",
+      "input": {
+        "errno": "enetdown"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto fails with ENETUNREACH: the network or the router refused the send: line loss, nothing left the box",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.enetunreach",
+      "input": {
+        "errno": "enetunreach"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto fails with ENOBUFS: a fault of the probe or the box: no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.enobufs",
+      "input": {
+        "errno": "enobufs"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "sendto fails with ENODEV: the network or the router refused the send: line loss, nothing left the box",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.enodev",
+      "input": {
+        "errno": "enodev"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto fails with ENOMEM: a fault of the probe or the box: no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.enomem",
+      "input": {
+        "errno": "enomem"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "sendto fails with EPERM (a local nft output drop): the router itself refused the send, line loss like no route (owner decision 2026-11-28)",
+      "expect": {
+        "output": {
+          "outcome": "lost_unsendable"
+        }
+      },
+      "id": "probe.send_classify.eperm",
+      "input": {
+        "errno": "eperm"
+      },
+      "kf": ["KF-0510"],
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223"]
+    },
+    {
+      "desc": "sendto succeeds",
+      "expect": {
+        "output": {
+          "outcome": "sent"
+        }
+      },
+      "id": "probe.send_classify.ok",
+      "input": {
+        "errno": ""
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "same",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1144"]
+    },
+    {
+      "desc": "an errno of no row (EBADF): not measured, no sample",
+      "expect": {
+        "output": {
+          "outcome": "not_measured"
+        }
+      },
+      "id": "probe.send_classify.other",
+      "input": {
+        "errno": "ebadf"
+      },
+      "provenance": {
+        "added": "2026-11-28",
+        "by": "FIX-eperm",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "engine.py@ad3758c:225-230 counts every OSError of sendto as a lost sample",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    }
+  ]
+}

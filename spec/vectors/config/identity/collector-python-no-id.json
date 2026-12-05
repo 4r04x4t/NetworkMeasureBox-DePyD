@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: identity/collector-python-no-id",
+  "format": 1,
+  "op": "identity",
+  "vectors": [
+    {
+      "desc": "while collector is Python, no id is made",
+      "expect": {
+        "output": {
+          "id": "",
+          "status": "python_side",
+          "written": false
+        }
+      },
+      "id": "config.identity.collector-python-no-id",
+      "input": {
+        "collector_native": false,
+        "native": {
+          "state": "absent"
+        },
+        "python": {
+          "state": "absent"
+        },
+        "writes": true
+      },
+      "kf": ["KF-0296"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

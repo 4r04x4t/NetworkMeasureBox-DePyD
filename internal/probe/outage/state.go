@@ -164,9 +164,13 @@ func (d *Detector) Resume(s State) (ev Event, ok bool, extra int) {
 	if !d.carry(e) {
 		return Event{Kind: Closed, Row: e.stoppedRow()}, true, len(s.Outages) - 1
 	}
-	d.open, d.resumed, d.pending = true, true, true
-	d.cur = e.row()
+	d.open, d.resumed, d.pending, d.answered = true, true, true, false
+	d.cur = e.row() // with the entry's losses; those of this run are added from the moment it is carried on
 	d.cur.Resumed = true
+	for i := range d.t {
+		d.t[i].q.confirmed = false
+	}
+	d.shadow = shadow{has: true}
 	d.startBoot, d.lastWall, d.lastBoot = e.StartBootMs, e.LastTS, e.LastBootMs
 	d.counts.Outages++
 	return Event{Kind: Resumed, Row: d.cur}, true, len(s.Outages) - 1

@@ -1,0 +1,149 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "log",
+  "desc": "The compatibility id of F-04c 3.6.6 (vector log/compat-id-two-processes, T-LOG-10): the API's id map over the merged rings. merge: which lines of each process the merge takes in that round; poll: since_id (absent: the newest limit records) with the current or the previous epoch.",
+  "format": 1,
+  "op": "compat_id",
+  "vectors": [
+    {
+      "desc": "two processes write interleaved records; polling with since_id = last_id returns each record exactly once in time order; after an API restart a since_id of the old epoch, or one above last_id, gives the oldest records held with lost set once",
+      "expect": {
+        "output": {
+          "steps": "see input.steps[].expect"
+        }
+      },
+      "id": "log.compat-id.two-processes",
+      "input": {
+        "lines_a": [
+          "{\"time\":\"2026-11-12T10:00:00.000Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"step\",\"msg\":\"a1\",\"boot\":\"00000001\",\"mono\":1001,\"pid\":11,\"seq\":1}",
+          "{\"time\":\"2026-11-12T10:00:00.200Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"step\",\"msg\":\"a2\",\"boot\":\"00000001\",\"mono\":1002,\"pid\":11,\"seq\":2}",
+          "{\"time\":\"2026-11-12T10:00:00.400Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"step\",\"msg\":\"a3\",\"boot\":\"00000001\",\"mono\":1003,\"pid\":11,\"seq\":3}"
+        ],
+        "lines_b": [
+          "{\"time\":\"2026-11-12T10:00:00.100Z\",\"level\":\"info\",\"comp\":\"probe\",\"event\":\"step\",\"msg\":\"b1\",\"boot\":\"00000001\",\"mono\":1001,\"pid\":22,\"seq\":1}",
+          "{\"time\":\"2026-11-12T10:00:00.300Z\",\"level\":\"info\",\"comp\":\"probe\",\"event\":\"step\",\"msg\":\"b2\",\"boot\":\"00000001\",\"mono\":1002,\"pid\":22,\"seq\":2}",
+          "{\"time\":\"2026-11-12T10:00:00.500Z\",\"level\":\"info\",\"comp\":\"probe\",\"event\":\"step\",\"msg\":\"b3\",\"boot\":\"00000001\",\"mono\":1003,\"pid\":22,\"seq\":3}"
+        ],
+        "steps": [
+          {
+            "merge": {
+              "a": [0, 1],
+              "b": [0]
+            }
+          },
+          {
+            "expect": {
+              "ids": [1, 2, 3],
+              "last_id": 3,
+              "lost": false,
+              "messages": ["a1", "b1", "a2"]
+            },
+            "poll": {
+              "limit": 200
+            }
+          },
+          {
+            "merge": {
+              "a": [2],
+              "b": [1, 2]
+            }
+          },
+          {
+            "expect": {
+              "ids": [4, 5, 6],
+              "last_id": 6,
+              "lost": false,
+              "messages": ["b2", "a3", "b3"]
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 3
+            }
+          },
+          {
+            "expect": {
+              "ids": [],
+              "last_id": 6,
+              "lost": false,
+              "messages": []
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 6
+            }
+          },
+          {
+            "expect": {
+              "ids": [4, 5],
+              "last_id": 5,
+              "lost": false,
+              "messages": ["b2", "a3"]
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 2,
+              "since_id": 3
+            }
+          },
+          {
+            "restart_api": true
+          },
+          {
+            "merge": {
+              "a": [0, 1, 2],
+              "b": [0, 1, 2]
+            }
+          },
+          {
+            "expect": {
+              "ids": [1, 2, 3, 4, 5, 6],
+              "last_id": 6,
+              "lost": true,
+              "messages": ["a1", "b1", "a2", "b2", "a3", "b3"]
+            },
+            "poll": {
+              "epoch": "previous",
+              "limit": 200,
+              "since_id": 6
+            }
+          },
+          {
+            "expect": {
+              "ids": [],
+              "last_id": 6,
+              "lost": false,
+              "messages": []
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 6
+            }
+          },
+          {
+            "expect": {
+              "ids": [1, 2, 3, 4, 5, 6],
+              "last_id": 6,
+              "lost": true,
+              "messages": ["a1", "b1", "a2", "b2", "a3", "b3"]
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 9
+            }
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RE-0331", "REQ-RM-1197"]
+    }
+  ]
+}

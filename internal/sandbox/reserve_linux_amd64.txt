@@ -1,0 +1,54 @@
+# Calls the filter of linux/amd64 allows that no trace is asked to show (package P-10a-1; the same
+# format and rules as reserve_linux_mips.txt). Format: name<TAB>group<TAB>source<TAB>reason.
+# A name is here or in allow_linux_amd64.txt, never in both.
+# Group "runtime": the SYS_ names of go1.27.4 src/runtime/sys_linux_amd64.s and
+# src/internal/runtime/syscall/linux/defs_linux_amd64.go, checked against the toolchain by
+# general:seccomp-drift (seccompgen -arch amd64 runtime), without the names of
+# runtime_unused_linux_amd64.txt. Never removed because a trace missed one: EPERM on most of
+# them makes the runtime throw or spin (thread creation, timers, signal delivery, the GC's
+# memory calls, the poller). clone is allowed only with CLONE_THREAD and without a namespace
+# flag (seccomp_general_linux.go).
+# Group "kernel": calls the kernel issues itself.
+# There is no group "syscall" here: its source is checked through the scan of the linked code,
+# which exists for mips only, so every other call of this architecture must be in a trace.
+brk	runtime	runtime/sys_linux_amd64.s	SYS_brk
+clock_gettime	runtime	runtime/sys_linux_amd64.s	SYS_clock_gettime
+clone	runtime	runtime/sys_linux_amd64.s	SYS_clone
+close	runtime	runtime/sys_linux_amd64.s	SYS_close
+epoll_create1	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_EPOLL_CREATE1
+epoll_ctl	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_EPOLL_CTL
+epoll_pwait	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_EPOLL_PWAIT
+epoll_pwait2	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_EPOLL_PWAIT2
+eventfd2	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_EVENTFD2
+exit	runtime	runtime/sys_linux_amd64.s	SYS_exit
+exit_group	runtime	runtime/sys_linux_amd64.s	SYS_exit_group
+fcntl	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_FCNTL
+futex	runtime	runtime/sys_linux_amd64.s	SYS_futex
+getpid	runtime	runtime/sys_linux_amd64.s	SYS_getpid
+gettid	runtime	runtime/sys_linux_amd64.s	SYS_gettid
+kill	runtime	runtime/sys_linux_amd64.s	SYS_kill
+madvise	runtime	runtime/sys_linux_amd64.s	SYS_madvise
+mincore	runtime	runtime/sys_linux_amd64.s	SYS_mincore
+mmap	runtime	runtime/sys_linux_amd64.s	SYS_mmap
+mprotect	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_MPROTECT
+munmap	runtime	runtime/sys_linux_amd64.s	SYS_munmap
+nanosleep	runtime	runtime/sys_linux_amd64.s	SYS_nanosleep
+openat	runtime	runtime/sys_linux_amd64.s	SYS_openat
+pipe2	runtime	runtime/sys_linux_amd64.s	SYS_pipe2
+prctl	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_PRCTL
+pread64	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_PREAD64
+read	runtime	runtime/sys_linux_amd64.s	SYS_read
+rt_sigaction	runtime	runtime/sys_linux_amd64.s	SYS_rt_sigaction
+rt_sigprocmask	runtime	runtime/sys_linux_amd64.s	SYS_rt_sigprocmask
+rt_sigreturn	runtime	runtime/sys_linux_amd64.s	SYS_rt_sigreturn
+sched_getaffinity	runtime	runtime/sys_linux_amd64.s	SYS_sched_getaffinity
+sched_yield	runtime	runtime/sys_linux_amd64.s	SYS_sched_yield
+setitimer	runtime	runtime/sys_linux_amd64.s	SYS_setittimer
+sigaltstack	runtime	runtime/sys_linux_amd64.s	SYS_sigaltstack
+tgkill	runtime	runtime/sys_linux_amd64.s	SYS_tgkill
+timer_create	runtime	runtime/sys_linux_amd64.s	SYS_timer_create
+timer_delete	runtime	runtime/sys_linux_amd64.s	SYS_timer_delete
+timer_settime	runtime	runtime/sys_linux_amd64.s	SYS_timer_settime
+uname	runtime	internal/runtime/syscall/linux/defs_linux_amd64.go	SYS_UNAME
+write	runtime	runtime/sys_linux_amd64.s	SYS_write
+restart_syscall	kernel	kernel	issued by the kernel's signal return path, not by a user-mode call site

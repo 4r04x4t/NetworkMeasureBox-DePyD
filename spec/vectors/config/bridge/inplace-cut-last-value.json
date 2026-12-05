@@ -1,0 +1,27 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bridge/inplace-cut-last-value",
+  "format": 1,
+  "op": "watch",
+  "vectors": [
+    {
+      "desc": "a write in place cut inside its last value is never published (O-F04-248)",
+      "expect": {
+        "output": {
+          "published": ["8080", "8080", "8099"]
+        }
+      },
+      "id": "config.bridge.inplace-cut-last-value",
+      "input": {
+        "file": "[web]\nport = 8080\n",
+        "inplace": ["[web]\nport = 80", "[web]\nport = 8099\n"]
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

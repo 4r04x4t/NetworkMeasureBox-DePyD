@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"runtime/debug"
@@ -25,6 +26,8 @@ import (
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/web/login"
+	"nmb/internal/web/ui"
 )
 
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
@@ -181,22 +184,103 @@ func startStatus(state sandbox.Outcome, asJSON bool, stdout, stderr io.Writer) i
 func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 	stop, other, _ := routerd.Signals()
 	return routerd.Deps{
-		Boot:        routerd.NewBootSource(),
-		Folder:      routerFolder(),
-		Stdout:      stdout,
-		Stderr:      stderr,
-		Stop:        stop,
-		Signals:     other,
-		Pid:         os.Getpid(),
-		ClockSynced: routerd.ClockSynced,
-		Profile:     profileName,
-		Peers:       routerPeers(),
-		Build:       debug.ReadBuildInfo,
-		Memory:      routerd.ReadMemory,
-		Redirect:    routerd.RedirectStderr,
-		Probe:       routerProbe(),
-		Speed:       routerSpeed(),
+		Boot:            routerd.NewBootSource(),
+		Folder:          routerFolder(),
+		Stdout:          stdout,
+		Stderr:          stderr,
+		Stop:            stop,
+		Signals:         other,
+		Pid:             os.Getpid(),
+		ClockSynced:     routerd.ClockSynced,
+		ClockSyncSource: routerd.ClockSyncSource,
+		Profile:         profileName,
+		Peers:           routerPeers(),
+		Build:           debug.ReadBuildInfo,
+		Memory:          routerd.ReadMemory,
+		Redirect:        routerd.RedirectStderr,
+		Probe:           routerProbe(),
+		Speed:           routerSpeed(),
+		Web:             routerWeb(clock.New(nil, nil)),
 	}
+}
+
+// routerWebPort is the port of the web page (packages RT-WEB-1, RT-WEB-2): TCP 8080 on every
+// address of the unit. nmbd holds no capability, so it cannot take a port below 1024; the
+// package's fw4 include (tools/router/files/etc/nmbd/fw4-ports.nft) lets 8080 in from the LAN
+// bridge and from private sources on the other sides (owner decision B), and the server itself
+// takes only private, link-local and loopback peers.
+const routerWebPort = 8080
+
+// routerWebLogin is the web page's password hash (package S-01r, brief D3): root's, group nmb,
+// mode 0640, so nmbd (user nmb in ujail, which has no mount namespace and sees /etc as it is)
+// reads it and cannot change it. /etc is kept by sysupgrade.
+const (
+	routerWebLogin = "/etc/nmb/web-login"
+	routerNMBGID   = 372
+)
+
+// routerLoginOwner is who must own the login file.
+func routerLoginOwner() login.Owner { return login.Owner{UID: routerRootUID, GID: routerNMBGID} }
+
+// routerWeb wires the web server; the embedded UI is loaded only when the port opens (a web
+// that is off costs no heap), and a broken UI leaves the web member at internal.
+// Owner decision A (2026-11-28): the port opens only with [web] enabled = true in nmb.conf and a
+// login that is Ready (the owner set a password with nmbd --web-password); otherwise the port
+// stays closed and Listen is never called. The login's clock is a real clock of its own (the
+// daemon's is made inside the body); its lockouts and expiries use only its monotonic time.
+func routerWeb(clk clock.Clock) routerd.WebDeps {
+	d := routerd.WebDeps{UI: ui.Load,
+		Listen: func() (net.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: routerWebPort}) }}
+	if l, err := login.New(login.Config{Clock: clk, Path: routerWebLogin, Owner: routerLoginOwner(), Random: kernrand.Read}); err == nil {
+		d.Login = l
+	}
+	d.Settings = routerWebSettings()
+	return d
+}
+
+// routerWebSettings is where the web page's own speed settings live (package RT-WEB-2, brief D2):
+// the file web-settings.conf in the data stick's folder, reached through the mount-checked
+// handle only (never on flash: without the stick nothing can be saved, and root's values hold).
+// nmbd writes nothing below /etc. The values' ranges are narrowed by this build's engine limits,
+// and a server is an IP literal: the router wires no name resolver (routerRun).
+//
+//go:noinline
+func routerWebSettings() routerd.WebSettings {
+	lim := iperf3.RouterLimits()
+	return routerd.WebSettings{Stick: routerMount().Open,
+		Rule:   statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
+		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
+}
+
+// startWebPassword is --web-password and --web-password-clear of the router build (package
+// S-01r): the same three statements as startStatus, then the client of internal/web/login on
+// standard input. It prints "web-login: set" (or "cleared") or a refusal code, never a byte of
+// the password.
+func startWebPassword(state sandbox.Outcome, clear bool, stdout, stderr io.Writer) int {
+	_, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return setWebPassword(clear, stdout, stderr)
+}
+
+// setWebPassword is the client of internal/web/login on standard input, reached behind the
+// filter only (startWebPassword).
+func setWebPassword(clear bool, stdout, stderr io.Writer) int {
+	st, err := os.Stdin.Stat()
+	d := login.ClientDeps{In: os.Stdin, Terminal: err != nil || st.Mode()&os.ModeCharDevice != 0,
+		Path: routerWebLogin, Owner: routerLoginOwner(), Random: kernrand.Read}
+	reason, done := "", "set"
+	if clear {
+		reason, done = login.Clear(d), "cleared"
+	} else {
+		reason = login.Set(d)
+	}
+	if reason != "" {
+		_, _ = fmt.Fprintf(stderr, "web-login: refused: %s\n", reason)
+		return exitFailure
+	}
+	return write(stdout, stderr, "web-login: "+done+"\n")
 }
 
 // routerProbe is the probe's configuration; nil when the target list does not parse (a build
@@ -234,13 +318,19 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 
 // routerSpeed wires the settings reader and the result store (package SPD-1). Every file on the
 // stick gets the mode the vfat mount gives (umask 0077: 0700); the kernel refuses another one.
+//
+// The settings are root's nmb.conf with the web page's override read over it (package RT-WEB-2,
+// brief D4): only while root's file says [web] enabled = true and does not close the actions,
+// and only from the mounted stick. Every reader (the schedule at each evaluation, each job, each
+// action) looks at both files afresh, so a saved value and root's switch hold without a restart;
+// the one Reader parses a file again only when its bytes changed (fix round 2, finding 3: a
+// parse of root's file at every request of the page cost more memory than the board has to give).
 func routerSpeed() routerd.SpeedDeps {
 	m := routerMount()
+	conf := speedconf.NewReader(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, routerWebSettings().Overlay())
 	return routerd.SpeedDeps{
-		Enabled: true,
-		Config: func() speedconf.Settings {
-			return speedconf.Read(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID})
-		},
+		Enabled:   true,
+		Config:    conf.Read,
 		Stick:     m.Open,
 		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
 		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
@@ -253,12 +343,26 @@ func routerSpeed() routerd.SpeedDeps {
 // the unbound dialer of NET-min and the link facts of the kernel's files. An engine that cannot
 // be made leaves the runner out.
 func routerRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
-	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read)}, iperf3.RouterLimits())
+	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
 		Links: runner.SysLinks{Src: netx.SystemSources()}}
+}
+
+// tcpRmemPath holds the kernel's receive-buffer autotuning limits (the ceiling the package's
+// /etc/sysctl.d/90-nmb-rmem.conf raises).
+const tcpRmemPath = "/proc/sys/net/ipv4/tcp_rmem"
+
+// tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download (FIX-rcvbuf): the ceiling
+// the window_limited flag of an autotuned download is computed against; not read: absent.
+func tcpRmemMax() (int, bool) {
+	b, err := os.ReadFile(tcpRmemPath)
+	if err != nil {
+		return 0, false
+	}
+	return iperf3.ParseTCPRmem(b)
 }
 
 // identity is the client_version the engine sends: the program's name and, when the build
@@ -287,6 +391,9 @@ func validRevision(v string) bool {
 }
 
 // routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
+// It is used at several places and kept out of line (the build's size).
+//
+//go:noinline
 func routerMount() speedstore.Mount {
 	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
 	return speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},
@@ -313,16 +420,28 @@ func startSpeedTest(state sandbox.Outcome, cancel bool, stdout, stderr io.Writer
 	return routerd.SpeedTest(proof, routerd.SpeedDepsCLI{Folder: routerFolder(), Out: stdout, Stderr: stderr, Cancel: cancel})
 }
 
+// startSpeedDirect: --speedtest-direct is the full build's foreground speed test (package M-17,
+// whose engines need net/http and TLS, which the router build does not link). A usage error here.
+func startSpeedDirect(_ sandbox.Outcome, _, stderr io.Writer) int {
+	return usageError(stderr, fmt.Errorf("--speedtest-direct is not available in this build"))
+}
+
 // statusDeps wires the status client to the machine: the same folder and boot source as the
 // daemon's, so that the record's boot stamp and the reader's compare.
 func statusDeps(asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
 	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: routerFolder(), Out: stdout, Stderr: stderr, JSON: asJSON}
 }
 
+// routerBotUID is user nmbbot, the Telegram bot's own user (package RT-BOT-1, brief D3, D4): a
+// separate program, cmd/nmb-bot, of which nmbd links nothing.
+const routerBotUID = 373
+
 // routerPeers is the uid table of the control socket (brief RT-1043b 3.5): the daemon's own
-// user and root; every other uid hosts nothing and is refused.
+// user, root, and the bot's user (RT-BOT-1 D4: it hosts the component bot, which no verb names
+// as a caller, so it is answered on status.get alone); every other uid hosts nothing and is
+// refused.
 func routerPeers() routerd.PeerTable {
-	return routerd.PeerTable{routerUID: routerd.Component, 0: routerd.RootComponent}
+	return routerd.PeerTable{routerUID: routerd.Component, 0: routerd.RootComponent, routerBotUID: routerd.BotComponent}
 }
 
 // routerFolder is the run folder as the init script makes it: the root root-owned 0755, the
@@ -335,3 +454,18 @@ func routerFolder() routerd.Folder {
 		Rule:     statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerRunMode},
 	}
 }
+
+// rtrBuild: the router build has no RTR engine (package M-08); --rtr-accept and --rtr-withdraw
+// are not defined in it and nothing of them is linked.
+const rtrBuild = false
+
+// withRTR leaves the system as it is: see rtrBuild.
+func withRTR(s system) system { return s }
+
+// ooklaCommand: the router build has no Ookla engine (package M-10, D-01); --ookla-* are
+// unknown options there and nothing of them is linked.
+func ooklaCommand(sandbox.Outcome, []string, io.Writer, io.Writer) (int, bool) { return 0, false }
+
+// configEntry: the router build has no settings commands (package SETTINGS-ALL); --config-list,
+// --config-get and --config-set are unknown options there, and nothing of them is linked.
+func configEntry(sandbox.Outcome, []string, io.Writer, io.Writer) (int, bool) { return 0, false }

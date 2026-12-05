@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/refused-key",
+  "format": 1,
+  "op": "takeover",
+  "vectors": [
+    {
+      "desc": "a refused key is reported, the others are applied",
+      "expect": {
+        "output": {
+          "changed": ["iperf.duration"],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "web.auth_enabled"
+            }
+          ],
+          "values": {
+            "iperf.duration": "30"
+          }
+        }
+      },
+      "id": "config.bootcopy.refused-key",
+      "input": {
+        "api": [],
+        "copy": "[web]\nauth_enabled = false\n[iperf]\nduration = 30\n",
+        "file": "[iperf]\nduration = 17\n",
+        "last_written": ""
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

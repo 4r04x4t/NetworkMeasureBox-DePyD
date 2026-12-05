@@ -56,6 +56,21 @@
       "type": "bool",
       "writers": ["api", "cli"]
     },
+    "collector.fingerprint": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key: SHA-256 of the collector's certificate (64 hex digits, colons allowed); set, only that certificate is taken (a self-signed one works), a mismatch refuses, an invalid value stops the upload",
+      "doc": "config.collector.fingerprint",
+      "empty_allowed": true,
+      "maxlen": 95,
+      "owner": "S-12",
+      "python": "none",
+      "status": "active",
+      "type": "str",
+      "writers": ["api", "cli"]
+    },
     "collector.interval_min": {
       "apply": "live",
       "class": "plain",
@@ -570,6 +585,113 @@
         "usb"
       ]
     },
+    "firewall.echo_per_second": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "10",
+      "desc": "native key (SEC-FLOOD): ping (echo) requests a second the uplinks answer; path MTU, neighbour discovery and router adverts are never limited",
+      "doc": "config.firewall.echo_per_second",
+      "max": 10000,
+      "min": 1,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.enforce": {
+      "access_key": true,
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (N-02b; orchestrator 2026-12-03): nmb-netd applies the firewall only when true; when it is switched on, SSH and the web port stay open on the links the owner is connected over, else the firewall refuses with a status and changes nothing (never locks the owner out); root's file or the CLI only",
+      "doc": "config.firewall.enforce",
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["cli"]
+    },
+    "firewall.flood_protect": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "true",
+      "desc": "native key (SEC-FLOOD): router mode's flood protection on the uplinks (invalid packets, echo, SYN per source and in all, forwarded ports' connections per source); counted, never logged per packet",
+      "doc": "config.firewall.flood_protect",
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.forward_conns_per_source": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "300",
+      "desc": "native key (SEC-FLOOD): open connections one outside address may hold to forwarded ports (router mode); also the box's own services with host_filter",
+      "doc": "config.firewall.forward_conns_per_source",
+      "max": 100000,
+      "min": 10,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.host_filter": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (SEC-FLOOD): standalone mode's optional filter for the box's own services (web, iperf3, WireGuard) in its own table after the host's; off by default, never touches the host's other traffic",
+      "doc": "config.firewall.host_filter",
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.syn_per_source": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "100",
+      "desc": "native key (SEC-FLOOD): new TCP connections a second one address may open to the box",
+      "doc": "config.firewall.syn_per_source",
+      "max": 100000,
+      "min": 10,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.syn_total": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "2000",
+      "desc": "native key (SEC-FLOOD): new TCP connections a second from all uplink addresses together (router mode)",
+      "doc": "config.firewall.syn_total",
+      "max": 1000000,
+      "min": 100,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "guest_wifi.auto_reconnect": {
       "apply": "live",
       "class": "plain",
@@ -755,6 +877,7 @@
     },
     "iperf.auto_direction": {
       "allowed": ["both", "download", "upload"],
+      "api_name": "iperf_direction",
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -3130,12 +3253,26 @@
       "class": "plain",
       "confirm": "none",
       "default": "false",
-      "desc": "REQ-RE-0093; access key: measurements uploaded to a new receiver",
+      "desc": "REQ-RE-0093; access key: measurements uploaded to a new receiver (not read by the native build: the owner's consent on the engines page starts OONI, M-13)",
       "doc": "config.ooni.enabled",
       "owner": "M-13",
       "python": "config.py@ad3758c:369",
       "status": "active",
       "type": "bool",
+      "writers": ["api", "cli"]
+    },
+    "ooni.schedule_cron": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "30 3 * * 0",
+      "desc": "REQ-RE-0093; M-13: the weekly OONI run (Python's nmb-ooni.timer, Sunday 03:30), only after the owner accepted OONI's risks on the engines page; read by nmbd at every check",
+      "doc": "config.ooni.schedule_cron",
+      "owner": "M-13",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "cron",
       "writers": ["api", "cli"]
     },
     "openvpn.dns": {
@@ -3827,7 +3964,7 @@
       ]
     },
     "speedtest.automated_engine": {
-      "allowed": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3", "all"],
+      "allowed": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3", "librespeed", "all"],
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -3880,6 +4017,7 @@
       ]
     },
     "speedtest.daily_data_limit_mb": {
+      "api_name": "daily_data_limit_mb",
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -4004,6 +4142,7 @@
       ]
     },
     "speedtest.iperf3_interval_min": {
+      "api_name": "iperf3_interval_min",
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -4030,15 +4169,231 @@
         "usb"
       ]
     },
-    "speedtest.mixed_engines": {
-      "allowed": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3"],
+    "speedtest.librespeed_allow_http": {
       "apply": "live",
       "class": "plain",
       "confirm": "none",
-      "default": "ookla,cloudflare,fastcom,rtr,iperf3",
+      "default": "true",
+      "desc": "native key (brief M-17 6): servers declared as plain http may be used",
+      "doc": "config.speedtest.librespeed_allow_http",
+      "owner": "M-17",
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_duration": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "10",
+      "desc": "native key (brief M-17 6): window seconds per direction",
+      "doc": "config.speedtest.librespeed_duration",
+      "max": 15,
+      "min": 5,
+      "owner": "M-17",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_getip": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (brief M-17 6, Q6): ask the server's getIP.php",
+      "doc": "config.speedtest.librespeed_getip",
+      "owner": "M-17",
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_interval_min": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "0",
+      "desc": "native key (brief M-17 6): 0 = every scheduled run",
+      "doc": "config.speedtest.librespeed_interval_min",
+      "max": 10080,
+      "min": 0,
+      "owner": "M-17",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_list_url": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "https://librespeed.org/backend-servers/servers.php",
+      "desc": "native key (brief M-17 6): the public server list or a mirror; empty = the built-in table only",
+      "doc": "config.speedtest.librespeed_list_url",
+      "empty_allowed": true,
+      "maxlen": 512,
+      "owner": "M-17",
+      "python": "none",
+      "schemes": ["https"],
+      "status": "active",
+      "type": "url",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_server": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key (brief M-17 6): a list id or host; empty = the nearest server",
+      "doc": "config.speedtest.librespeed_server",
+      "empty_allowed": true,
+      "maxlen": 255,
+      "owner": "M-17",
+      "python": "none",
+      "status": "active",
+      "type": "str",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_servers": {
+      "apply": "live",
+      "class": "personal",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key (brief M-17 6): the owner's LibreSpeed servers, tried first; items of at most 512 bytes; invalid items and items after the 8th dropped with a warning",
+      "doc": "config.speedtest.librespeed_servers",
+      "maxitems": 8,
+      "maxlen": 4200,
+      "owner": "M-17",
+      "python": "none",
+      "schemes": ["https", "http"],
+      "separators": [","],
+      "status": "active",
+      "type": "list<url>",
+      "unknown_items": "drop",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.librespeed_streams": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "6",
+      "desc": "native key (brief M-17 6): download streams; upload uses min(n, 3)",
+      "doc": "config.speedtest.librespeed_streams",
+      "max": 8,
+      "min": 1,
+      "owner": "M-17",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.mixed_engines": {
+      "allowed": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3", "librespeed"],
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "cloudflare,rtr,iperf3,librespeed",
       "desc": "unknown items dropped with a warning; written in the order of allowed; empty = none",
       "doc": "config.speedtest.mixed_engines",
-      "maxitems": 5,
+      "maxitems": 6,
       "owner": "M-04",
       "python": "config.py@ad3758c:1411",
       "status": "active",
@@ -4203,6 +4558,33 @@
         "usb"
       ]
     },
+    "speedtest.schedule_jitter_pct": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "10",
+      "desc": "native key, orchestrator order M-04b (2026-11-26): the largest delay added to each scheduled start, in percent of the interval; 0 is none",
+      "doc": "config.speedtest.schedule_jitter_pct",
+      "max": 50,
+      "min": 0,
+      "owner": "M-04",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
     "speedtest.schedule_mode": {
       "allowed": ["scheduled", "manual"],
       "apply": "live",
@@ -4214,6 +4596,33 @@
       "python": "config.py@ad3758c:1407",
       "status": "active",
       "type": "enum",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.schedule_quiet": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key, orchestrator order M-04b (2026-11-26): HH:MM-HH:MM in the box's local time, no scheduled speed test starts inside it; empty is no window; the grammar is checked by the reader (brief M-04b D3)",
+      "doc": "config.speedtest.schedule_quiet",
+      "empty_allowed": true,
+      "maxlen": 11,
+      "owner": "M-04",
+      "python": "none",
+      "status": "active",
+      "type": "str",
       "writers": [
         "api",
         "bootcopy",
@@ -4811,6 +5220,20 @@
         "usb"
       ]
     },
+    "telegram.alert_on_flood": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "true",
+      "desc": "native key (SEC-FLOOD): the bot sends an alert when nmb-netd reports a possible flood",
+      "doc": "config.telegram.alert_on_flood",
+      "owner": "S-11",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "telegram.alert_on_latency": {
       "apply": "live",
       "class": "plain",
@@ -4905,6 +5328,19 @@
         "usb"
       ]
     },
+    "telegram.daily_report": {
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (package B11): whether the general build's bot sends every listed chat the SLA dossier of the previous calendar day (the box's zone) at 00:05 local time; nmb-bot reads root's nmb.conf at its start",
+      "doc": "config.telegram.daily_report",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "telegram.enabled": {
       "access_key": true,
       "apply": "live",
@@ -4918,6 +5354,47 @@
       "status": "active",
       "type": "bool",
       "writers": ["api", "cli"]
+    },
+    "telegram.language": {
+      "allowed": ["en", "hu", "de", "fr", "uk", "es", "it", "pt", "pt_br", "ro", "zh"],
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "en",
+      "desc": "native key (owner 2026-12-03): the general build's bot's default language (a chat's own /lang choice wins); nmbd keeps it in its bot settings file and nmb-bot asks for it at its start (bot.settings); bot-secret's language is used when it is not set",
+      "doc": "config.telegram.language",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "enum",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "telegram.name": {
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "NMB",
+      "desc": "native key (owner 2026-12-03): the box's name in the general build's bot messages: 1-24 letters, digits, spaces, '-' or '_'; nmbd keeps it in its bot settings file and nmb-bot asks for it at its start (bot.settings); bot-secret's name is used when it is not set",
+      "doc": "config.telegram.name",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "str",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "telegram.notify_speed": {
+      "allowed": ["all", "failed", "none"],
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "all",
+      "desc": "native key (owner 2026-12-03): which finished speed tests the general build's bot tells (all, failed only, none); nmbd keeps it in its bot settings file and nmb-bot asks for it at its start (bot.settings); bot-secret's notify_speed is used when it is not set",
+      "doc": "config.telegram.notify_speed",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "enum",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
     },
     "telegram.share_openvpn": {
       "access_key": true,
@@ -4974,6 +5451,21 @@
       "status": "active",
       "type": "bool",
       "writers": ["api", "cli"]
+    },
+    "telegram.summary_hour": {
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "8",
+      "desc": "native key (package S-11h): the local hour of the general build's daily Telegram summary; nmb-bot reads root's nmb.conf at its start",
+      "doc": "config.telegram.summary_hour",
+      "max": 23,
+      "min": 0,
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
     },
     "telegram.token": {
       "access_key": true,
@@ -5254,6 +5746,20 @@
         "usb"
       ]
     },
+    "usb_uplink.priority": {
+      "allowed": ["backup", "preferred"],
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "backup",
+      "desc": "native key (package USBUP): backup = the USB uplink is the WAN only when the cable has no router; preferred = before the cable",
+      "doc": "config.usb_uplink.priority",
+      "owner": "N-10",
+      "python": "none",
+      "status": "active",
+      "type": "enum",
+      "writers": ["api", "cli", "reset", "revert"]
+    },
     "web.admin_password": {
       "apply": "live",
       "class": "secret",
@@ -5515,6 +6021,49 @@
       "status": "active",
       "type": "file_name",
       "writers": ["api", "cli"]
+    },
+    "web.trusted_interfaces": {
+      "access_key": true,
+      "apply": "restart:web",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key (S-02w; briefs S-01g Q1, S-01h D5(a)): the interfaces whose peers the general web server trusts beside the loopback; empty = the loopback only; any invalid value trusts nothing more (fail closed); root's file only; the general reader also takes names separated by spaces",
+      "doc": "config.web.trusted_interfaces",
+      "maxitems": 16,
+      "owner": "S-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "list<ifname>",
+      "writers": ["cli"]
+    },
+    "wifi.manage": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "the one Wi-Fi interface nmb-netd runs its own wpa_supplicant on (brief N-07); empty: none. An interface netplan or NetworkManager manages is refused",
+      "doc": "config.wifi.manage",
+      "empty_allowed": true,
+      "owner": "N-07",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "ifname",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
     },
     "wifi_share.address": {
       "apply": "live",
@@ -5894,6 +6443,11 @@
       "owner": "N-16",
       "status": "known"
     },
+    "firewall": {
+      "doc": "config.firewall",
+      "owner": "N-02",
+      "status": "known"
+    },
     "guest_wifi": {
       "doc": "config.guest_wifi",
       "owner": "N-08",
@@ -6009,6 +6563,11 @@
     "web": {
       "doc": "config.web",
       "owner": "S-01",
+      "status": "known"
+    },
+    "wifi": {
+      "doc": "config.wifi",
+      "owner": "N-07",
       "status": "known"
     },
     "wifi_share": {

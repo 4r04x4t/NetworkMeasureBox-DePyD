@@ -34,6 +34,9 @@ type Limits struct {
 	BlockSize   int // bytes per write of an upload stream
 	RecvBuffer  int // bytes per read of a download stream
 	MaxResults  int // the largest result frame read from a server
+	// RecvMemBudget is the kernel receive memory all download streams together may hold
+	// (spec/vectors/speed/iperf3-recv-window.json); 0 leaves SO_RCVBUF to the kernel's autotuning.
+	RecvMemBudget int
 }
 
 // DefaultLimits are the brief's limits for the PC and the Pi (brief M-09 3.2, 7.7).
@@ -43,7 +46,12 @@ func DefaultLimits() Limits {
 
 // RouterLimits are the limits of the 32 MiB router (5 MiB soft memory limit, 9 MiB data
 // limit, one CPU): at most 4 streams of 32 KiB buffers, 15 s, results up to 64 KiB (decision
-// D4 of docs/briefs/M-09a-notes.md, from the measured heap per stream).
+// D4 of docs/briefs/M-09a-notes.md, from the measured heap per stream). The download streams'
+// receive buffers autotune (RecvMemBudget 0) under the ceiling the package ships in
+// /etc/sysctl.d/90-nmb-rmem.conf (net.ipv4.tcp_rmem max 512 KiB): on the real router that
+// file alone lifted a 22 ms download from 19.87 to 31.79 Mbit/s, and autotuning takes the
+// memory only while the rate needs it, which a fixed SO_RCVBUF (FIX-rcvbuf round 1) held for
+// every download, and is not clamped by net.core.rmem_max (180224 there) as SO_RCVBUF is.
 func RouterLimits() Limits {
 	return Limits{MaxStreams: 4, MaxDuration: 15 * time.Second, BlockSize: 32 << 10, RecvBuffer: 32 << 10, MaxResults: 64 << 10}
 }
@@ -55,6 +63,11 @@ type Deps struct {
 	CPUs    int                              // CPUs the process can use; 0: min(GOMAXPROCS, NumCPU)
 	Version string                           // the own identity, NetworkMeasureBox/<version>
 	TCPInfo func(any) (client.TCPInfo, bool) // nil: getsockopt (tests replace it)
+	SockBuf client.SockBufFunc               // nil: setsockopt/getsockopt SO_RCVBUF (tests replace it)
+	// RecvCeiling reads the autotuning ceiling of a receive buffer (net.ipv4.tcp_rmem max,
+	// ParseTCPRmem) at the start of an autotuned download; nil: not known, the window_limited
+	// flag of an autotuned download is then absent.
+	RecvCeiling func() (int, bool)
 }
 
 // Engine is the iPerf3 engine.
@@ -71,7 +84,7 @@ func New(deps Deps, limits Limits) (*Engine, error) {
 	if deps.Version == "" || len(deps.Version) > 64 {
 		return nil, fmt.Errorf("iperf3: identity of %d bytes", len(deps.Version))
 	}
-	if limits.MaxStreams < 1 || limits.MaxDuration < time.Second {
+	if limits.MaxStreams < 1 || limits.MaxDuration < time.Second || limits.RecvMemBudget < 0 {
 		return nil, fmt.Errorf("iperf3: limits %+v", limits)
 	}
 	if deps.CPUTime == nil {

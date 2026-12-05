@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/bom",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a byte order mark is removed with an issue (KF-0219)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "bom_removed",
+              "key": "",
+              "line": 1
+            }
+          ],
+          "values": {
+            "web.port": "8081"
+          }
+        }
+      },
+      "id": "config.load.bom",
+      "input": {
+        "file": "﻿[web]\nport = 8081\n"
+      },
+      "kf": ["KF-0219"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

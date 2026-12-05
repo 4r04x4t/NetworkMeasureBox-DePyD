@@ -1,0 +1,20 @@
+# The files of a package of the Telegram bot nmb-bot (package RT-BOT-1), in the form of
+# tools/router/package-files.txt: every entry of the .ipk data archive with its type and mode as
+# "tar -tv" prints them, a tab, and its path. tools/router/bot/files holds exactly the lines
+# outside ./usr; ./usr/sbin/nmb-bot is the binary of tools/router/bot/build.sh.
+# No package is built from this list yet: whether the bot is a second .ipk at all, and whether it
+# is ever in the image, is the owner's question Q3 (default: the program is on the USB stick
+# only) and the orchestrator's change of tools/router/ipktool and the probes. Until then this
+# file is the reviewed list such a package must match, and nothing reads it.
+# Not in the package: /etc/nmb/bot-secret and /etc/nmb/bot-roots.pem (the owner's; the keep list
+# names them so that sysupgrade keeps them).
+drwxr-xr-x	./etc/
+drwxr-xr-x	./etc/init.d/
+-rwxr-xr-x	./etc/init.d/nmb-bot
+drwxr-xr-x	./lib/
+drwxr-xr-x	./lib/upgrade/
+drwxr-xr-x	./lib/upgrade/keep.d/
+-rw-r--r--	./lib/upgrade/keep.d/nmb-bot
+drwxr-xr-x	./usr/
+drwxr-xr-x	./usr/sbin/
+-rwxr-xr-x	./usr/sbin/nmb-bot

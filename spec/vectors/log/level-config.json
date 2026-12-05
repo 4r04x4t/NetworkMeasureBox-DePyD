@@ -1,0 +1,420 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "log",
+  "desc": "[logging] level and remote_level names (F-04a 3.5.14, F-04c 3.3): any case, the aliases WARN and CRIT, Python's FATAL and NOTSET (B22, accepted 2026-11-12), anything else info with one warn line config.invalid_value (F-04c 3.6.2). written is the name C-01 writes back.",
+  "format": 1,
+  "op": "level_config",
+  "vectors": [
+    {
+      "desc": "[logging] level '5' reads as info (invalid)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "invalid",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.5-invalid",
+      "input": {
+        "given": "5"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives \"DEBUG\": an unknown name falls back to DEBUG (devlog.py@ad3758c:299-301, PF-02)",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'ALL' reads as info (invalid)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "invalid",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.all-invalid",
+      "input": {
+        "given": "ALL"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives \"DEBUG\": an unknown name falls back to DEBUG (devlog.py@ad3758c:299-301, PF-02)",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'crit' reads as crit (alias)",
+      "expect": {
+        "output": {
+          "level": "crit",
+          "note": "alias",
+          "written": "CRITICAL"
+        }
+      },
+      "id": "log.level.crit-alias-lower",
+      "input": {
+        "given": "crit"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives \"DEBUG\": no logging.CRIT, fallback DEBUG (devlog.py@ad3758c:296-300, PF-34)",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'CRIT' reads as crit (alias)",
+      "expect": {
+        "output": {
+          "level": "crit",
+          "note": "alias",
+          "written": "CRITICAL"
+        }
+      },
+      "id": "log.level.crit-alias-upper",
+      "input": {
+        "given": "CRIT"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives \"DEBUG\": no logging.CRIT, fallback DEBUG (devlog.py@ad3758c:296-300, PF-34)",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'CRITICAL' reads as crit (exact)",
+      "expect": {
+        "output": {
+          "level": "crit",
+          "note": "exact",
+          "written": "CRITICAL"
+        }
+      },
+      "id": "log.level.critical-exact",
+      "input": {
+        "given": "CRITICAL"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'Debug' reads as debug (exact)",
+      "expect": {
+        "output": {
+          "level": "debug",
+          "note": "exact",
+          "written": "DEBUG"
+        }
+      },
+      "id": "log.level.debug-exact",
+      "input": {
+        "given": "Debug"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level '' reads as info (invalid)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "invalid",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.empty-invalid",
+      "input": {
+        "given": ""
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'ERROR' reads as error (exact)",
+      "expect": {
+        "output": {
+          "level": "error",
+          "note": "exact",
+          "written": "ERROR"
+        }
+      },
+      "id": "log.level.error-exact",
+      "input": {
+        "given": "ERROR"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'fatal' reads as crit (python)",
+      "expect": {
+        "output": {
+          "level": "crit",
+          "note": "python",
+          "written": "CRITICAL"
+        }
+      },
+      "id": "log.level.fatal-python-lower",
+      "input": {
+        "given": "fatal"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429", "O-F04-299"]
+    },
+    {
+      "desc": "[logging] level 'FATAL' reads as crit (python)",
+      "expect": {
+        "output": {
+          "level": "crit",
+          "note": "python",
+          "written": "CRITICAL"
+        }
+      },
+      "id": "log.level.fatal-python-upper",
+      "input": {
+        "given": "FATAL"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429", "O-F04-299"]
+    },
+    {
+      "desc": "[logging] level 'info' reads as info (exact)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "exact",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.info-exact-lower",
+      "input": {
+        "given": "info"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level ' info ' reads as info (exact)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "exact",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.info-exact-padded",
+      "input": {
+        "given": " info "
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'INFO' reads as info (exact)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "exact",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.info-exact-upper",
+      "input": {
+        "given": "INFO"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'warnıng' (U+0131, dotless i) reads as info (invalid): a name is read with ASCII case only, so both code bases agree",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "invalid",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.non-ascii-invalid",
+      "input": {
+        "given": "warnıng"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives \"WARNING\": str.upper folds Unicode case (U+0131 becomes I; devlog.py@ad3758c:295); the native reads ASCII case only, as C's toupper does",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'NOTSET' reads as trace (python)",
+      "expect": {
+        "output": {
+          "level": "trace",
+          "note": "python",
+          "written": "TRACE"
+        }
+      },
+      "id": "log.level.notset-python",
+      "input": {
+        "given": "NOTSET"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429", "O-F04-299"]
+    },
+    {
+      "desc": "[logging] level 'TRACE' reads as trace (exact)",
+      "expect": {
+        "output": {
+          "level": "trace",
+          "note": "exact",
+          "written": "TRACE"
+        }
+      },
+      "id": "log.level.trace-exact",
+      "input": {
+        "given": "TRACE"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'VERBOSE' reads as info (invalid)",
+      "expect": {
+        "output": {
+          "level": "info",
+          "note": "invalid",
+          "written": "INFO"
+        }
+      },
+      "id": "log.level.verbose-invalid",
+      "input": {
+        "given": "VERBOSE"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives \"DEBUG\": an unknown name falls back to DEBUG (devlog.py@ad3758c:299-301, PF-02)",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'warn' reads as warn (alias)",
+      "expect": {
+        "output": {
+          "level": "warn",
+          "note": "alias",
+          "written": "WARNING"
+        }
+      },
+      "id": "log.level.warn-alias",
+      "input": {
+        "given": "warn"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    },
+    {
+      "desc": "[logging] level 'WARNING' reads as warn (exact)",
+      "expect": {
+        "output": {
+          "level": "warn",
+          "note": "exact",
+          "written": "WARNING"
+        }
+      },
+      "id": "log.level.warning-exact",
+      "input": {
+        "given": "WARNING"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0429"]
+    }
+  ]
+}

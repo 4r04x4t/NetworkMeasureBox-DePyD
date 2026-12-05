@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"go/format"
 	"io"
 	"path/filepath"
 	"sort"
@@ -71,6 +72,11 @@ type lists struct {
 	Reserve []reserveEntry
 	NoSys   []noSysEntry
 	Sysnum  map[string]uint32
+	// T is the architecture the lists are for; the zero value is the router's (mips).
+	T target
+	// Unused is the names of the toolchain's runtime files the runtime group leaves out
+	// (target.unusedFile; always empty for mips).
+	Unused []noSysEntry
 }
 
 // dataLines returns the lines that are not empty and not comments, with their line numbers.
@@ -93,9 +99,11 @@ func dataLines(r io.Reader, file string, fn func(n int, line string) error) erro
 	return sc.Err()
 }
 
-func parseAllow(r io.Reader) ([]string, error) {
+func parseAllow(r io.Reader) ([]string, error) { return parseAllowAs(r, allowFile) }
+
+func parseAllowAs(r io.Reader, file string) ([]string, error) {
 	var out []string
-	err := dataLines(r, allowFile, func(_ int, line string) error {
+	err := dataLines(r, file, func(_ int, line string) error {
 		if !validName(line) {
 			return fmt.Errorf("not a system call name: %q", line)
 		}
@@ -110,10 +118,12 @@ func parseAllow(r io.Reader) ([]string, error) {
 
 // parseReserve reads "name<TAB>group<TAB>source<TAB>reason"; every line must carry a source
 // and a reason (A3-R14).
-func parseReserve(r io.Reader) ([]reserveEntry, error) {
+func parseReserve(r io.Reader) ([]reserveEntry, error) { return parseReserveAs(r, reserveFile) }
+
+func parseReserveAs(r io.Reader, file string) ([]reserveEntry, error) {
 	var out []reserveEntry
 	seen := map[string]bool{}
-	err := dataLines(r, reserveFile, func(_ int, line string) error {
+	err := dataLines(r, file, func(_ int, line string) error {
 		f := strings.SplitN(line, "\t", reserveCols)
 		if len(f) != reserveCols {
 			return fmt.Errorf("want name, group, source and reason separated by tabs: %q", line)
@@ -139,10 +149,12 @@ func parseReserve(r io.Reader) ([]reserveEntry, error) {
 }
 
 // parseNoSys reads "name<TAB>reason".
-func parseNoSys(r io.Reader) ([]noSysEntry, error) {
+func parseNoSys(r io.Reader) ([]noSysEntry, error) { return parseNoSysAs(r, noSysFile) }
+
+func parseNoSysAs(r io.Reader, file string) ([]noSysEntry, error) {
 	var out []noSysEntry
 	seen := map[string]bool{}
-	err := dataLines(r, noSysFile, func(_ int, line string) error {
+	err := dataLines(r, file, func(_ int, line string) error {
 		f := strings.SplitN(line, "\t", noSysCols)
 		if len(f) != noSysCols || !validName(f[0]) || strings.TrimSpace(f[1]) == "" || seen[f[0]] {
 			return fmt.Errorf("want a new name and a reason separated by a tab: %q", line)
@@ -154,16 +166,20 @@ func parseNoSys(r io.Reader) ([]noSysEntry, error) {
 	return out, err
 }
 
-func parseSysnum(r io.Reader) (map[string]uint32, error) {
+func parseSysnum(r io.Reader) (map[string]uint32, error) { return parseSysnumFor(r, target{}) }
+
+// parseSysnumFor reads "name<TAB>number"; every number must lie in the target's range.
+func parseSysnumFor(r io.Reader, t target) (map[string]uint32, error) {
 	out := map[string]uint32{}
-	err := dataLines(r, sysnumFile, func(_ int, line string) error {
+	lo, hi := t.numbers()
+	err := dataLines(r, t.file(sysnumFile), func(_ int, line string) error {
 		f := strings.Split(line, "\t")
 		if len(f) != 2 || !validName(f[0]) {
 			return fmt.Errorf("want name<TAB>number: %q", line)
 		}
 		n, err := strconv.ParseUint(f[1], 10, 32)
-		if err != nil || n < 4000 || n > 4999 {
-			return fmt.Errorf("%s: %q is not an o32 number", f[0], f[1])
+		if err != nil || n < uint64(lo) || n > uint64(hi) {
+			return fmt.Errorf("%s: %q is not %s number", f[0], f[1], t.abi())
 		}
 		if _, dup := out[f[0]]; dup {
 			return fmt.Errorf("%s: repeated", f[0])
@@ -174,8 +190,11 @@ func parseSysnum(r io.Reader) (map[string]uint32, error) {
 	return out, err
 }
 
-func readLists(dir string) (lists, error) {
-	var l lists
+func readLists(dir string) (lists, error) { return readListsFor(dir, target{}) }
+
+// readListsFor reads the files of one architecture.
+func readListsFor(dir string, t target) (lists, error) {
+	l := lists{T: t}
 	open := func(name string, parse func(io.Reader) error) error {
 		f, err := openFile(filepath.Join(dir, name))
 		if err != nil {
@@ -184,15 +203,18 @@ func readLists(dir string) (lists, error) {
 		defer func() { _ = f.Close() }()
 		return parse(f)
 	}
-	err := open(allowFile, func(r io.Reader) (e error) { l.Allow, e = parseAllow(r); return })
+	err := open(t.file(allowFile), func(r io.Reader) (e error) { l.Allow, e = parseAllowAs(r, t.file(allowFile)); return })
 	if err == nil {
-		err = open(reserveFile, func(r io.Reader) (e error) { l.Reserve, e = parseReserve(r); return })
+		err = open(t.file(reserveFile), func(r io.Reader) (e error) { l.Reserve, e = parseReserveAs(r, t.file(reserveFile)); return })
 	}
 	if err == nil {
-		err = open(noSysFile, func(r io.Reader) (e error) { l.NoSys, e = parseNoSys(r); return })
+		err = open(t.file(noSysFile), func(r io.Reader) (e error) { l.NoSys, e = parseNoSysAs(r, t.file(noSysFile)); return })
 	}
 	if err == nil {
-		err = open(sysnumFile, func(r io.Reader) (e error) { l.Sysnum, e = parseSysnum(r); return })
+		err = open(t.file(sysnumFile), func(r io.Reader) (e error) { l.Sysnum, e = parseSysnumFor(r, t); return })
+	}
+	if err == nil && t.unusedFile() != "" {
+		err = open(t.unusedFile(), func(r io.Reader) (e error) { l.Unused, e = parseNoSysAs(r, t.unusedFile()); return })
 	}
 	if err != nil {
 		return l, err
@@ -209,22 +231,22 @@ func (l lists) consistent() error {
 	var bad []string
 	for _, e := range l.Reserve {
 		if inAllow[e.Name] {
-			bad = append(bad, e.Name+": in both "+allowFile+" and "+reserveFile)
+			bad = append(bad, e.Name+": in both "+l.T.file(allowFile)+" and "+l.T.file(reserveFile))
 		}
 	}
 	allowed := map[string]bool{}
 	for _, n := range l.names() {
 		allowed[n] = true
 		if _, ok := l.Sysnum[n]; !ok {
-			bad = append(bad, n+": no number in "+sysnumFile)
+			bad = append(bad, n+": no number in "+l.T.file(sysnumFile))
 		}
 	}
 	for _, e := range l.NoSys {
 		if allowed[e.Name] {
-			bad = append(bad, e.Name+": allowed and in "+noSysFile)
+			bad = append(bad, e.Name+": allowed and in "+l.T.file(noSysFile))
 		}
 		if _, ok := l.Sysnum[e.Name]; !ok {
-			bad = append(bad, e.Name+": no number in "+sysnumFile+" (the filter answers ENOSYS without a line)")
+			bad = append(bad, e.Name+": no number in "+l.T.file(sysnumFile)+" (the filter answers ENOSYS without a line)")
 		}
 	}
 	if len(bad) > 0 {
@@ -283,25 +305,32 @@ func writeNumbers(b *bytes.Buffer, fn string, ps []numbered) {
 	b.WriteString("\t}\n}\n")
 }
 
-// generate writes zallow_linux_mips.go: the numbers sorted, each with its name.
+// generate writes the generated file (zallow_linux_mips.go for the router): the numbers sorted,
+// each with its name.
 func generate(l lists) []byte {
+	t := l.T
 	var b bytes.Buffer
-	b.WriteString("// Code generated by tools/router/seccompgen from " + allowFile + ", " + reserveFile +
-		", " + noSysFile + " and " + sysnumFile + "; DO NOT EDIT.\n\npackage sandbox\n\n")
-	b.WriteString("// allowList is the o32 numbers the filter allows (allow plus reserve).\n")
+	b.WriteString("// Code generated by tools/router/seccompgen from " + t.file(allowFile) + ", " + t.file(reserveFile) +
+		", " + t.file(noSysFile) + " and " + t.file(sysnumFile) + "; DO NOT EDIT.\n\npackage sandbox\n\n")
+	b.WriteString("// allowList is the " + t.numberWord() + " numbers the filter allows (allow plus reserve).\n")
 	b.WriteString("//\n//nmb:allow-long generated: one line per allowed system call\n")
 	writeNumbers(&b, "allowList", l.numbered(l.names()))
-	b.WriteString("\n// noSysList is the numbers the kernel has that the filter answers ENOSYS (" + noSysFile + ").\n")
+	b.WriteString("\n// noSysList is the numbers the kernel has that the filter answers ENOSYS (" + t.file(noSysFile) + ").\n")
 	var noSys []string
 	for _, e := range l.NoSys {
 		noSys = append(noSys, e.Name)
 	}
 	writeNumbers(&b, "noSysList", l.numbered(noSys))
-	b.WriteString("\n// knownRanges is the numbers " + sysnumFile + " has; a number outside gets ENOSYS.\n")
+	b.WriteString("\n// knownRanges is the numbers " + t.file(sysnumFile) + " has; a number outside gets ENOSYS.\n")
 	b.WriteString("func knownRanges() []numRange {\n\treturn []numRange{\n")
 	for _, r := range l.knownRanges() {
 		fmt.Fprintf(&b, "\t\t{%d, %d},\n", r[0], r[1])
 	}
 	b.WriteString("\t}\n}\n")
+	// gofmt's layout: the comments of numbers of unequal width are aligned (the o32 numbers
+	// all have four digits, so the router's file is the same bytes either way).
+	if out, err := format.Source(b.Bytes()); err == nil {
+		return out
+	}
 	return b.Bytes()
 }

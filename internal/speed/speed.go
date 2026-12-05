@@ -143,6 +143,9 @@ type Result struct {
 	Usage      Usage
 	CPU        CPU
 	RawJSON    []byte
+	// NoRow: the engine did not start because a gate only a person can open is closed (RTR's
+	// terms not accepted, brief M-08 4.8): no traffic, and the runner stores no row.
+	NoRow bool
 }
 
 // Outcome is one asked direction's result: measured or the reason it was not, and the phase of

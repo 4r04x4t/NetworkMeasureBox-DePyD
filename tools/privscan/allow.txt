@@ -25,6 +25,17 @@ email sk-ssh-ed25519@openssh.com not an address: the OpenSSH key type name of FI
 email pgpsign-22.03@openwrt.org the uid of the public OpenWrt 22.03 release signing key, quoted in the image record docs/images/openwrt-22.03.7-assets.md; a project address, no person
 key xoxa-xoxb-xoxp-xoxr-xoxs- not a key: the five Slack token prefixes of the log redaction rules (internal/redact/detect_shapes.go) laid side by side by the Go linker in the string data of nmbd (dist/ only); a detection pattern, no secret (owner approved 2026-11-20)
 ipv6 ::4 not an address: three bytes of machine data in the router build of nmbd (dist/router-mips_24kc) that read as text by chance, no string of the sources; found with RT-1043b1 (owner approved 2026-11-20)
+ipv6 fec0:: not a host: the deprecated site-local prefix fec0::/10 (RFC 3879) named as a refused range in the RT-WEB-1 brief and internal/web/lite/server.go
+ipv6 fe80:: not a host: the link-local prefix fe80::/10 named as an allowed source range in the RT-WEB-1 brief
+ipv6 8:: not an address: three bytes of the gzip stream of a generated web UI asset (internal/web/ui/dist), compressed data, no text
+key Hunter2-typed-by-mistake not a secret: an invented password in cmd/nmbd/webpassword_test.go that must never appear in output (S-01r test)
+key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff not a secret: an invented test session token in internal/web/lite/auth_test.go (S-01r)
+key ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100 not a secret: the second invented test session token in internal/web/lite/auth_test.go (S-01r)
+ipv4 7.2.6.2 not an address: the section number "7.2.6.2" of the NIST/SEMATECH e-Handbook cited in docs/briefs/R-01.md
+ipv4 1.1.3.1 not an address: the tail of the Go standard library symbol name crypto/tls.(*certificateRequestMsgTLS13).marshal.func1.1.3.1 (a nested closure) in the symbol table of every dist/*/nmbd
+ipv4 1.1.2.1 not an address: the tail of the Go standard library symbol name crypto/tls.(*certificateRequestMsgTLS13).marshal.func1.1.2.1 (a nested closure) in the symbol table of every dist/*/nmbd
+ipv6 7::ff not an address: x86-64 machine code in dist/linux-amd64/nmbd, the immediate operands of the Go standard library writing the "::ffff:" prefix of an IPv4-mapped address (bytes 07 ":" ":" "f" "f"), no string of the sources
+ipv6 7:: not an address: three bytes of the Go runtime's pc/line tables in dist/linux-amd64/nmbd and dist/linux-arm64/nmbd that read as text by chance, no string of the sources
 mac 00:00:5e:00:53:01 documentation MAC address (RFC 7042 section 2.1.2, 00-00-5E-00-53-xx) used in the router Wi-Fi test cases; no device
 mac 0000.0000.0001 not a device: an invented dotted MAC-like token in a FuzzScrub seed (C-04b-1) quoted in the status file and notes
 ipv4 11.22.33.44 an invented address in a redaction test case quoted in the status file ("deployed to 11.22.33.44"); no host of the owner
@@ -43,3 +54,31 @@ ipv6 1:: not an address of anyone: a token of a fuzz corpus input of internal/pr
 key -----BEGIN\sEC\sPRIVATE\sKEY----- not a secret: the PEM header inside a strings.Repeat benchmark input quoted in docs/briefs/C-04a-notes.md (no key body)
 ipv4 178.162.226.176 a public iPerf3 speed-test server named in WORK_STATUS.md; public infrastructure, no personal or site data
 ipv4 216.218.207.42 a public iPerf3 speed-test server named in WORK_STATUS.md; public infrastructure, no personal or site data
+key regexp.MustCompile(`^[0-9a-f]{32}$`) not a secret: the form check of the report part id in internal/bot/nmbdctl/report.go (tokenForm, 32 hex digits), a pattern, no value
+ipv4 160.242.19.254 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 102.130.68.171 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 105.235.237.2 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 197.227.12.18 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 189.25.101.151 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 189.25.97.217 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 116.169.118.91 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 59.56.22.40 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 114.230.93.99 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 122.228.230.122 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 123.53.44.221 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 69.48.236.198 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 176.23.128.102 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 69.48.237.66 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 189.25.98.63 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 194.208.89.3 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 185.3.160.57 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 148.230.45.213 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 96.45.42.156 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 185.152.46.33 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 217.61.40.96 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 195.32.110.29 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 148.230.60.200 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 204.155.243.172 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 209.40.123.215 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 148.230.59.38 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 72.1.86.46 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data

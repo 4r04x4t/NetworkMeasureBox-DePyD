@@ -61,8 +61,13 @@ type Store struct {
 	// monotonic time since memMono (round 3: never a wall time from before the sync).
 	memSince time.Time
 	memMono  clock.Mono
+	// lastRun is the ts of the newest row that is not skipped (lastrun.go); 0: none known.
+	lastRun int64
 	// last is Snapshot's last answer, read without s.mu (DIAG-1 round 2).
 	last atomic.Pointer[snapshot]
+	// sealed: the stop has begun and no write to the stick starts any more (Seal; set and read
+	// without s.mu, which a write to a hanging stick holds).
+	sealed atomic.Bool
 }
 
 // Open makes the store and opens the stick when it is mounted. It writes no file anywhere but
@@ -105,6 +110,7 @@ func (s *Store) Append(row Row) (int64, error) {
 	}
 	s.nextID++
 	s.mem.add(row, len(line))
+	s.noteRun(row)
 	if s.usb != nil && s.stickHere() {
 		if s.usb.add(row.ID, line) != nil {
 			s.detach(true)
@@ -116,13 +122,17 @@ func (s *Store) Append(row Row) (int64, error) {
 // stickHere looks at the mount once more (D7: before each write to the stick); a stick that is
 // gone is forgotten.
 func (s *Store) stickHere() bool {
+	if s.sealed.Load() {
+		return false
+	}
 	dir, err := s.o.Stick()
 	if err != nil {
 		s.detach(false)
 		return false
 	}
 	_ = dir.Close()
-	return true
+	// the look itself may have waited on a stick that hangs: the stop may have come meanwhile
+	return !s.sealed.Load()
 }
 
 // encodeLine is the row's JSON line, at most maxLineBytes with its newline.
@@ -207,10 +217,21 @@ func writeUsage(dir *statefile.Dir, rule statefile.FileRule, u Usage) error {
 	return dir.WriteAtomic(usageName, append(b, '\n'), rule)
 }
 
-// Close closes the stick's ring and folder.
+// Seal ends the writes to the stick (fault KF-0508): it never waits, also not on a write that
+// holds the store's lock on a stick that hangs. No write starts after it: every later Append and
+// AddUsage, and one that was still looking at the mount, keeps its row or count in memory only,
+// Check opens no stick, and Facts and Rows say memory. A write that has passed its look at the
+// mount is not stopped: Close waits for it, and when the stick hangs inside it, it ends whenever
+// the stick answers (usage.json is replaced by a rename, so until then only a temporary file is
+// there; the next opening of the stick removes one that was left). The daemon calls Seal at its
+// stop before it waits for Close with a bound: Close seals too, but only once it has the lock.
+func (s *Store) Seal() { s.sealed.Store(true) }
+
+// Close seals the store and closes the stick's ring and folder.
 func (s *Store) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.Seal()
 	if s.usb != nil {
 		s.usb.close()
 	}

@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "accent": "#00ffff",
+    "bg": "#21333e",
+    "border": "#35505f",
+    "fail": "#fca5a5",
+    "field_border": "#7f9aab",
+    "focus": "#00ffff",
+    "info": "#a5f3fc",
+    "ok": "#6ee7b7",
+    "on_accent": "#21333e",
+    "skeleton": "#2c4250",
+    "surface": "#21333e",
+    "surface_alt": "#283c48",
+    "text": "#ffffff",
+    "text_muted": "#a9c0d3",
+    "warn": "#fcd34d"
+  },
+  "format": "nmb-theme/1",
+  "id": "teal-slate",
+  "licence": "MIT",
+  "name": "Teal slate",
+  "tokens": 1,
+  "version": "1.0.0"
+}

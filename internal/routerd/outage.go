@@ -3,16 +3,15 @@ package routerd
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"sync"
 	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/ipc"
+	"nmb/internal/probe/engine"
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
 	"nmb/internal/statefile"
-	"nmb/internal/status"
 )
 
 // The outage engine in the daemon (package M-02a, brief docs/briefs/M-02a.md R14-R22): the
@@ -44,6 +43,8 @@ const (
 	outageMemory  = "memory"
 	dayMs         = 86_400_000
 	outageGapTick = 3
+	// outageWindowSpare is added to the requests of one echo timeout (a late loop, a tie).
+	outageWindowSpare = 3
 )
 
 // OutageConfig is the outage engine's part of ProbeConfig. The engine runs whenever the probe
@@ -67,6 +68,7 @@ type outageJob struct {
 
 // outageWatch is the daemon's share of the engine.
 type outageWatch struct {
+	outageExtra
 	clk    clock.Clock
 	synced func() (synced, known bool)
 	cfg    OutageConfig
@@ -92,8 +94,12 @@ type outageWatch struct {
 	begin, dayEnd clock.Mono
 	// inFlight is engine.OldestInFlight once the engine is made (the engine's goroutine only).
 	inFlight func(target int) clock.Mono
-	store    string // outageUSB or outageMemory
-	failed   uint64 // writes that failed or found no room
+	store    string // usbCode or outageMemory
+	// usbCode is the code of the durable place: outageUSB, or the profile's (Durable).
+	usbCode string
+	// looked: the durable place was looked for at least once (before that, "memory" says nothing).
+	looked bool
+	failed uint64 // writes that failed or found no room
 	// unwritten counts the rows that ended while no stick was mounted: they are in memory only.
 	unwritten uint64
 }
@@ -109,14 +115,23 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 	}
 	boot, bootOK := dm.clock.Boot()
 	ow := &outageWatch{clk: dm.clock, synced: dm.synced, cfg: oc, wake: make(chan struct{}, 1), jobs: make(chan outageJob, outageJobs),
-		nextID: 1, begin: dm.clock.Mono(), store: outageMemory}
+		nextID: 1, begin: dm.clock.Mono(), store: outageMemory, usbCode: dm.durable.placeCode(outageUSB)}
 	ow.dayEnd = ow.begin.Add(untilMidnight(dm.clock.Wall().UnixMilli()))
 	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
-		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight})
+		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, Window: outageWindow(cfg.Interval)})
 	if ow.det == nil || len(oc.Roles) != len(cfg.Targets) {
 		return nil
 	}
 	return ow
+}
+
+// outageWindow is the most results of one target that can wait for an older request in flight:
+// the requests of one echo timeout, and some (outage.Config.Window).
+func outageWindow(interval time.Duration) int {
+	if interval <= 0 {
+		return 0
+	}
+	return int(min(engine.Timeout/interval+outageWindowSpare, outage.MaxWindow))
 }
 
 // untilMidnight is the time from the wall time wallMs to the next UTC midnight (a whole day at
@@ -141,11 +156,11 @@ func (ow *outageWatch) feed(r result.Result) {
 		ow.base, ow.begin, ow.dayEnd = ow.det.Counts(), r.TxMono, r.TxMono.Add(untilMidnight(r.TxWallMs))
 	}
 	ev, ok := ow.det.Feed(r)
-	switch _, open := ow.det.Open(); {
-	case ok:
-		ow.take(ev, r.TxMono)
-	case open && r.TxMono.Sub(ow.saved) >= outageSaveEvery:
+	if _, open := ow.det.Open(); !ok && open && r.TxMono.Sub(ow.saved) >= outageSaveEvery {
 		ow.hand(outageJob{}, r.TxMono)
+	}
+	for ; ok; ev, ok = ow.det.More() { // one result can end an outage and open the next
+		ow.take(ev, r.TxMono)
 	}
 	ow.mu.Unlock()
 }
@@ -172,6 +187,7 @@ func (ow *outageWatch) take(ev outage.Event, now clock.Mono) {
 		}
 	}
 	ow.hand(job, now)
+	ow.noteOutage(ev)
 	if len(ow.pending) < outagePending {
 		ow.pending = append(ow.pending, ev)
 	}
@@ -216,10 +232,16 @@ func (ow *outageWatch) hand(job outageJob, now clock.Mono) {
 	}
 }
 
-// flush queues the state once more, at the stop: the last proven loss of an outage that is open.
+// flush queues the state once more, at the stop: the last proven loss of an outage that is open,
+// and the row of one that has ended and was not handed over yet.
 func (ow *outageWatch) flush() {
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
+	// what still waits for a request in flight is applied now: an outage whose end waited so
+	// gets its row
+	for ev, ok := ow.det.Flush(); ok; ev, ok = ow.det.Flush() {
+		ow.take(ev, ow.clk.Mono())
+	}
 	if _, open := ow.det.Open(); open {
 		ow.hand(outageJob{}, ow.clk.Mono())
 	}
@@ -240,9 +262,9 @@ func (ow *outageWatch) open() *statefile.Dir {
 	}
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	ow.store = outageMemory
+	ow.store, ow.looked = outageMemory, true
 	if dir != nil {
-		ow.store = outageUSB
+		ow.store = ow.usbCode
 	}
 	return dir
 }
@@ -333,7 +355,7 @@ func (dm *daemon) startOutage() {
 		dm.log.emit(record{level: levelWarn, event: "outage_state_refused", msg: "open outage state not read",
 			values: []kv{{"reason", reason}, {"entries", int64(extra)}}})
 	}
-	dm.outageLog()
+	dm.outageStarted(ow)
 }
 
 // outageWake is the channel the loop watches; nil without the engine (never ready).
@@ -377,55 +399,6 @@ func outageRecord(ev outage.Event) record {
 	}
 	return record{level: levelInfo, event: "outage_end", msg: "outage ended", values: values}
 }
-
-// outageMembers are the engine's members of the status record: line (up, losing, down or
-// unknown), outage_current (start, cause, the lost probes so far), outage_last (start,
-// duration, cause, and how it ended when no answer ended it), outages_today (the outages and
-// the loss episodes of the day: since the daemon's start or the last midnight that passed),
-// outage_store (usb or memory), and when not 0 outage_write_errors and outage_gaps (how often
-// the probe stopped observing: a gap of a target, or an outage ended for want of a measurement).
-func (dm *daemon) outageMembers() []status.Member {
-	ow := dm.outage
-	if ow == nil {
-		return nil
-	}
-	ow.mu.Lock()
-	defer ow.mu.Unlock()
-	m := []status.Member{{Name: "line", Value: ow.det.LineState(dm.clock.Mono())}}
-	add := func(name string, v any) { m = append(m, status.Member{Name: name, Value: v}) }
-	if row, open := ow.det.Open(); open {
-		add("outage_current", string(labelled(append(stamp(nil, row.StartTS), ' '), []string{row.Cause + " lost_timeout", "lost_unsendable"},
-			[]uint64{uint64(max(row.LostTimeout, 0)), uint64(max(row.LostUnsendable, 0))}))) // #nosec G115 -- counts, not negative
-	}
-	if ow.hasLast {
-		b := strconv.AppendInt(append(stamp(nil, ow.last.StartTS), ' '), ow.last.DurationMs, 10)
-		b = append(append(b, " ms "...), ow.last.Cause...)
-		if ow.last.End != "" {
-			b = append(append(b, ' '), ow.last.End...)
-		}
-		add("outage_last", string(b))
-	}
-	c := ow.det.Counts()
-	b := labelled(nil, []string{"outages", "line_macro", "line_micro", "target_macro", "target_micro"},
-		[]uint64{c.Outages - ow.base.Outages, c.LineMacro - ow.base.LineMacro, c.LineMicro - ow.base.LineMicro,
-			c.TargetMacro - ow.base.TargetMacro, c.TargetMicro - ow.base.TargetMicro})
-	now := dm.clock.Mono()
-	add("outages_today", string(stamp(append(b, " since "...), dm.clock.Wall().UnixMilli()-now.Sub(ow.begin).Milliseconds())))
-	add("outage_store", ow.store)
-	if ow.failed > 0 {
-		add("outage_write_errors", int64(min(ow.failed, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
-	}
-	if ow.unwritten > 0 {
-		add("outage_unwritten", int64(min(ow.unwritten, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
-	}
-	if c.Gaps > 0 {
-		add("outage_gaps", int64(min(c.Gaps, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
-	}
-	return m
-}
-
-// stamp appends a wall time in ms as RFC 3339 UTC, to the second.
-func stamp(b []byte, ms int64) []byte { return time.UnixMilli(ms).UTC().AppendFormat(b, time.RFC3339) }
 
 // OutageArgs are the arguments of probe.outages.
 type OutageArgs struct {
@@ -483,6 +456,6 @@ func (dm *daemon) outageVerbs() []ipc.Verb {
 	if ow == nil {
 		return nil
 	}
-	return []ipc.Verb{{Spec: ipc.Spec{Name: VerbOutages, Callers: ipc.Callers{Components: []string{RootComponent}}},
-		Handle: dm.status.guarded(ow.serve)}}
+	return openToBot([]ipc.Verb{{Spec: ipc.Spec{Name: VerbOutages, Callers: ipc.Callers{Components: []string{RootComponent}}},
+		Handle: dm.status.guarded(dm.historyOutages(ow))}})
 }

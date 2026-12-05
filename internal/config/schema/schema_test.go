@@ -50,17 +50,19 @@ func TestGeneratedFileIsFresh(t *testing.T) {
 
 // keyCount is T-20's number (F-04a 3.5.25): 247 keys at 11f8cd9; B3 replaces share_wireguard by
 // share_wireguard_qr and share_wireguard_conf (248); B13 adds [isp] example_values_confirmed (249);
-// B14 adds [storage] usb_copy_enabled (250).
-const keyCount = 250
+// B14 adds [storage] usb_copy_enabled (250); M-04b adds [speedtest] schedule_quiet and
+// schedule_jitter_pct (252); M-17 adds the eight librespeed_* keys of [speedtest] (260);
+// later packages up to 267; N-07 adds [wifi] manage (268).
+const keyCount = 278 // S-13b: collector.fingerprint; USBUP: usb_uplink.priority; SEC-FLOOD: 6 firewall keys and telegram.alert_on_flood; M-13: ooni.schedule_cron
 
 // sectionCounts are 3.5.25's counts per section with the amendments: [telegram] 12+1 (B3), [isp]
 // 9+1 (B13), [storage] 3+1 (B14).
 func sectionCounts() map[string]int {
 	return map[string]int{"system": 8, "network": 57, "guest_wifi": 7, "probe": 6, "traffic_gate": 6,
-		"speedtest": 22, "iperf": 14, "isp": 10, "smtp": 8, "telegram": 13, "web": 15, "logging": 10, "ooni": 1,
-		"usb_import": 1, "collector": 7, "duckdns": 8, "wireguard": 6, "openvpn": 7, "proxy": 8, "tailscale": 6,
-		"wifi_uplink": 5, "usb_uplink": 3, "storage": 4, "wifi_share": 3, "data_cap": 11, "port_forward": 3,
-		"uplink_trust": 1}
+		"speedtest": 32, "iperf": 14, "isp": 10, "smtp": 8, "telegram": 19, "web": 16, "logging": 10, "ooni": 2,
+		"usb_import": 1, "collector": 8, "duckdns": 8, "wireguard": 6, "openvpn": 7, "proxy": 8, "tailscale": 6,
+		"wifi_uplink": 5, "usb_uplink": 4, "storage": 4, "wifi_share": 3, "data_cap": 11, "port_forward": 3,
+		"uplink_trust": 1, "wifi": 1}
 }
 
 // TestKeyTableComplete is T-20 (REQ-CT-0008, REQ-RM-0149): the count of 3.5.25 with the

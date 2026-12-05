@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "accent": "#ff9a3c",
+    "bg": "#2b2b2b",
+    "border": "#444444",
+    "fail": "#ff9c94",
+    "field_border": "#8a8a8a",
+    "focus": "#ff9a3c",
+    "info": "#9cc9ff",
+    "ok": "#7ddba3",
+    "on_accent": "#2b2b2b",
+    "skeleton": "#3a3a3a",
+    "surface": "#2b2b2b",
+    "surface_alt": "#333333",
+    "text": "#e7e7e7",
+    "text_muted": "#b8b8b8",
+    "warn": "#f0c060"
+  },
+  "format": "nmb-theme/1",
+  "id": "graphite-orange",
+  "licence": "MIT",
+  "name": "Graphite and orange",
+  "tokens": 1,
+  "version": "1.0.0"
+}

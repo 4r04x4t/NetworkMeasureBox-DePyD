@@ -1,0 +1,191 @@
+# Every package the router build of nmbd links (go list -deps -tags router ./cmd/nmbd for
+# linux/mips, CGO off), the standard library's and the module's own, one per line. router:deps
+# compares the build with this list, both ways: a package that appears or goes is a reviewed
+# change of this file.
+# P-10a: until then this file (router-only-deps.txt) held only the packages the router build
+# links beyond the full build. The full build now links the same daemon body (internal/routerd,
+# wired by internal/fulld), so that difference is empty and guarded nothing: the list is the
+# whole build now. The router build links exactly what it linked before P-10a (this list is
+# go list's answer at int/2 412413f and after the change, compared: no difference).
+# The notes below are the history of the entries, as they were written for the old list.
+# None may match the packages the brief keeps out (net/http, TLS, X.509; FORBIDDEN_DEPS).
+# Who brings what: internal/statefile brings net (its socket helpers, which RT-1043b2's control
+# socket uses: AF_UNIX only, the filter refuses every other domain) and its own
+# nmb/internal/statefile/kernrand (getrandom(2) itself, for the temporary names);
+# internal/redact brings net/url, encoding/xml, html and the encodings; routerd
+# itself os/signal, encoding/json and, with RT-1043b2, the status path: nmb/internal/ipc,
+# nmb/internal/status and runtime/metrics (the daemon's own memory figures).
+# RT-1043b2a: crypto/rand left, and with it every crypto package, hash, math/big and math/rand
+# (28 + 4 lines): it links crypto/internal/fips140/drbg, whose 32 MiB zero-filled array kept
+# nmbd from starting on the 32 MiB board. tools/router/memory.sh keeps both out by name.
+# M-01: the ICMP probe, nmb/internal/probe/{echo,timing,minute,sock,engine}. No x/net, and no
+# golang.org/x/sys/unix (it carries go:linkname lines, which router:deps allows in no linked
+# package): the two option numbers the socket needs are its own constants, pinned against
+# x/sys/unix per GOARCH by a test.
+# SPD-1: the speed foundation (routerd/speed.go): nmb/internal/config/speedconf and the key table
+# nmb/internal/config/schema, which brings crypto/subtle (its Secret type compares in constant
+# time; crypto/subtle and its four internal packages hold no DRBG and no random source,
+# memory.sh deps) and log/slog (Secret is a slog.LogValuer); nmb/internal/speedstore, the result
+# rows and usage counters, and nmb/internal/netx, of which the store uses the link-name check only.
+# M-04a: the speed-test runner (routerd/speedrun.go): nmb/internal/speed (M-09a's engine types),
+# nmb/internal/speed/runner, nmb/internal/speed/budget (M-05a-min), and the iPerf3 engine
+# nmb/internal/speed/iperf3 with its client and proto, which bring math/rand/v2 (ChaCha8 for the
+# upload payload, seeded from kernrand; it links no crypto/rand, memory.sh deps). netx's direct
+# dialer keeps Go's resolver out.
+# M-02a: the outage engine (routerd/outage.go): nmb/internal/probe/result (the engine's outcome
+# type) and nmb/internal/probe/outage (the detector and its state file, parsed with statefile's
+# strictjson, which was linked already). Its sub-package account (own-action windows) is not linked.
+# M-04b: the schedule's decision (runner/schedule.go): nmb/internal/speed/sched, a pure package
+# over speedconf's types; it brings no package of the standard library that was not linked.
+# RT-WEB-1: the read-only web server (routerd/web.go): nmb/internal/web/lite (a plain listener, no
+# net/http) and nmb/internal/web/ui with embed (the Web UI's files, compressed at build time).
+# S-01r: the web page's login: nmb/internal/web/login and its own SHA-256/HMAC/PBKDF2 in
+# nmb/internal/web/login/pbkdf2 (no std crypto package: crypto/sha256 links the 32 MiB drbg).
+# M-17 (LibreSpeed, general --speedtest in the full build): the router build links the same
+# packages as before the merge (go list -deps -tags router unchanged against debc6d2^1); the full
+# build now links net/http and with it the standard packages this list carried for the router
+# (bufio .. weak, dnsmessage via net, os/signal, path/filepath, sort, unicode/utf16, unique) and
+# the shared module packages (clock, config/schema, config/speedconf, speed, statefile,
+# kernrand, strictjson). They are no longer router-only, so they left this list; nothing was
+# added. dnsmessage is net's own resolver import, linked on the router since RT-1043b1.
+bufio
+bytes
+cmp
+context
+crypto/internal/constanttime
+crypto/internal/fips140/alias
+crypto/internal/fips140/subtle
+crypto/internal/fips140deps/byteorder
+crypto/subtle
+embed
+encoding
+encoding/base32
+encoding/base64
+encoding/binary
+encoding/hex
+encoding/json
+encoding/json/internal
+encoding/json/internal/jsonflags
+encoding/json/internal/jsonopts
+encoding/json/internal/jsonwire
+encoding/json/jsontext
+encoding/json/v2
+encoding/xml
+errors
+flag
+fmt
+html
+internal/abi
+internal/asan
+internal/bisect
+internal/bytealg
+internal/byteorder
+internal/chacha8rand
+internal/coverage/rtcov
+internal/cpu
+internal/filepathlite
+internal/fmtsort
+internal/goarch
+internal/godebug
+internal/godebugs
+internal/goexperiment
+internal/goos
+internal/msan
+internal/nettrace
+internal/oserror
+internal/poll
+internal/profilerecord
+internal/race
+internal/reflectlite
+internal/runtime/atomic
+internal/runtime/cgroup
+internal/runtime/exithook
+internal/runtime/gc
+internal/runtime/gc/scan
+internal/runtime/maps
+internal/runtime/math
+internal/runtime/pprof/label
+internal/runtime/sys
+internal/runtime/syscall/linux
+internal/singleflight
+internal/strconv
+internal/stringslite
+internal/sync
+internal/synctest
+internal/syscall/execenv
+internal/syscall/unix
+internal/testlog
+internal/trace/tracev2
+internal/unsafeheader
+io
+io/fs
+iter
+log
+log/internal
+log/slog
+log/slog/internal
+log/slog/internal/buffer
+maps
+math
+math/bits
+math/rand/v2
+net
+net/netip
+net/url
+nmb/cmd/nmbd
+nmb/internal/buildinfo
+nmb/internal/clock
+nmb/internal/config/schema
+nmb/internal/config/speedconf
+nmb/internal/ipc
+nmb/internal/netx
+nmb/internal/probe/echo
+nmb/internal/probe/engine
+nmb/internal/probe/minute
+nmb/internal/probe/outage
+nmb/internal/probe/result
+nmb/internal/probe/sock
+nmb/internal/probe/timing
+nmb/internal/redact
+nmb/internal/routerd
+nmb/internal/sandbox
+nmb/internal/speed
+nmb/internal/speed/budget
+nmb/internal/speed/iperf3
+nmb/internal/speed/iperf3/client
+nmb/internal/speed/iperf3/proto
+nmb/internal/speed/runner
+nmb/internal/speed/sched
+nmb/internal/speedstore
+nmb/internal/statefile
+nmb/internal/statefile/kernrand
+nmb/internal/statefile/strictjson
+nmb/internal/status
+nmb/internal/web/lite
+nmb/internal/web/login
+nmb/internal/web/login/pbkdf2
+nmb/internal/web/ui
+nmb/platform
+os
+os/signal
+path
+path/filepath
+reflect
+runtime
+runtime/debug
+runtime/metrics
+slices
+sort
+strconv
+strings
+sync
+sync/atomic
+syscall
+time
+unicode
+unicode/utf16
+unicode/utf8
+unique
+unsafe
+vendor/golang.org/x/net/dns/dnsmessage
+weak

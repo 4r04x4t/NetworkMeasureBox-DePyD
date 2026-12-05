@@ -1,6 +1,7 @@
 package routerd
 
 import (
+	"context"
 	"time"
 
 	"nmb/internal/clock"
@@ -47,14 +48,19 @@ type SpeedDeps struct {
 
 // RunDeps are the runner's parts the profile gives (brief M-04a R1, D5, D19): the engine, its
 // record version, the unbound dialer, the link facts and the name resolver (nil: IP literals
-// only). FirstDelay 0 is the runner's own (2 min).
+// only). FirstDelay replaces the schedule's first wait (brief M-04b D8): only tests set it; the
+// router profile leaves it 0.
 type RunDeps struct {
 	Engine        speed.Engine
 	EngineVersion string
 	Dial          speed.DialFunc
 	Links         runner.Links
 	Resolve       runner.ResolveFunc
-	FirstDelay    time.Duration
+	// General is the general build's engine set (package M-04c); empty on the router.
+	General    runner.GeneralOptions
+	FirstDelay time.Duration
+	// line is the tests' seam for the line state; nil: the daemon's outage engine.
+	line func() string
 }
 
 // speedPart is the daemon's share of it.
@@ -68,12 +74,21 @@ type speedPart struct {
 	listenKnown bool
 	// run is the speed-test runner (speedrun.go); nil: none.
 	run *runner.Runner
+	// read reads the settings fresh (SpeedDeps.Config) and notes what the read said of the web's
+	// switch and override for the record (package RT-WEB-2); nil: not read.
+	read func() speedconf.Settings
 }
 
 // startSpeed reads the settings and opens the store on the run folder; a failure is one line and
 // the daemon goes on without the store.
 func (dm *daemon) startSpeed(d SpeedDeps) {
-	if d.Config != nil {
+	if inner := d.Config; inner != nil {
+		d.Config = func() speedconf.Settings {
+			s := inner()
+			dm.web.seen.note(&s)
+			return s
+		}
+		dm.speed.read = d.Config
 		dm.speed.conf, dm.speed.confSet = d.Config(), true
 	}
 	dm.countListening()
@@ -118,8 +133,8 @@ func (dm *daemon) speedVerbs() []ipc.Verb {
 		return nil
 	}
 	v := dm.speed.store.Verb(ipc.Callers{Components: []string{RootComponent}})
-	v.Handle = dm.status.guarded(v.Handle)
-	return append([]ipc.Verb{v}, dm.runnerVerbs()...)
+	v.Handle = dm.status.guarded(historyResults(v.Handle, dm.historyRows()))
+	return openToBot(append([]ipc.Verb{v}, dm.runnerVerbs()...))
 }
 
 // speedTick looks for the stick every stickCheckTicks ticks.
@@ -136,7 +151,10 @@ func (dm *daemon) speedTick() {
 
 // stopSpeed ends the runner (its test in flight is cancelled) and closes the store at the stop,
 // each waited for its share of what is left until until at most (DIAG-1: a test or a write to
-// the stick may hold them); the runner's last lines are written after it.
+// the stick may hold them); the runner's last lines are written after it. The store is sealed
+// between the two, without a wait: a runner the stop had to leave (its test's last row and count
+// wait on a stick that hangs, or the engine did not end in its share) starts no write to the
+// stick after that, so none after the stop has returned (fault KF-0508).
 func (dm *daemon) stopSpeed(until clock.Mono) {
 	if run := dm.speed.run; run != nil {
 		if !dm.bounded(run.Close, dm.left(until, speedCloseBound)) {
@@ -148,6 +166,7 @@ func (dm *daemon) stopSpeed(until clock.Mono) {
 	if st == nil {
 		return
 	}
+	st.Seal()
 	if !dm.bounded(st.Close, dm.left(until, speedCloseBound)) {
 		dm.cutShort(cutSpeedStore)
 	}
@@ -171,8 +190,8 @@ func (dm *daemon) speedDetails() []status.Member {
 	// which a write to the stick holds (DIAG-1 round 2); before the first snapshot the members are
 	// left out
 	if f, tr, ok := dm.storeSnapshot(); ok {
-		add("results_store", f.ResultsStore)
-		add("usage_store", f.UsageStore)
+		add("results_store", dm.durable.placeCode(f.ResultsStore))
+		add("usage_store", dm.durable.placeCode(f.UsageStore))
 		add("usage_reset_at_boot", f.UsageResetAtBoot)
 		add("results_lost_at_restart", f.ResultsLostAtRestart)
 		add("results_bad_lines", f.BadLines)
@@ -194,4 +213,32 @@ func (dm *daemon) storeSnapshot() (speedstore.Facts, speedstore.UsageTrust, bool
 		return speedstore.Facts{}, speedstore.UsageTrust{}, false
 	}
 	return dm.speed.store.Snapshot()
+}
+
+// historyResults serves speed.results from read when it is not nil (the general build's
+// database, samples_general.go): the file store's page gives the store code and the usage, its
+// rows are replaced. A failed read leaves the file store's page.
+func historyResults(h ipc.Handler, read func(int64, int) ([]speedstore.Row, bool, bool)) ipc.Handler {
+	if read == nil {
+		return h
+	}
+	return func(ctx context.Context, req *ipc.Request) (any, error) {
+		out, err := h(ctx, req)
+		page, ok := out.(speedstore.Page)
+		if err != nil || !ok {
+			return out, err
+		}
+		var a speedstore.Args
+		if len(req.Args) > 0 && req.Decode(&a) != nil {
+			return out, err
+		}
+		limit := a.Limit
+		if limit <= 0 || limit > speedstore.MaxPageRows {
+			limit = speedstore.MaxPageRows
+		}
+		if rows, more, got := read(a.AfterID, limit); got {
+			page.Rows, page.More = rows, more
+		}
+		return page, nil
+	}
 }

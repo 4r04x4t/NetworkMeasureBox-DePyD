@@ -1,0 +1,68 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/example-placeholders",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "the example's five [isp] values unchanged together: notice, nothing changed, contract unconfirmed (KF-0295, decision Q2)",
+      "expect": {
+        "output": {
+          "contract_unconfirmed": true,
+          "file": "[isp]\nname = Example Fiber Internet\naccount_id = CUST-104928\ncircuit_id = CKT-FIBER-01\ncontract_down_mbps = 1000\ncontract_up_mbps = 500\n",
+          "issues": [
+            {
+              "code": "isp_example_values",
+              "key": "isp.example_values_confirmed"
+            }
+          ]
+        }
+      },
+      "id": "config.migrate.example-placeholders",
+      "input": {
+        "file": "[isp]\nname = Example Fiber Internet\naccount_id = CUST-104928\ncircuit_id = CKT-FIBER-01\ncontract_down_mbps = 1000\ncontract_up_mbps = 500\n"
+      },
+      "kf": ["KF-0295"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the owner's answer ends the notice",
+      "expect": {
+        "output": {
+          "contract_unconfirmed": false
+        }
+      },
+      "id": "config.migrate.example-placeholders-2",
+      "input": {
+        "file": "[isp]\nname = Example Fiber Internet\naccount_id = CUST-104928\ncircuit_id = CKT-FIBER-01\ncontract_down_mbps = 1000\ncontract_up_mbps = 500\nexample_values_confirmed = true\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "one changed value is no longer the example",
+      "expect": {
+        "output": {
+          "contract_unconfirmed": false
+        }
+      },
+      "id": "config.migrate.example-placeholders-3",
+      "input": {
+        "file": "[isp]\nname = Example Fiber Internet\naccount_id = CUST-104928\ncircuit_id = CKT-FIBER-01\ncontract_down_mbps = 300\ncontract_up_mbps = 500\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

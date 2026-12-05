@@ -62,7 +62,7 @@ type justified struct {
 }
 
 func cmdJustify(o options, out io.Writer) error {
-	l, err := readLists(o.dir)
+	l, err := readListsFor(o.dir, o.t)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func justifyAll(l lists, ev evidence) []justified {
 		case ev.traced[n.name]:
 			j.Kind, j.Detail = "trace", "seen after the first seccomp call"
 		case !inReserve:
-			j.Detail = "in " + allowFile + " but in no trace"
+			j.Detail = "in " + l.T.file(allowFile) + " but in no trace"
 		default:
 			j.Kind, j.Detail = ev.reserveSource(e, n.nr)
 		}

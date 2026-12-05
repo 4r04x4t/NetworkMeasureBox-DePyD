@@ -169,7 +169,11 @@ step_status() {
 	u1=$(skey 1 uptime_s) u2=$(skey 2 uptime_s)
 	{ [[ "$u1" =~ ^[0-9]+$ ]] && [[ "$u2" =~ ^[0-9]+$ ]] && [ "$u2" -gt "$u1" ]; } ||
 		{ echo "uptime_s not growing: '${u1:-none}' then '${u2:-none}'"; bad=1; }
-	[ "$bad" -eq 1 ] || echo "status: ok twice, uptime_s $u1 -> $u2"
+	# M-04b (brief M-04b D1, R2): the guest has no settings file, so the schedule of the speed tests
+	# is off in the jailed daemon: it starts nothing by itself
+	s=$(skey 1 speed_sched_state)
+	[ "$s" = off ] || { echo "speed_sched_state '${s:-none}', expected off (no settings file)"; bad=1; }
+	[ "$bad" -eq 1 ] || echo "status: ok twice, uptime_s $u1 -> $u2, speed_sched_state $s"
 	return "$bad"
 }
 
@@ -293,7 +297,7 @@ settled() {
 # each start after a crash; lastcrash.txt within CRASH_FILE_MAX bytes and starting with the
 # runtime's SIGABRT line; only the daemon's fixed names changed; MemAvailable not falling.
 step_crashloop() {
-	local bad=0 starts lines files stack traces last
+	local bad=0 starts lines files stack traces last logged
 	# the guest's wait for this one command: the loop, the stops, two settles and their reads
 	# (RT-1043b5: with --timeout 300 the runner gave up on it before its rows came)
 	# shellcheck disable=SC2034 # read by guest (qemu-system.sh) through bash's dynamic scope
@@ -315,8 +319,13 @@ step_crashloop() {
 	[ "$starts" -le "$CRASH_MAX_STARTS" ] || { echo "$starts starts (at most $CRASH_MAX_STARTS)"; bad=1; }
 	[ "$lines" -le $((CRASH_LINES_PER_START * (starts + 1))) ] || { echo "$lines log lines (at most $CRASH_LINES_PER_START per start)"; bad=1; }
 	[ -z "$stack" ] || { printf 'lines of nmbd that are neither its JSON nor ujail'"'"'s (the runtime'"'"'s text):\n%s\n' "$(head -5 <<<"$stack")"; bad=1; }
-	{ [ "$traces" -ge $((starts - 1)) ] && [ "$traces" -le "$starts" ]; } ||
-		{ echo "$traces crash_trace lines for $starts starts (one per start after a crash)"; bad=1; }
+	# IMG-1 guest run 1: the loop can end right after procd started the last daemon, whose
+	# "jail: exec-ing" line is read before any line of its own; that start had not yet written its
+	# crash_trace (lastcrash.txt already held the new trace), so the rule counts the starts that
+	# wrote a JSON line, and at most one start may be unlogged
+	logged=$(sed -n 's/^NMB-L .*nmbd\[\([0-9]*\)\]: {.*/\1/p' <<<"$out" | sort -u | grep -c . || true)
+	{ [ "$traces" -ge $((logged - 1)) ] && [ "$traces" -le "$starts" ] && [ "$logged" -ge $((starts - 1)) ]; } ||
+		{ echo "$traces crash_trace lines for $starts starts, $logged of them logged (one per logged start after a crash)"; bad=1; }
 	{ [[ "$last" =~ ^[0-9]+$ ]] && [ "$last" -gt 0 ] && [ "$last" -le "$CRASH_FILE_MAX" ]; } ||
 		{ echo "lastcrash.txt: '${last:-none}' bytes (1 to $CRASH_FILE_MAX)"; bad=1; }
 	[[ "$(krow last_head)" == SIGABRT* ]] || { echo 'lastcrash.txt does not start with the runtime'"'"'s SIGABRT line'; bad=1; }
@@ -402,22 +411,23 @@ step_log() {
 	return "$bad"
 }
 
-# fw_place: reads chain input as nft lists it (stdin) and prints "placed" when the rule line of
+# fw_place: reads chain input as nft lists it (stdin) and prints "placed" when every rule line of
 # FW_RULE_FILE is in it exactly once, after the loopback accept and before the established accept
 # and every zone jump (fw4's chain-prepend place); else what is wrong
 fw_place() {
-	local rule
-	rule=$(grep -v '^[[:space:]]*#' -- "$FW_RULE_FILE" | grep .)
-	awk -v rule="$rule" '
+	local rules
+	rules=$(grep -v '^[[:space:]]*#' -- "$FW_RULE_FILE" | grep .)
+	awk -v rules="$rules" '
+		BEGIN { want = split(rules, r, "\n"); for (i = 1; i <= want; i++) mine[r[i]] = 1 }
 		{ line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line) }
 		line == "iifname \"lo\" accept" || line ~ /^iifname "lo" accept comment / { lo = 1 }
 		line ~ /^ct state established,related accept/ { est = 1 }
 		line ~ / jump input_[a-z0-9_]+( |$)/ { jump = 1 }
-		line == rule { n++; if (!lo || est || jump) bad = 1 }
-		index(line, "nmbd-ports") && line != rule { other++ }
+		line in mine { seen[line]++; if (!lo || est || jump) bad = 1; next }
+		index(line, "nmbd-ports") { other++ }
 		END {
-			if (n != 1) print "the rule is in chain input " n + 0 " times"
-			else if (bad) print "the rule is not between the loopback accept and the established accept"
+			for (l in mine) if (seen[l] != 1) { print "a rule is in chain input " seen[l] + 0 " times"; exit }
+			if (bad) print "a rule is not between the loopback accept and the established accept"
 			else if (other) print "another line names nmbd-ports"
 			else print "placed"
 		}'

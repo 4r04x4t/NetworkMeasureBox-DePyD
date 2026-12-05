@@ -76,7 +76,7 @@ func (b *bed) inFlight(target int) clock.Mono {
 }
 
 func (b *bed) feed(r result.Result) {
-	if ev, ok := b.d.Feed(r); ok {
+	for ev, ok := b.d.Feed(r); ok; ev, ok = b.d.More() {
 		b.events = append(b.events, seen{at: b.now(), ev: ev})
 	}
 }
@@ -93,7 +93,7 @@ func (b *bed) deliver() {
 }
 
 // play runs the rows, one string per target and one letter per tick: A answered, T lost by
-// timeout, U lost unsendable, N not measured, '.' no request at all. The clock stands one
+// timeout, U lost unsendable, N not measured, L answered after 1.4 s, '.' no request at all. The clock stands one
 // interval after the last tick when it returns.
 func (b *bed) play(rows ...string) {
 	b.t.Helper()
@@ -119,6 +119,10 @@ func (b *bed) send(i int, what byte) {
 	case 'T':
 		r.Outcome = result.LostTimeout
 		b.queue = append(b.queue, queued{due: r.TxMono.Add(echoTimeout), r: r})
+		return
+	case 'L': // answered late, 100 ms before the timeout
+		r.Outcome = result.Answered
+		b.queue = append(b.queue, queued{due: r.TxMono.Add(echoTimeout - 100*time.Millisecond), r: r})
 		return
 	case '.':
 		return

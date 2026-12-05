@@ -106,6 +106,12 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 	if got := bodyText(t, routerSource, "startResults"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("func startResults is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
+	// S-01r: startWebPassword is the same Require and refusal, then the login's client.
+	want[0], want[2] = "_, err := sandbox.Require(state)", "return setWebPassword(clear, stdout, stderr)"
+	if got := bodyText(t, routerSource, "startWebPassword"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("func startWebPassword is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+	want[0] = "proof, err := sandbox.Require(state)"
 	// M-04a: startSpeedTest is the same three statements with routerd.SpeedTest.
 	want[2] = "return routerd.SpeedTest(proof, routerd.SpeedDepsCLI{Folder: routerFolder(), Out: stdout, Stderr: stderr, Cancel: cancel})"
 	if got := bodyText(t, routerSource, "startSpeedTest"); !reflect.DeepEqual(got, want) {
@@ -113,11 +119,38 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 	}
 }
 
+// fullSource is the file of the full profile; read in every build, as routerSource.
+const fullSource = "profile_full.go"
+
+// P-10a (REQ-RE-0234, -0235, -0244 in their native form; brief 2.1, B1): the full profile's
+// --daemon, --status, --results, --outages, --speedtest and --web-password are wired exactly as the
+// router's: sandbox.Require on what install returned, the refusal, and then the one routerd
+// entry with the proof and the values internal/fulld builds on the product's places. The
+// places are looked up as an argument of that last statement, so nothing is opened before the
+// proof. --speedtest and --speedtest-cancel are the service's client the same way, and
+// --speedtest-direct (M-17's foreground run) and --web-password come behind the same Require.
+func TestFullStartsAreRequireThenRun(t *testing.T) {
+	require := "proof, err := sandbox.Require(state)"
+	refuse := "if err != nil { return routerd.RefuseStart(clock.New(nil, nil), stderr, err) }"
+	for fn, want := range map[string][]string{
+		"startDaemon":      {require, refuse, "return routerd.Run(proof, fulld.WithSignals(fulld.Deps(fulld.System(), stdout, stderr)))"},
+		"startStatus":      {require, refuse, "return routerd.Status(proof, fulld.StatusDeps(fulld.System(), asJSON, stdout, stderr))"},
+		"startResults":     {require, refuse, "return routerd.Results(proof, fulld.ResultsDeps(fulld.System(), outages, stdout, stderr))"},
+		"startSpeedTest":   {require, refuse, "return routerd.SpeedTest(proof, fulld.SpeedTestDeps(fulld.System(), cancel, stdout, stderr))"},
+		"startSpeedDirect": {"_, err := sandbox.Require(state)", refuse, "return general.Main(stdout, stderr)"},
+		"startWebPassword": {"_, err := sandbox.Require(state)", refuse, "return setWebPassword(fulld.System(), os.Stdin, clear, stdout, stderr)"},
+	} {
+		if got := bodyText(t, fullSource, fn); !reflect.DeepEqual(got, want) {
+			t.Errorf("func %s of %s is\n  %s\nwant exactly\n  %s", fn, fullSource, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+		}
+	}
+}
+
 // B-R03: what cmd/nmbd names of package routerd, and where: Run once (in startDaemon), Status
 // once (in startStatus), RefuseStart once in each, and the types, the signal function and the
 // readers of the machine (boot source, clock sync, memory) that routerDeps, statusDeps,
 // routerFolder and routerPeers hand over.
-// Only the router profile's file imports the package. A second call of Run, or a new name
+// Only the two profiles' files import the package. A second call of Run, or a new name
 // (another way into the daemon), fails here.
 func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 	_, files := parseDir(t)
@@ -126,15 +159,17 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		for sel, n := range namesOfPackage(f, "routerd") {
 			uses[name+" "+sel] += n
 		}
-		if name != routerSource && importsPath(f, "nmb/internal/routerd") {
-			t.Errorf("%s imports nmb/internal/routerd; only %s may", name, routerSource)
+		if name != routerSource && name != fullSource && importsPath(f, "nmb/internal/routerd") {
+			t.Errorf("%s imports nmb/internal/routerd; only %s and %s may", name, routerSource, fullSource)
 		}
 	}
 	want := map[string]int{
-		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 4, routerSource + " Signals": 1,
+		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 5, routerSource + " Signals": 1,
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
-		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
+		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ClockSyncSource": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
+		// RT-BOT-1: the component code of the peer table's third row (uid 373); a constant, no way in.
+		routerSource + " BotComponent": 1,
 		// RT-1043b4: the descriptor move handed into Deps, called by the body behind the proof.
 		routerSource + " RedirectStderr": 1,
 		// M-01: the probe's configuration handed into Deps (routerProbe), read by the body behind
@@ -146,6 +181,19 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " SpeedTest": 1, routerSource + " SpeedDepsCLI": 1, routerSource + " RunDeps": 3,
 		// M-02a: the outage engine's part of the probe's configuration (data and the stick's opener).
 		routerSource + " OutageConfig": 1,
+		// RT-WEB-1: the web server's wiring (the embedded UI and the function that opens TCP 8080),
+		// handed into Deps and used by the body behind the proof.
+		routerSource + " WebDeps": 2, // round 3: the UI loads lazily, no empty WebDeps
+		// P-10a: the full profile's file names the four ways in, each once and behind
+		// sandbox.Require (TestFullStartsAreRequireThenRun), and the refusal; every value they
+		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
+		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
+		fullSource + " CallRoot":    1,  // P-02: updateEntry; N-07: wifiEntry asks the daemon, behind Require
+		fullSource + " RefuseStart": 16, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry; P-09s: addonCheck; TS-INSTALL: --tailscale-key-login; G6: selftest
+		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
+		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
+		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.
+		routerSource + " WebSettings": 2,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -194,15 +242,33 @@ var reviewedFiles = map[string]struct {
 	constraint string
 	imports    []string
 }{
-	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
-	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
+	"main.go": {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
+	// SUPPORT: --donate of the full build, the addresses only (no file, no socket, no root)
+	"donate_full.go": {"!router", []string{"errors", "io", "nmb/internal/donate"}},
+	// M-17: --speedtest runs LibreSpeed (general); P-10a: the daemon body and its clients
+	// (routerd, behind sandbox.Require), their values (fulld), the refusal's clock, and the web
+	// page's login client on standard input (login, os, fmt)
+	"profile_full.go": {"!router", []string{"context", "errors", "fmt", "io", "nmb/internal/addons/check", "nmb/internal/clock", "nmb/internal/fulld", "nmb/internal/routerd",
+		"nmb/internal/sandbox", "nmb/internal/speed/general", "nmb/internal/web/login", "os", "strings"}},
+	// SETTINGS-ALL: the parser of --config-list, --config-get and --config-set (the run is
+	// profile_full.go's startConfig, behind sandbox.Require)
+	"config_full.go": {"!router", []string{"errors", "flag", "fmt", "io", "nmb/internal/fulld", "strings"}},
+	// N-03 part 3: the parser of --mode and --mode-confirm (the run is profile_full.go's
+	// modeEntry, behind sandbox.Require; nmb-netd decides)
+	"mode_full.go": {"!router", []string{"errors", "flag", "io", "nmb/internal/fulld", "strings"}},
+	"wifi_full.go": {"!router", []string{"errors", "strings"}},
+	// P-10a: the --help text of each profile, a constant and nothing else
+	"usage_full.go":   {"!router", nil},
+	"usage_router.go": {"router", nil},
 	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
 	// statefile's kernrand (its nonce: never crypto/rand); SPD-1: speedconf, netx and speedstore;
-	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too)
-	"profile_router.go": {"router", []string{"fmt", "io", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
+	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too);
+	// RT-WEB-1: net for the one net.ListenTCP of the web port (routerWeb) and the embedded UI;
+	// S-01r: the web page's login (routerWeb, setWebPassword)
+	"profile_router.go": {"router", []string{"fmt", "io", "net", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
 		"nmb/internal/netx", "nmb/internal/probe/echo", "nmb/internal/probe/engine", "nmb/internal/probe/sock",
 		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speed/iperf3", "nmb/internal/speed/runner",
-		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "os", "runtime/debug",
+		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "nmb/internal/web/login", "nmb/internal/web/ui", "os", "runtime/debug",
 		"strconv", "strings", "time"}},
 }
 
@@ -341,8 +407,10 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go status", "main.go version"}
-	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
+	wantFlags := []string{"config_full.go config-get", "config_full.go config-list", "config_full.go config-set", "main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go rtr-accept", "main.go rtr-withdraw", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear",
+		"mode_full.go dmz", "mode_full.go lan", "mode_full.go mode", "mode_full.go mode-confirm", "mode_full.go wan"}
+	wantOther := []string{"config_full.go flag.ContinueOnError", "config_full.go flag.Flag", "config_full.go flag.NewFlagSet", "main.go flag.ContinueOnError", "main.go flag.NewFlagSet",
+		"mode_full.go flag.ContinueOnError", "mode_full.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)
 	}

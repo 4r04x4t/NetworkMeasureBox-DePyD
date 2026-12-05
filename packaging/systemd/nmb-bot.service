@@ -1,0 +1,74 @@
+# NetworkMeasureBox Telegram bot, general build (package S-11g). It talks to Telegram over
+# HTTPS and to nmbd over nmbd's control socket only (status.get, speed.results,
+# probe.outages, speed.run_engine, speed.job: nmbd's peer table gives this unit's user the component
+# bot). It holds no capability, writes only its state folder (the chats' languages) and its
+# runtime folder, and listens only on its log-only unix socket (no network port).
+#
+# The token: /etc/nmb/bot-secret is root's, mode 0600 (nmb-bot --set-secret). systemd reads
+# it as root and hands the service a copy in /run/credentials/nmb-bot.service that only this
+# unit's user can read; the bot never sees the original file. Without the file the unit does
+# not start (ConditionPathExists); with a file that has no chat id the bot writes one line and
+# exits 0.
+#
+# Left out, each for a reason:
+#   IPAddressDeny=           the bot must reach api.telegram.org, whose addresses are not fixed.
+#   PrivateNetwork=          the same.
+#   MemoryDenyWriteExecute=  kept on: a Go program maps no writable code.
+[Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper (tiers 1 and 3).
+OnFailure=nmb-maint.service
+Description=NetworkMeasureBox Telegram bot (native, general build)
+After=nmbd.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/nmb/bot-secret
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-bot --daemon
+User=nmb-bot
+Group=nmb-bot
+SupplementaryGroups=nmbd
+LoadCredential=bot-secret:/etc/nmb/bot-secret
+# the chats' own languages (/lang): /var/lib/nmb-bot/languages, this user's, 0600
+StateDirectory=nmb-bot
+StateDirectoryMode=0700
+# its presence tells nmbd's "This box" card that the bot runs (systemd removes it at the stop);
+# it holds log.sock, the bot's log-only socket for nmbd's Logs page (log.get, log.level,
+# log.tail; answered to nmbd's uid only, SO_PEERCRED) and the ring's level file. 0711: nmbd can
+# reach the socket by its name but cannot list the folder.
+RuntimeDirectory=nmb-bot
+RuntimeDirectoryMode=0711
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

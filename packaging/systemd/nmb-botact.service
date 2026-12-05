@@ -1,0 +1,46 @@
+# Root helper of the Telegram bot's page (package BOT-WEB). Fixed only: nmb-bot --set-secret (the
+# token and the plain settings on its standard input, never an argument), nmb-bot --pair and
+# --check, a start, stop or restart of nmb-bot.service, and the bot's own journal for its last
+# warning. It publishes the bot's status and the last result in its own folder (0644) for nmbd,
+# never the token and never a chat id.
+#
+# Why each right:
+#   root                       /etc/nmb/bot-secret is root's 0600; systemctl and the journal.
+#   CAP_DAC_READ_SEARCH        reading nmbd's 0600 token file in nmbd's 0700 folder, the journal.
+#   CAP_DAC_OVERRIDE           deleting that token file at once.
+#   AF_INET, AF_INET6          --pair and --check talk to api.telegram.org, whose addresses are
+#                              not fixed (no IPAddressDeny=, as in nmb-bot.service).
+#   ReadWritePaths=/etc/nmb    --set-secret replaces /etc/nmb/bot-secret; the rest of /etc is
+#                              read-only.
+[Unit]
+Description=NetworkMeasureBox Telegram bot page (root helper)
+After=nmbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nmbd/nmb-botact-apply
+TimeoutStartSec=5min
+UMask=0022
+StateDirectory=nmb-botact
+StateDirectoryMode=0755
+ReadWritePaths=-/etc/nmb
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE

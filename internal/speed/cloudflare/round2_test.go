@@ -1,0 +1,75 @@
+//go:build !router
+
+package cloudflare
+
+import (
+	"strings"
+	"testing"
+
+	"nmb/internal/speed"
+)
+
+// Stall (brief 4.2 stall_timeout): a stream that gets no byte for 5 s is dropped as "stall"
+// and reconnects; the run still measures.
+func TestStallTimeout(t *testing.T) {
+	b := newBed(t)
+	b.step = 50_000_000 // 50 ms
+	b.edge.stall = func(conn, req int) bool { return conn == 2+idleSamples && req == 0 }
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	res := b.run(req)
+	if !strings.Contains(strings.Join(b.logged(), ","), "cloudflare_stream_dropped:stall") {
+		t.Fatalf("no stall drop: %v %s", b.logged(), res.RawJSON)
+	}
+	if res.DownBps == nil && res.Reason != ReasonStreamLoss {
+		t.Fatalf("reason %q", res.Reason)
+	}
+}
+
+// Without the watch a stalled stream would count as covering its window: a stall that
+// starts at once and lasts the whole phase must not give a measured download with 4 streams
+// of which one moved nothing.
+func TestStallNotCovered(t *testing.T) {
+	b := newBed(t)
+	b.edge.stall = func(conn, req int) bool { return conn >= 2+idleSamples }
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	if res := b.run(req); res.DownBps != nil {
+		t.Fatalf("stalled streams measured: %s", res.RawJSON)
+	}
+}
+
+// Brief 4.5: when the remaining budget is below the upload's estimate after a measured
+// download, the upload is not started: partial, cause data_budget_reached.
+func TestUploadSkippedByBudget(t *testing.T) {
+	rate := uint64(100_000_000) // 100 Mbit/s download: upload estimate 105 MB + 1 MiB
+	down := &dirResult{down: true, rate: &rate}
+	for _, c := range []struct {
+		max  uint64
+		fits bool
+	}{{50_000_000, false}, {500_000_000, true}} {
+		r := newRun(&Engine{}, &speed.Request{Budget: speed.Budget{Decided: true, MaxBytes: c.max}}, func() {})
+		r.finDown.Store(10_000_000)
+		if r.uploadFits(down) != c.fits {
+			t.Fatalf("budget %d: fits %v", c.max, !c.fits)
+		}
+	}
+	r := newRun(&Engine{}, &speed.Request{Budget: speed.Budget{Decided: true, MaxBytes: 1}}, func() {})
+	r.budget.Store(false)
+	up := &dirResult{reason: speed.ReasonDataBudget}
+	if got := r.overall(t.Context(), down, up); got != speed.ReasonPartial || r.rec.FailedDirection.Cause != string(speed.ReasonDataBudget) {
+		t.Fatalf("overall %q %+v", got, r.rec.FailedDirection)
+	}
+}
+
+func TestEstimateBytes(t *testing.T) {
+	// 1000/300 Mbit/s: (1.3e9 x 8 x 1.05 / 8) + 4 x 3 x 6 MiB + 1 MiB
+	got := EstimateBytes(1_000_000_000, 300_000_000, 6<<20)
+	want := uint64(1_365_000_000) + 12*(6<<20) + 1<<20
+	if got != want {
+		t.Fatalf("estimate %d want %d", got, want)
+	}
+	if EstimateBytes(^uint64(0), 1, 1) != ^uint64(0) {
+		t.Fatal("no saturation")
+	}
+}

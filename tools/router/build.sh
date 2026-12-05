@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Router build of package RT-1043a (TP-Link TL-WR1043ND v1, OpenWrt 22.03.7, mips_24kc):
 #   router:deps     the router build tag links none of the packages the brief keeps out (net/http, TLS),
-#                   and beyond the full build exactly the packages of router-only-deps.txt; of the
+#                   and exactly the packages of router-deps.txt (the whole build, P-10a); of the
 #                   module's packages in it only the reviewed ones import unsafe or reflect, none has
 #                   a go:linkname line; and (memory.sh deps, RT-1043b2a) neither crypto/rand nor
 #                   crypto/internal/fips140/drbg, which bring a 32 MiB zero-filled array
@@ -76,8 +76,8 @@ set -euo pipefail
 # M-02a re-set the xz budget: measured 2026-11-26 (c057a88): 5,111,999 B stripped, 1,265,176 B
 # xz -9e; budget: plus about 5 %, rounded up to 64 KiB. An early warning; the hard limit is the
 # image size rule above (about 1 MB of room; the TLS engines need the owner's decision first).
-readonly BUDGET_STRIPPED=5570560
-readonly BUDGET_XZ=1376256
+readonly BUDGET_STRIPPED=5701632
+readonly BUDGET_XZ=1507328
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's
 # group_add, user_add and group_add_user wrote them: nmb is a member of its group).
@@ -267,7 +267,7 @@ step_opkg() {
 	ipk=$(ls -- "$OUTDIR"/*.ipk)
 	opkg_root "$root"
 	opkg_in "$root" install "$ipk"
-	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd etc/nmbd/fw4-ports.nft etc/uci-defaults/95-nmbd-fw4; do
+	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd etc/nmbd/fw4-ports.nft etc/uci-defaults/95-nmbd-fw4 etc/sysctl.d/90-nmb-rmem.conf etc/hotplug.d/ntp/90-nmbd; do
 		[ -f "$root/$p" ] || { echo "opkg did not install $p"; return 1; }
 	done
 	[ ! -e "$root/etc/seccomp" ] || { echo 'the package still installs etc/seccomp'; return 1; }

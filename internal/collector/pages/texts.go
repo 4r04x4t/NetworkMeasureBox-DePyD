@@ -1,0 +1,153 @@
+//go:build !router
+
+package pages
+
+import "strings"
+
+// Langs are the 11 languages of the pages (the box UI's), in the order of each text row.
+var langs = [...]string{"en", "hu", "de", "fr", "uk", "ro", "it", "es", "pt", "pt-br", "zh"}
+
+// langNames are the language menu's entries, each in its own language.
+var langNames = [...]string{"English", "Magyar", "Deutsch", "Français", "Українська", "Română", "Italiano",
+	"Español", "Português", "Português (Brasil)", "中文"}
+
+// key is one visible text; the pages use keys only, never a text as data.
+type key int
+
+const (
+	kTitle key = iota
+	kSearch
+	kPlaceholder
+	kBox
+	kName
+	kCase
+	kISP
+	kCustomer
+	kLastSeen
+	kVersion
+	kNone
+	kBack
+	kTests
+	kRecent
+	kCSV
+	kTime
+	kEngine
+	kDown
+	kUp
+	kServer
+	kStatus
+	kAll
+	kWithResult
+	kWithout
+	kFrom
+	kUntil
+	kFilter
+	kChart
+	kNoRows
+	kLogin
+	kNoPassword
+	kBusy
+	kLocked
+	kNotFound
+	kLanguage
+	kShown
+	numKeys
+)
+
+// texts holds every key in the 11 languages (the order of langs). Units, "Ping", "CSV" and
+// "ISP" stay as they are.
+var texts = [numKeys][len(langs)]string{
+	kTitle:       {"Measurement collector", "Mérésgyűjtő", "Messwert-Sammler", "Collecteur de mesures", "Збирач вимірювань", "Colector de măsurători", "Raccoglitore di misure", "Recopilador de mediciones", "Coletor de medições", "Coletor de medições", "测量收集器"},
+	kSearch:      {"Search", "Keresés", "Suchen", "Rechercher", "Пошук", "Caută", "Cerca", "Buscar", "Pesquisar", "Pesquisar", "搜索"},
+	kPlaceholder: {"Box ID, name, case number, customer number or ISP", "Doboz-ID, név, ügyszám, ügyfélszám vagy szolgáltató", "Box-ID, Name, Fallnummer, Kundennummer oder Anbieter", "ID du boîtier, nom, numéro de dossier, numéro client ou FAI", "ID пристрою, назва, номер справи, номер клієнта або провайдер", "ID cutie, nume, număr de caz, număr de client sau furnizor", "ID box, nome, numero pratica, numero cliente o provider", "ID de la caja, nombre, número de caso, número de cliente o proveedor", "ID da caixa, nome, número do processo, número de cliente ou operador", "ID da caixa, nome, número do chamado, número de cliente ou provedor", "设备 ID、名称、工单号、客户号或运营商"},
+	kBox:         {"Box", "Doboz", "Box", "Boîtier", "Пристрій", "Cutie", "Box", "Caja", "Caixa", "Caixa", "设备"},
+	kName:        {"Name", "Név", "Name", "Nom", "Назва", "Nume", "Nome", "Nombre", "Nome", "Nome", "名称"},
+	kCase:        {"Case", "Ügyszám", "Fall", "Dossier", "Справа", "Caz", "Pratica", "Caso", "Processo", "Chamado", "工单"},
+	kISP:         {"ISP", "Szolgáltató", "Anbieter", "FAI", "Провайдер", "Furnizor", "Provider", "Proveedor", "Operador", "Provedor", "运营商"},
+	kCustomer:    {"Customer no.", "Ügyfélszám", "Kundennr.", "N° client", "Номер клієнта", "Nr. client", "N. cliente", "N.º de cliente", "N.º de cliente", "Nº do cliente", "客户号"},
+	kLastSeen:    {"Last upload", "Utolsó küldés", "Letzter Upload", "Dernier envoi", "Останнє надсилання", "Ultima trimitere", "Ultimo invio", "Último envío", "Último envio", "Último envio", "最近上传"},
+	kVersion:     {"Version", "Verzió", "Version", "Version", "Версія", "Versiune", "Versione", "Versión", "Versão", "Versão", "版本"},
+	kNone:        {"No box found.", "Nincs találat.", "Keine Box gefunden.", "Aucun boîtier trouvé.", "Пристроїв не знайдено.", "Nicio cutie găsită.", "Nessun box trovato.", "No se encontró ninguna caja.", "Nenhuma caixa encontrada.", "Nenhuma caixa encontrada.", "未找到设备。"},
+	kBack:        {"All boxes", "Minden doboz", "Alle Boxen", "Tous les boîtiers", "Усі пристрої", "Toate cutiile", "Tutti i box", "Todas las cajas", "Todas as caixas", "Todas as caixas", "所有设备"},
+	kTests:       {"Speed tests", "Sebességmérések", "Geschwindigkeitstests", "Tests de débit", "Тести швидкості", "Teste de viteză", "Test di velocità", "Pruebas de velocidad", "Testes de velocidade", "Testes de velocidade", "测速"},
+	kRecent:      {"Latest speed tests", "Legutóbbi sebességmérések", "Neueste Geschwindigkeitstests", "Derniers tests de débit", "Останні тести швидкості", "Cele mai recente teste de viteză", "Ultimi test di velocità", "Últimas pruebas de velocidad", "Últimos testes de velocidade", "Últimos testes de velocidade", "最近的测速"},
+	kCSV:         {"Download all speed tests (CSV)", "Az összes sebességmérés letöltése (CSV)", "Alle Geschwindigkeitstests herunterladen (CSV)", "Télécharger tous les tests de débit (CSV)", "Завантажити всі тести швидкості (CSV)", "Descarcă toate testele de viteză (CSV)", "Scarica tutti i test di velocità (CSV)", "Descargar todas las pruebas de velocidad (CSV)", "Transferir todos os testes de velocidade (CSV)", "Baixar todos os testes de velocidade (CSV)", "下载全部测速结果 (CSV)"},
+	kTime:        {"Time", "Idő", "Zeit", "Heure", "Час", "Ora", "Ora", "Hora", "Hora", "Horário", "时间"},
+	kEngine:      {"Engine", "Motor", "Engine", "Moteur", "Рушій", "Motor", "Motore", "Motor", "Motor", "Mecanismo", "测速引擎"},
+	kDown:        {"Download", "Letöltés", "Download", "Téléchargement", "Завантаження", "Descărcare", "Download", "Descarga", "Transferência", "Download", "下载"},
+	kUp:          {"Upload", "Feltöltés", "Upload", "Envoi", "Вивантаження", "Încărcare", "Upload", "Subida", "Envio", "Upload", "上传"},
+	kServer:      {"Server", "Szerver", "Server", "Serveur", "Сервер", "Server", "Server", "Servidor", "Servidor", "Servidor", "服务器"},
+	kStatus:      {"Status", "Állapot", "Status", "État", "Стан", "Stare", "Stato", "Estado", "Estado", "Status", "状态"},
+	kAll:         {"All", "Mind", "Alle", "Tous", "Усі", "Toate", "Tutti", "Todas", "Todos", "Todos", "全部"},
+	kWithResult:  {"With result", "Eredménnyel", "Mit Ergebnis", "Avec résultat", "З результатом", "Cu rezultat", "Con risultato", "Con resultado", "Com resultado", "Com resultado", "有结果"},
+	kWithout:     {"Without result", "Eredmény nélkül", "Ohne Ergebnis", "Sans résultat", "Без результату", "Fără rezultat", "Senza risultato", "Sin resultado", "Sem resultado", "Sem resultado", "无结果"},
+	kFrom:        {"From", "Ettől", "Von", "Du", "Від", "De la", "Dal", "Desde", "De", "De", "从"},
+	kUntil:       {"Until", "Eddig", "Bis", "Au", "До", "Până la", "Al", "Hasta", "Até", "Até", "到"},
+	kFilter:      {"Filter", "Szűrés", "Filtern", "Filtrer", "Фільтрувати", "Filtrează", "Filtra", "Filtrar", "Filtrar", "Filtrar", "筛选"},
+	kChart:       {"Download and upload (Mbit/s)", "Letöltés és feltöltés (Mbit/s)", "Download und Upload (Mbit/s)", "Téléchargement et envoi (Mbit/s)", "Завантаження і вивантаження (Мбіт/с)", "Descărcare și încărcare (Mbit/s)", "Download e upload (Mbit/s)", "Descarga y subida (Mbit/s)", "Transferência e envio (Mbit/s)", "Download e upload (Mbit/s)", "下载和上传 (Mbit/s)"},
+	kNoRows:      {"No speed test matches.", "Nincs megfelelő sebességmérés.", "Kein Geschwindigkeitstest passt.", "Aucun test de débit ne correspond.", "Немає відповідних тестів швидкості.", "Niciun test de viteză nu corespunde.", "Nessun test di velocità corrisponde.", "Ninguna prueba de velocidad coincide.", "Nenhum teste de velocidade corresponde.", "Nenhum teste de velocidade corresponde.", "没有匹配的测速。"},
+	kLogin:       {"Login required.", "Bejelentkezés szükséges.", "Anmeldung erforderlich.", "Connexion requise.", "Потрібен вхід.", "Autentificare necesară.", "Accesso richiesto.", "Se requiere iniciar sesión.", "É necessário iniciar sessão.", "É necessário fazer login.", "需要登录。"},
+	kNoPassword:  {"No admin password is set. Run: nmb-collector set-password", "Nincs admin jelszó beállítva. Futtasd: nmb-collector set-password", "Kein Admin-Passwort gesetzt. Ausführen: nmb-collector set-password", "Aucun mot de passe admin défini. Lancez : nmb-collector set-password", "Пароль адміністратора не задано. Виконайте: nmb-collector set-password", "Nu este setată nicio parolă de administrator. Rulați: nmb-collector set-password", "Nessuna password admin impostata. Esegui: nmb-collector set-password", "No hay contraseña de administrador. Ejecute: nmb-collector set-password", "Não há palavra-passe de administrador. Execute: nmb-collector set-password", "Nenhuma senha de administrador definida. Execute: nmb-collector set-password", "未设置管理员密码。请运行：nmb-collector set-password"},
+	kBusy:        {"Busy, try again shortly.", "Foglalt, próbáld újra kicsit később.", "Ausgelastet, bitte gleich erneut versuchen.", "Occupé, réessayez dans un instant.", "Зайнято, спробуйте трохи згодом.", "Ocupat, încercați din nou în curând.", "Occupato, riprova tra poco.", "Ocupado, inténtelo de nuevo en breve.", "Ocupado, tente novamente daqui a pouco.", "Ocupado, tente novamente em instantes.", "繁忙，请稍后重试。"},
+	kLocked:      {"Too many failed logins. Try again later.", "Túl sok sikertelen bejelentkezés. Próbáld újra később.", "Zu viele fehlgeschlagene Anmeldungen. Später erneut versuchen.", "Trop de connexions échouées. Réessayez plus tard.", "Забагато невдалих спроб входу. Спробуйте пізніше.", "Prea multe autentificări eșuate. Încercați mai târziu.", "Troppi accessi non riusciti. Riprova più tardi.", "Demasiados inicios de sesión fallidos. Inténtelo más tarde.", "Demasiadas tentativas de início de sessão falhadas. Tente mais tarde.", "Muitas tentativas de login falharam. Tente mais tarde.", "登录失败次数过多，请稍后再试。"},
+	kNotFound:    {"Not found.", "Nem található.", "Nicht gefunden.", "Introuvable.", "Не знайдено.", "Nu a fost găsit.", "Non trovato.", "No encontrado.", "Não encontrado.", "Não encontrado.", "未找到。"},
+	kLanguage:    {"Language", "Nyelv", "Sprache", "Langue", "Мова", "Limbă", "Lingua", "Idioma", "Idioma", "Idioma", "语言"},
+	kShown:       {"{n} shown, newest first", "{n} látható, a legújabb elöl", "{n} angezeigt, neueste zuerst", "{n} affichés, les plus récents d'abord", "Показано {n}, найновіші першими", "{n} afișate, cele mai noi primele", "{n} mostrati, i più recenti per primi", "{n} mostradas, las más recientes primero", "{n} mostrados, os mais recentes primeiro", "{n} exibidos, os mais recentes primeiro", "显示 {n} 条，最新的在前"},
+}
+
+// lang is one of the 11 languages by index.
+type lang int
+
+func (l lang) code() string { return langs[l] }
+
+func (l lang) t(k key) string { return texts[k][l] }
+
+// pickLang takes ?lang= when it names one of the languages, else the first of Accept-Language
+// that does, else English.
+func pickLang(query string, accept string) lang {
+	if l, ok := langOf(query); ok {
+		return l
+	}
+	for _, part := range strings.Split(accept, ",") {
+		tag, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		tag = strings.ToLower(tag)
+		if l, ok := langOf(tag); ok {
+			return l
+		}
+		if base, _, found := strings.Cut(tag, "-"); found {
+			if l, ok := langOf(base); ok {
+				return l
+			}
+		}
+	}
+	return 0
+}
+
+func langOf(code string) (lang, bool) {
+	for i, c := range langs {
+		if c == code {
+			return lang(i), true
+		}
+	}
+	return 0, false
+}
+
+// keyNames are the names the templates use for the keys.
+var keyNames = [numKeys]string{kTitle: "title", kSearch: "search", kPlaceholder: "placeholder", kBox: "box",
+	kName: "name", kCase: "case", kISP: "isp", kCustomer: "customer", kLastSeen: "last_seen", kVersion: "version",
+	kNone: "none", kBack: "back", kTests: "tests", kRecent: "recent", kCSV: "csv", kTime: "time", kEngine: "engine",
+	kDown: "down", kUp: "up", kServer: "server", kStatus: "status", kAll: "all", kWithResult: "with_result",
+	kWithout: "without", kFrom: "from", kUntil: "until", kFilter: "filter", kChart: "chart", kNoRows: "no_rows",
+	kLogin: "login", kNoPassword: "no_password", kBusy: "busy", kLocked: "locked", kNotFound: "not_found",
+	kLanguage: "language", kShown: "shown"}
+
+// byName is the text of a template's key name in l; an unknown name is a programming error and
+// shows as the name itself (TestTemplatesUseKnownKeys finds it).
+func (l lang) byName(name string) string {
+	for k, n := range keyNames {
+		if n == name {
+			return texts[k][l]
+		}
+	}
+	return name
+}

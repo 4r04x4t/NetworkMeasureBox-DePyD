@@ -268,9 +268,12 @@ func forbiddenImport(path string) bool {
 // SPD-1 adds the speed.results verb of the server (speed.go) and its client (resultscli.go).
 // M-04a adds the runner's verbs on the server (speedrun.go) and the speed test client (speedcli.go).
 var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.go": true, "statuscli.go": true,
-	"speed.go": true, "resultscli.go": true, "speedrun.go": true, "speedcli.go": true,
+	"speed.go": true, "resultscli.go": true, "callroot_general.go": true, // P-02: the update CLI's one call
+	"speedrun.go": true, "speedcli.go": true,
 	// M-02a: the verb probe.outages (root only) is declared beside the list it serves
-	"outage.go": true}
+	"outage.go": true,
+	// S-11g: the callers of the bot's verbs (the general build opens five, the router none)
+	"botverbs_general.go": true, "botverbs_router.go": true}
 
 // forbiddenCall: a socket, process or namespace call of package syscall or os.
 func forbiddenCall(n ast.Node) string {
@@ -290,6 +293,9 @@ func forbiddenCall(n ast.Node) string {
 // function of ProbeConfig. That no other kind of socket can be made is the filter's rule
 // (AF_UNIX, or AF_INET SOCK_DGRAM IPPROTO_ICMP: TestMipsStatusRules, TestMipsEchoSocketRules in
 // internal/sandbox).
+// RT-WEB-1: the web page's TCP listener is opened by the profile in cmd/nmbd and reaches this
+// package only as the Listen function of WebDeps (a lite.Listener); the server that reads it is
+// internal/web/lite. This package still names no socket call and does not import net.
 func TestNoNetworkAndNoProcess(t *testing.T) {
 	importers := map[string]bool{}
 	for name, f := range productFiles(t) {

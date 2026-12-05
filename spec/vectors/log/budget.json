@@ -1,0 +1,324 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "log",
+  "desc": "The rotation budget of F-04c 3.6.5 and brief C-03 3.5.3 (O-F04-327), shared with P-11 and C-08; integer arithmetic only. python_wrong marks a case where Python's fit_rotation gives another answer.",
+  "format": 1,
+  "op": "budget",
+  "vectors": [
+    {
+      "desc": "16 MiB shared by 12 writers: 279,620 bytes with 1 copy",
+      "expect": {
+        "output": {
+          "backups": 1,
+          "enabled": true,
+          "file_bytes": 279620
+        }
+      },
+      "id": "log.budget.16mib-12-writers",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 16777216,
+        "fs_known": true,
+        "max_bytes": 5242880,
+        "share_pct": 40,
+        "writers": 12
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RE-0039", "REQ-CL-0246"]
+    },
+    {
+      "desc": "the installer's 2 MiB × 2 fits 48 MiB (REQ-TS-0273)",
+      "expect": {
+        "output": {
+          "backups": 2,
+          "enabled": true,
+          "file_bytes": 2097152
+        }
+      },
+      "id": "log.budget.2mib-x2",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 50331648,
+        "fs_known": true,
+        "max_bytes": 2097152,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-TS-0273", "REQ-CL-0067"]
+    },
+    {
+      "desc": "2 MiB × 2 on an 8 MiB file system with 2 writers: 2 copies of 559,240 bytes",
+      "expect": {
+        "output": {
+          "backups": 2,
+          "enabled": true,
+          "file_bytes": 559240
+        }
+      },
+      "id": "log.budget.2mib-x2-small",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 8388608,
+        "fs_known": true,
+        "max_bytes": 2097152,
+        "share_pct": 40,
+        "writers": 2
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-TS-0273"]
+    },
+    {
+      "desc": "4 MiB shared by 12 writers: below one 256 KiB file, the file sink is off",
+      "expect": {
+        "output": {
+          "enabled": false,
+          "off": "too_small"
+        }
+      },
+      "id": "log.budget.4mib-12-writers",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 4194304,
+        "fs_known": true,
+        "max_bytes": 5242880,
+        "share_pct": 40,
+        "writers": 12
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0246", "KF-0140"]
+    },
+    {
+      "desc": "one byte less than the floor: off",
+      "expect": {
+        "output": {
+          "enabled": false,
+          "off": "too_small"
+        }
+      },
+      "id": "log.budget.below-floor",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 655359,
+        "fs_known": true,
+        "max_bytes": 5242880,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0255"]
+    },
+    {
+      "desc": "the mixed state's share of 20 %: 2 copies of 3,355,443 bytes",
+      "expect": {
+        "output": {
+          "backups": 2,
+          "enabled": true,
+          "file_bytes": 3355443
+        }
+      },
+      "id": "log.budget.mixed-20pct",
+      "input": {
+        "backups": 5,
+        "fs_bytes": 50331648,
+        "fs_known": true,
+        "max_bytes": 10485760,
+        "share_pct": 20,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0255"]
+    },
+    {
+      "desc": "backup_count 0 that does not fit: one file at most max_bytes",
+      "expect": {
+        "output": {
+          "backups": 0,
+          "enabled": true,
+          "file_bytes": 20132659
+        }
+      },
+      "id": "log.budget.no-backups",
+      "input": {
+        "backups": 0,
+        "fs_bytes": 50331648,
+        "fs_known": true,
+        "max_bytes": 33554432,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0255"]
+    },
+    {
+      "desc": "one file of exactly 256 KiB is the floor: 40 % of 640 KiB",
+      "expect": {
+        "output": {
+          "backups": 0,
+          "enabled": true,
+          "file_bytes": 262144
+        }
+      },
+      "id": "log.budget.one-file-floor",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 655360,
+        "fs_known": true,
+        "max_bytes": 5242880,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0255"]
+    },
+    {
+      "desc": "Python's case (tests/test_log_budget.py@ad3758c:19-23): 48 MiB, 10 MiB × 5 shrink to 2 copies; the size is int(48 MiB × 0.4) / 3 (devlog.py@ad3758c:217, 227-228)",
+      "expect": {
+        "output": {
+          "backups": 2,
+          "enabled": true,
+          "file_bytes": 6710886
+        }
+      },
+      "id": "log.budget.python-48mib-10x5",
+      "input": {
+        "backups": 5,
+        "fs_bytes": 50331648,
+        "fs_known": true,
+        "max_bytes": 10485760,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "same",
+        "ref": "Python tests/test_log_budget.py@ad3758c:19-23",
+        "source": "golden"
+      },
+      "req": ["REQ-CL-0255", "REQ-TS-0088", "KF-0140"]
+    },
+    {
+      "desc": "the defaults fit 48 MiB as they are (test_log_budget.py@ad3758c:25-27)",
+      "expect": {
+        "output": {
+          "backups": 2,
+          "enabled": true,
+          "file_bytes": 5242880
+        }
+      },
+      "id": "log.budget.python-48mib-5x2",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 50331648,
+        "fs_known": true,
+        "max_bytes": 5242880,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "same",
+        "ref": "Python tests/test_log_budget.py@ad3758c:25-27",
+        "source": "golden"
+      },
+      "req": ["REQ-CL-0248", "REQ-CL-0255"]
+    },
+    {
+      "desc": "size unknown: off with fs_unknown; Python keeps (1000, 3) (test_log_budget.py@ad3758c:29-31, PF-32)",
+      "expect": {
+        "output": {
+          "enabled": false,
+          "off": "fs_unknown"
+        }
+      },
+      "id": "log.budget.unknown",
+      "input": {
+        "backups": 3,
+        "fs_bytes": 0,
+        "fs_known": false,
+        "max_bytes": 1000,
+        "share_pct": 40,
+        "writers": 1
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives {\"backups\":3,\"max_bytes\":1000}: PF-32: the configured rotation is kept when the size is unknown",
+        "ref": "Python tests/test_log_budget.py@ad3758c:29-31",
+        "source": "golden"
+      },
+      "req": ["REQ-PP-0153", "KF-0140"]
+    },
+    {
+      "desc": "writers = 0 is a wiring error: off with fs_unknown",
+      "expect": {
+        "output": {
+          "enabled": false,
+          "off": "fs_unknown"
+        }
+      },
+      "id": "log.budget.zero-writers",
+      "input": {
+        "backups": 2,
+        "fs_bytes": 50331648,
+        "fs_known": true,
+        "max_bytes": 5242880,
+        "share_pct": 40,
+        "writers": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-CL-0255", "REQ-TS-0088", "KF-0140"]
+    }
+  ]
+}

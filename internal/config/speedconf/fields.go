@@ -17,7 +17,7 @@ func wantedSections() map[string]bool {
 //
 //nmb:allow-long one line per key
 func fieldTable(connectionTypes []string) []field {
-	return []field{
+	return append([]field{
 		boolField("iperf.enabled", func(s *Settings) *bool { return &s.Iperf.Enabled }),
 		boolField("iperf.automated_enabled", func(s *Settings) *bool { return &s.Iperf.AutomatedEnabled }),
 		boolField("iperf.reverse", func(s *Settings) *bool { return &s.Iperf.Reverse }),
@@ -37,6 +37,9 @@ func fieldTable(connectionTypes []string) []field {
 		intField("speedtest.fastcom_interval_min", func(s *Settings) *int64 { return &s.Speedtest.FastcomIntervalMin }),
 		intField("speedtest.rtr_interval_min", func(s *Settings) *int64 { return &s.Speedtest.RTRIntervalMin }),
 		{name: "speedtest.daily_data_limit_mb", apply: applyDailyLimit},
+		enumField("speedtest.schedule_mode", func(s *Settings, w string) { s.Speedtest.ScheduleMode = schema.SpeedtestScheduleMode(w) }),
+		{name: "speedtest.schedule_quiet", apply: applyQuiet},
+		intField("speedtest.schedule_jitter_pct", func(s *Settings) *int64 { return &s.Speedtest.ScheduleJitterPct }),
 		enumField("data_cap.period", func(s *Settings, w string) { s.DataCap.Period = schema.DataCapPeriod(w) }),
 		intField("data_cap.reset_day", func(s *Settings) *int64 { return &s.DataCap.ResetDay }),
 		optField("data_cap.wired_mb", func(s *Settings) *schema.OptInt { return &s.DataCap.WiredMB }),
@@ -49,7 +52,7 @@ func fieldTable(connectionTypes []string) []field {
 		enumField("data_cap.decision_lag", func(s *Settings, w string) { s.DataCap.DecisionLAG = w }),
 		{name: "data_cap.by_type", apply: byTypeApply(connectionTypes)},
 		enumField("isp.connection_type", func(s *Settings, w string) { s.ISP.ConnectionType = w }),
-	}
+	}, libreSpeedFields()...)
 }
 
 func boolField(name string, at func(*Settings) *bool) field {
@@ -142,6 +145,18 @@ func applyDailyLimit(s *Settings, text string, k schema.Key) (int, error) {
 	v, err := parseFloat(text, k)
 	if err == nil {
 		s.Speedtest.DailyDataLimitMB = v
+	}
+	return 0, err
+}
+
+// applyQuiet takes the quiet window of the schedule (brief M-04b R1, R9); "" is no window.
+func applyQuiet(s *Settings, text string, k schema.Key) (int, error) {
+	if k.MaxLen > 0 && len(text) > k.MaxLen {
+		return 0, codeLong
+	}
+	w, err := ParseWindow(text)
+	if err == nil {
+		s.Speedtest.ScheduleQuiet = w
 	}
 	return 0, err
 }

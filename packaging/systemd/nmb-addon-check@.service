@@ -1,0 +1,56 @@
+# One run of the add-on checker (package P-09s; brief P-09 5.2): `nmbd --addon-check` reads one
+# theme file from the connection and writes the verdict back. It is the only code that parses
+# an add-on file, so it holds nothing: no user of its own (DynamicUser), no network, no
+# capability, no file it may open, no write anywhere, a CPU second budget, 64 MiB of memory,
+# 5 s of life and no core file. nmbd's own seccomp filter is on as well (no exec, no fork), and
+# the call filter below refuses opening files and making sockets on top of it.
+[Unit]
+Description=NetworkMeasureBox add-on checker (one file)
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/nmbd --addon-check
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+Environment=GOMAXPROCS=1
+UnsetEnvironment=LANG LC_ALL TZ
+WorkingDirectory=/
+DynamicUser=yes
+PrivateUsers=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=~open openat openat2 creat socket socketpair connect bind listen accept accept4 ptrace process_vm_readv process_vm_writev mkdir mkdirat unlink unlinkat rename renameat renameat2 link linkat symlink symlinkat truncate ftruncate
+UMask=0777
+LimitCPU=2
+LimitNOFILE=16
+LimitFSIZE=0
+LimitCORE=0
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=16
+RuntimeMaxSec=5

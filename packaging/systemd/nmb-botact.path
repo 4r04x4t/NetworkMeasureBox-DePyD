@@ -1,0 +1,12 @@
+# The Telegram bot's page (package BOT-WEB): nmbd writes its request file; this unit starts the
+# root helper. The helper reads the file (and a token file beside it) as untrusted input, deletes
+# the token file at once and does only the fixed nmb-bot verbs and a start or stop of the bot.
+[Unit]
+Description=NetworkMeasureBox Telegram bot page watch
+
+[Path]
+PathChanged=/var/lib/nmbd/botact/want
+Unit=nmb-botact.service
+
+[Install]
+WantedBy=multi-user.target

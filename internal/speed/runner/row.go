@@ -60,10 +60,16 @@ func statusOf(res speed.Result, o budget.Origin) (status string, reason speed.Re
 
 // storeResult stores the row of an engine run that its context did not end.
 func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
+	if res.NoRow {
+		r.noRow(j, res.Reason, b.host)
+		return
+	}
 	status, reason, store := statusOf(res, j.origin)
+	store = store || r.keepRow(j)
 	row := r.baseRow(j, b, status, reason)
 	if status != statusSkipped {
 		engineValues(&row, res, u != nil && u.ran)
+		r.rowExtras(&row, res, j)
 	}
 	if status == statusError && reason != speed.ReasonPartial {
 		clearMeasured(&row)
@@ -73,7 +79,7 @@ func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
 		l.cpuLimited = &res.CPU.Limited
 	}
 	l.budgetAfter = budgetAfterWindow(res.RawJSON)
-	sum := RowSummary{Engine: engineCode, ServerHost: b.host, Status: status, ReasonCode: string(reason),
+	sum := RowSummary{Engine: r.codeOf(j), ServerHost: b.host, Status: status, ReasonCode: string(reason),
 		DownBps: row.DownBps, UpBps: row.UpBps, CPULimited: l.cpuLimited}
 	if u != nil {
 		n := int64(min(u.counted, math.MaxInt64)) // #nosec G115 -- bounded
@@ -92,7 +98,7 @@ func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
 // measured value, no bytes, whatever the engine returned.
 func (r *Runner) abortRow(j *job, host string, ts int64, m0 clock.Mono, reason speed.Reason, u *usageRun) {
 	row := r.baseRow(j, rowBase{host: host, ts: ts, m0: m0}, statusSkipped, reason)
-	sum := RowSummary{Engine: engineCode, ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
+	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
 	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, u, false))
 	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusSkipped, reason: reason})
 }
@@ -103,7 +109,7 @@ func (r *Runner) skipRow(j *job, host string, reason speed.Reason) {
 	ts := r.o.Clock.Wall().UnixMilli()
 	row := r.baseRow(j, rowBase{host: host, ts: ts}, statusSkipped, reason)
 	row.DurationMs = nil
-	sum := RowSummary{Engine: engineCode, ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
+	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
 	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, nil, false))
 	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusSkipped, reason: reason})
 }
@@ -111,14 +117,14 @@ func (r *Runner) skipRow(j *job, host string, reason speed.Reason) {
 // noRow records a reason that writes no row (M-04 3.6.4): the job's summary and the status only.
 func (r *Runner) noRow(j *job, reason speed.Reason, host string) {
 	ts := r.o.Clock.Wall().UnixMilli()
-	r.addRow(j, RowSummary{Engine: engineCode, ServerHost: host, Status: statusNotRun, ReasonCode: string(reason)},
+	r.addRow(j, RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusNotRun, ReasonCode: string(reason)},
 		lastResult{known: true, ts: ts, status: statusNotRun, reason: reason})
 }
 
 // baseRow is the runner's columns of a row (M-04 3.6.5, brief M-04a R7, R14).
 func (r *Runner) baseRow(j *job, b rowBase, status string, reason speed.Reason) speedstore.Row {
 	trig, _ := triggerOf(j.origin)
-	row := speedstore.Row{TS: b.ts, Trigger: trig, Status: status, Engine: engineCode}
+	row := speedstore.Row{TS: b.ts, Trigger: trig, Status: status, Engine: r.codeOf(j)}
 	cycle := j.cycleTS
 	if cycle == 0 || cycle > b.ts {
 		cycle = b.ts
@@ -138,8 +144,8 @@ func (r *Runner) baseRow(j *job, b rowBase, status string, reason speed.Reason) 
 	if r.o.NMBVersion != "" {
 		row.NMBVersion = ptr(r.o.NMBVersion)
 	}
-	if r.o.EngineVersion != "" {
-		row.EngineVersion = ptr(r.o.EngineVersion)
+	if v := r.versionOf(j); v != "" {
+		row.EngineVersion = ptr(v)
 	}
 	return row
 }

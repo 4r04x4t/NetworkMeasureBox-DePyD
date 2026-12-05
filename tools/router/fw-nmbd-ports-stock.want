@@ -64,9 +64,9 @@ in eth0.2 tcp/5201 from 192.168/16: closed
 in eth0.2 tcp/5201 from public-v6: closed
 in eth0.2 tcp/5201 from link-local-v6: closed
 in eth0.2 tcp/8080 from public-v4: closed
-in eth0.2 tcp/8080 from 192.168/16: closed
+in eth0.2 tcp/8080 from 192.168/16: open
 in eth0.2 tcp/8080 from public-v6: closed
-in eth0.2 tcp/8080 from link-local-v6: closed
+in eth0.2 tcp/8080 from link-local-v6: open
 in eth0.2 tcp/8443 from public-v4: closed
 in eth0.2 tcp/8443 from 192.168/16: closed
 in eth0.2 tcp/8443 from public-v6: closed
@@ -118,9 +118,9 @@ in wlan0 tcp/5201 from 192.168/16: closed
 in wlan0 tcp/5201 from public-v6: closed
 in wlan0 tcp/5201 from link-local-v6: closed
 in wlan0 tcp/8080 from public-v4: closed
-in wlan0 tcp/8080 from 192.168/16: closed
+in wlan0 tcp/8080 from 192.168/16: open
 in wlan0 tcp/8080 from public-v6: closed
-in wlan0 tcp/8080 from link-local-v6: closed
+in wlan0 tcp/8080 from link-local-v6: open
 in wlan0 tcp/8443 from public-v4: closed
 in wlan0 tcp/8443 from 192.168/16: closed
 in wlan0 tcp/8443 from public-v6: closed
@@ -172,9 +172,9 @@ in mob0 tcp/5201 from 192.168/16: closed
 in mob0 tcp/5201 from public-v6: closed
 in mob0 tcp/5201 from link-local-v6: closed
 in mob0 tcp/8080 from public-v4: closed
-in mob0 tcp/8080 from 192.168/16: closed
+in mob0 tcp/8080 from 192.168/16: open
 in mob0 tcp/8080 from public-v6: closed
-in mob0 tcp/8080 from link-local-v6: closed
+in mob0 tcp/8080 from link-local-v6: open
 in mob0 tcp/8443 from public-v4: closed
 in mob0 tcp/8443 from 192.168/16: closed
 in mob0 tcp/8443 from public-v6: closed

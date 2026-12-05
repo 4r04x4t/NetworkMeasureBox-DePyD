@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+h1 { font-size: 1.4rem; }
+a { color: #38bdf8; }
+li { margin: .75rem 0; }
+.note { color: #94a3b8; font-size: .9rem; margin-top: 1.5rem; }
+.donate { border-top: 1px solid #334155; padding-top: .75rem; }
+.donate code { word-break: break-all; user-select: all; }
+</style>
+</head>
+<body>
+<h1>{{.Title}}</h1>
+<p>{{.Intro}}</p>
+<ul>
+{{range .Links}}<li><a href="{{.Href}}" download>{{.Text}}</a></li>
+{{end}}</ul>
+<p class="note">{{.Note}}</p>
+<footer class="note donate">
+<p>&#10084;&#65039; {{.DonateTitle}}</p>
+<p>{{.DonateText}}</p>
+{{range .Donate}}<p>{{.Network}}: <code>{{.Address}}</code></p>
+{{end}}</footer>
+</body>
+</html>

@@ -1,0 +1,55 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/mode-kept",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "a Python mode word loads as is and the start writes nothing (REQ-CL-0049)",
+      "expect": {
+        "output": {
+          "file": "[network]\nmode = mode_a\n",
+          "values": {
+            "network.mode": "mode_a"
+          }
+        }
+      },
+      "id": "config.migrate.mode-kept",
+      "input": {
+        "file": "[network]\nmode = mode_a\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an invalid mode word gives the default auto and one issue",
+      "expect": {
+        "output": {
+          "file": "[network]\nmode = router\n",
+          "issues": [
+            {
+              "code": "not_allowed",
+              "key": "network.mode"
+            }
+          ],
+          "values": {
+            "network.mode": "auto"
+          }
+        }
+      },
+      "id": "config.migrate.mode-kept-2",
+      "input": {
+        "file": "[network]\nmode = router\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+# Software update apply (package P-02, docs/briefs/P-02.md 3): the root helper verifies the staged
+# release again (signature, SHA-256), runs the new binary's --version as nobody, keeps the nmbd
+# that nmbd.service's ExecStart names (/usr/bin or /usr/local/bin only) as nmbd.previous, renames the new binary over it, restarts nmbd.service and rolls
+# back when nmbd is not healthy within 90 s. It runs only when nmb-update.path starts it, takes
+# no arguments and reads only /var/lib/nmbd/update. It always removes "ready", so one staging is
+# applied once.
+[Unit]
+Description=NetworkMeasureBox update apply (root helper)
+After=nmbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nmbd/nmb-update-apply
+TimeoutStartSec=5min
+UMask=0022
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+ReadWritePaths=-/usr/bin -/usr/local/bin /var/lib/nmbd/update
+ProtectSystem=strict

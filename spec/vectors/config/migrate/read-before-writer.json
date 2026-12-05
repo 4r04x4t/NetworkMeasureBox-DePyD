@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/read-before-writer",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "while Python writes, the shorthand is read as cron and the file stays byte-identical (3.11.1)",
+      "expect": {
+        "output": {
+          "file": "[speedtest]\nschedule_cron = every 30 minutes\n",
+          "values": {
+            "speedtest.schedule_cron": "*/30 * * * *"
+          },
+          "versions": 0
+        }
+      },
+      "id": "config.migrate.read-before-writer",
+      "input": {
+        "bridge": {
+          "python_reader": true,
+          "state_id": "s-test",
+          "writer": "python"
+        },
+        "file": "[speedtest]\nschedule_cron = every 30 minutes\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}
