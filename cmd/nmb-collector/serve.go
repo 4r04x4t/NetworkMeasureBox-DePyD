@@ -47,11 +47,13 @@ type serveFlags struct {
 	maxBody                       int64
 	keepDays, quietHours          int64
 	logKeepDays, logsMaxBytes     int64
+	auditKeepDays                 int64
 }
 
 // The log line defaults (brief 7.3, Q-3): 30 days, 8 GiB in all.
 const (
 	defLogKeepDays  = 30
+	defAuditKeepDay = 365 // Q-3
 	minLogsMaxBytes = 64 << 20
 )
 
@@ -69,8 +71,9 @@ func parseServe(e env, args []string) (serveFlags, bool) {
 	fs.Int64Var(&f.keepDays, "keep-days", 0, "delete measurements older than this many days, once a day (0: keep all)")
 	fs.Int64Var(&f.quietHours, "quiet-hours", 24, "warn in the log about a box silent this long (0: off)")
 	fs.Int64Var(&f.logKeepDays, "log-keep-days", defLogKeepDays, "delete box log lines older than this many days, once a day (0: keep until a cap)")
+	fs.Int64Var(&f.auditKeepDays, "audit-keep-days", defAuditKeepDay, "delete maintenance audit records older than this many days, rotated streams too, once a day (0: keep all)")
 	fs.Int64Var(&f.logsMaxBytes, "logs-max-bytes", logstore.DefaultCaps().Total, "box log lines of all boxes together, in bytes")
-	if fs.Parse(args) != nil || fs.NArg() != 0 || f.logKeepDays < 0 || f.logKeepDays > 36500 || f.logsMaxBytes < minLogsMaxBytes || f.keepDays < 0 || f.keepDays > 36500 || f.quietHours < 0 || f.quietHours > 8760 || f.port < 1 || f.port > 65535 || (f.cert == "") != (f.key == "") {
+	if fs.Parse(args) != nil || fs.NArg() != 0 || f.logKeepDays < 0 || f.logKeepDays > 36500 || f.auditKeepDays < 0 || f.auditKeepDays > 36500 || f.logsMaxBytes < minLogsMaxBytes || f.keepDays < 0 || f.keepDays > 36500 || f.quietHours < 0 || f.quietHours > 8760 || f.port < 1 || f.port > 65535 || (f.cert == "") != (f.key == "") {
 		return f, false
 	}
 	return f, true
@@ -156,6 +159,7 @@ func serve(e env, f serveFlags, addr string) error {
 	defer cancel()
 	u := newUpkeep(st, clk, log, f.keepDays, f.quietHours)
 	u.logs, u.logKeepDays = logs, int(f.logKeepDays)
+	u.auditKeepDays = f.auditKeepDays
 	go u.run(ctx)
 	return serveUntilSignal(e.clk, srv.HTTPServer(), ln, log)
 }

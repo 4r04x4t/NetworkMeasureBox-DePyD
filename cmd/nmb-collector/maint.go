@@ -20,6 +20,7 @@ const (
 	pruneEvery   = 24 * time.Hour
 	evPruned     = "collector_pruned"
 	evLogsPruned = "collector_logs_pruned"
+	evAuditPrune = "collector_audit_pruned"
 	evWithdrawn  = "collector_withdrawn_deleted"
 	evQuiet      = "collector_box_quiet"
 	evMaintError = "collector_upkeep_failed"
@@ -37,7 +38,10 @@ type upkeep struct {
 	logs        *logstore.Store
 	logKeepDays int
 	lastLogs    clock.Mono
-	warned      map[string]bool // quiet boxes already named, until they upload again
+	// auditKeepDays: the audit records' retention (0: kept); lastAudit its last pass.
+	auditKeepDays int64
+	lastAudit     clock.Mono
+	warned        map[string]bool // quiet boxes already named, until they upload again
 }
 
 func newUpkeep(st *store.Store, clk clock.Clock, log *obslog.Logger, keepDays int64, quietHours int64) *upkeep {
@@ -69,6 +73,7 @@ func (u *upkeep) pass() {
 	}
 	u.prune(now)
 	u.pruneLogs()
+	u.pruneAudit(now)
 	u.quiet(now)
 }
 
@@ -101,6 +106,22 @@ func (u *upkeep) pruneLogs() {
 		return
 	}
 	u.log.Info(evLogsPruned, "box log day files older than the kept days deleted", obslog.Int("files", int64(n)))
+}
+
+// pruneAudit deletes audit records older than auditKeepDays, once a day.
+func (u *upkeep) pruneAudit(now int64) {
+	mono := u.clk.Mono()
+	if u.auditKeepDays <= 0 || (!u.lastAudit.IsZero() && mono.Sub(u.lastAudit) < pruneEvery) {
+		return
+	}
+	u.lastAudit = mono
+	p, err := u.st.PruneAudit(now - u.auditKeepDays*dayMs)
+	if err != nil {
+		u.log.Error(evMaintError, "audit retention failed", err)
+		return
+	}
+	u.log.Info(evAuditPrune, "audit records older than the kept days deleted", obslog.Int("records", p.Records),
+		obslog.Int("conflicts", p.Conflicts), obslog.Int("streams", p.Streams))
 }
 
 // quiet names each box that has not uploaded for quietFor, once until it uploads again.
