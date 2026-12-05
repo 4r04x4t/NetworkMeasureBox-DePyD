@@ -184,7 +184,8 @@ func TestNewChainWhenUnreadable(t *testing.T) {
 	_ = l.Close()
 	seg := filepath.Join(dir, "1.jsonl")
 	b, _ := os.ReadFile(seg) // #nosec G304 -- the test's own folder
-	if err := os.WriteFile(seg, bytes.Replace(b, []byte(`"result":"ok"`), []byte(`"result":"no"`), 1), 0o600); err != nil {
+	broken := bytes.Replace(b, []byte(`"result":"ok"`), []byte(`"result":"no"`), 1)
+	if err := os.WriteFile(seg, broken, 0o600); err != nil { // #nosec G703 -- the test's own folder
 		t.Fatal(err)
 	}
 	l2 := open(t, dir, nil, 0, 0)
