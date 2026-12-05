@@ -86,6 +86,25 @@ func TestPruneByTsOrReceived(t *testing.T) {
 	}
 }
 
+// --keep-days prunes a waiting conflict by the age of the row it shadows, and keeps a newer one.
+func TestPruneTakesConflicts(t *testing.T) {
+	s := open(t)
+	ingest(t, s, who("t1", 1), speedWith(7, "rtr", 90))
+	ingest(t, s, who("t1", 1), speedWith(7, "ookla", 50))
+	ingest(t, s, who("t1", 1), pingWith(60))
+	ingest(t, s, who("t1", 1), pingWith(61))
+	if n := count(t, s, "SELECT count(*) FROM row_conflict"); n != 2 {
+		t.Fatalf("conflicts %d", n)
+	}
+	if p, err := s.Prune(1799996400000); err != nil || p.Conflicts != 0 {
+		t.Fatalf("pruned a conflict newer than the cutoff: %+v %v", p, err)
+	}
+	p, err := s.Prune(1799999000001)
+	if err != nil || p.Conflicts != 2 || count(t, s, "SELECT count(*) FROM row_conflict") != 0 {
+		t.Fatalf("%+v %v: the conflicts stay after their rows went", p, err)
+	}
+}
+
 func TestRebindRefusesLimitAndUnknown(t *testing.T) {
 	s := open(t)
 	ingest(t, s, who("t1", 1), speedBody(uid, 1))

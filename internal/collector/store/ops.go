@@ -28,7 +28,7 @@ var (
 )
 
 // Pruned counts what one pass removed.
-type Pruned struct{ Speedtests, PingHours, Events, Commands, Reports int64 }
+type Pruned struct{ Speedtests, PingHours, Events, Commands, Reports, Conflicts int64 }
 
 // prune statements: a row is as old as its ts, or its received time when ts is NULL.
 var pruneSQL = []string{
@@ -36,13 +36,17 @@ var pruneSQL = []string{
 	"DELETE FROM ping_hour WHERE ifnull(hour, received) < ?",
 	"DELETE FROM event WHERE ifnull(ts, received) < ?",
 	"DELETE FROM command WHERE created < ? AND state <> 'queued'",
+	// a waiting conflict is as old as the row it shadows: the ts of a speed row or event
+	// ($[1]), the hour of a ping hour ($[0]), else its received time.
+	"DELETE FROM row_conflict WHERE ifnull(CASE kind WHEN 'ping_hour' THEN json_extract(row, '$[0]') " +
+		"ELSE json_extract(row, '$[1]') END, received) < ?",
 }
 
 // Prune deletes measurements older than cutoff (ms UTC); serve runs it once a day with
 // --keep-days (default 0: nothing is pruned).
 func (s *Store) Prune(cutoff int64) (Pruned, error) {
 	var p Pruned
-	counts := []*int64{&p.Speedtests, &p.PingHours, &p.Events, &p.Commands}
+	counts := []*int64{&p.Speedtests, &p.PingHours, &p.Events, &p.Commands, &p.Conflicts}
 	err := s.write(func() error {
 		for i, q := range pruneSQL {
 			n, err := s.exec(q, cutoff)

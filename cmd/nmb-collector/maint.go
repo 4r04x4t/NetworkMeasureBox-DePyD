@@ -77,7 +77,8 @@ func (u *upkeep) prune(now int64) {
 		return
 	}
 	u.log.Info(evPruned, "measurements older than the kept days deleted", obslog.Int("speedtests", p.Speedtests),
-		obslog.Int("ping_hours", p.PingHours), obslog.Int("events", p.Events), obslog.Int("commands", p.Commands))
+		obslog.Int("ping_hours", p.PingHours), obslog.Int("events", p.Events), obslog.Int("commands", p.Commands),
+		obslog.Int("conflicts", p.Conflicts))
 }
 
 // quiet names each box that has not uploaded for quietFor, once until it uploads again.
