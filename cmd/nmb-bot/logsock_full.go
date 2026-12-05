@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"time"
 
 	"nmb/internal/clock"
 	obslog "nmb/internal/obs/log"
