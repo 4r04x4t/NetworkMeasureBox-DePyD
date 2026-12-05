@@ -254,6 +254,16 @@
       ]
     },
     {
+      "id": "mail",
+      "shell_texts": true,
+      "path": "/system/mail",
+      "title_key": "page.mail.title",
+      "label_key": "page.mail.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "storage",
       "shell_texts": true,
       "path": "/system/storage",

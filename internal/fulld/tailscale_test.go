@@ -100,7 +100,7 @@ func TestStatusDepsAddTailscale(t *testing.T) {
 	if !strings.HasPrefix(out.String(), "daemon: ok\nweb_login: default\ntailscale: running ") {
 		t.Fatalf("%q", out.String())
 	}
-	if len(p.laterAreas()) != 4 { // settings, report (R-03b), automation (AUTO), Tailscale
+	if len(p.laterAreas()) != 5 { // settings, report (R-03b), report mail (GAPS-5), automation (AUTO), Tailscale
 		t.Fatal("the Tailscale area is not registered")
 	}
 }

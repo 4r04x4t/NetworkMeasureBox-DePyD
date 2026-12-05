@@ -69,7 +69,7 @@ const (
 	StatusUnreadable = "unreadable"
 )
 
-// ErrNoUsage: the disk could not be read.
+// ErrNoUsage means the disk could not be read.
 var ErrNoUsage = errors.New("storeguard: the disk's usage cannot be read")
 
 // Check reads the disk and, below the floor, runs the steps in order until the goal is free.

@@ -57,7 +57,7 @@ type area func(*server.Server, routerd.GeneralParts) error
 // config.set and the boot settings' import; config.go, bootimport.go) and the Tailscale area (N-15g, ts.*; tailscale.go). The lite page's
 // /api/settings routes are never served here.
 func (p Places) laterAreas() []area {
-	out := []area{configArea(p.webSettings(), p.stateFolder()), p.reportArea(), p.autoArea()}
+	out := []area{configArea(p.webSettings(), p.stateFolder()), p.reportArea(), p.mailArea(), p.autoArea()}
 	if p.TailscaleSocket != "" {
 		out = append(out, tailscaleArea(p.TailscaleSocket))
 	}
