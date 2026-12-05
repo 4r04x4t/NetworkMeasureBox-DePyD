@@ -275,8 +275,7 @@ func TestPrivatePeerNotUsed(t *testing.T) {
 
 // T-M07-16: upload failing → error partial, download kept, upload NULL (D4).
 func TestPartial(t *testing.T) {
-	f := newFake(t)
-	f.failUp = true
+	f := newFailUpFake(t)
 	e, _ := newEngine(t, f)
 	res, _ := runOnce(t, e, request(f, nmbclock.New(nil, nil)))
 	if res.Reason != speed.ReasonPartial || res.DownBps == nil || res.UpBps != nil || res.Up.Measured {

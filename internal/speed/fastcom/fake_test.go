@@ -64,8 +64,27 @@ func targetsJSON(n int) string {
 
 func newFake(t *testing.T) *fakeFast {
 	t.Helper()
+	return newFakeWith(t, false)
+}
+
+// newFailUpFake is a fake whose uploads fail (failUp). Its listening socket gets a small
+// receive buffer before any connection is accepted, so the window the client sees from the
+// handshake on is small and the bytes the kernel acknowledges stay a few KiB, all sent at the
+// upload's start, never inside its window. Set after accept (as before), the client's first
+// window was the default one and how much it moved depended on when serve ran (the flaky
+// TestPartial: up 152210 bit/s measured).
+func newFailUpFake(t *testing.T) *fakeFast {
+	t.Helper()
+	return newFakeWith(t, true)
+}
+
+func newFakeWith(t *testing.T, failUp bool) *fakeFast {
+	t.Helper()
 	pool, cfg := testCA(t)
 	var lc net.ListenConfig
+	if failUp {
+		lc.Control = smallRcvBuf
+	}
 	ln, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -74,7 +93,7 @@ func newFake(t *testing.T) *fakeFast {
 		page:   `<html><script defer src="/app-0a1b2c.js"></script></html>`,
 		script: `x={apiEndpoint:"api.fast.com/netflix/speedtest/v2",token:"` + fakeToken + `",urlCount:5}`,
 		api:    func() (int, string, string) { return 200, "", targetsJSON(5) },
-		oca:    func(fakeReq) int { return 0 }}
+		oca:    func(fakeReq) int { return 0 }, failUp: failUp}
 	f.wg.Add(1)
 	go f.accept()
 	t.Cleanup(func() { _ = ln.Close(); f.wg.Wait() })
@@ -90,11 +109,6 @@ func (f *fakeFast) accept() {
 		c, err := f.ln.Accept()
 		if err != nil {
 			return
-		}
-		if tc, ok := c.(*net.TCPConn); ok && f.failUp {
-			// a failing upload: little room in the kernel's buffer, so the client's acknowledged
-			// bytes (SIOCOUTQ) stay below a measurable upload however late serve runs
-			_ = tc.SetReadBuffer(failUpBuffer)
 		}
 		f.wg.Add(1)
 		go f.serve(c)

@@ -239,3 +239,8 @@ func (r *Runner) ClearPause(engine string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// pausedRow stores the skipped row of an engine in its refusal pause (M-10 D-09) but says
+// not_run in the job's summary, the status and the log (LOGFIX): the engine was held back, the
+// line was not busy.
+func (r *Runner) pausedRow(j *job) { r.skipRowAs(j, "", ReasonEnginePaused, statusNotRun) }

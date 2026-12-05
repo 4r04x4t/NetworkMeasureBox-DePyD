@@ -62,7 +62,7 @@ type method struct {
 	Streams       int    `json:"streams"`
 	PhaseS        int    `json:"phase_s"`
 	WarmupS       int    `json:"warmup_s"`
-	Sizes         []int  `json:"request_sizes"`
+	Sizes         []int  `json:"request_sizes"` // the download sequence
 	DownRequest   int    `json:"down_request"`
 	UpRequest     int    `json:"up_request"`
 	IdleSamples   int    `json:"idle_samples"`
@@ -108,7 +108,7 @@ type refusalRecord struct {
 
 func methodRecord() method {
 	return method{Streams: streams, PhaseS: int(phaseLen.Seconds()), WarmupS: int(warmup.Seconds()),
-		Sizes: requestSizes(), DownRequest: maxRequest, UpRequest: maxRequest, IdleSamples: idleSamples,
+		Sizes: downSequence(), DownRequest: downRequest, UpRequest: upRequest, IdleSamples: idleSamples,
 		ProbeMs: int(probeInterval.Milliseconds()), Unit: "http_body", UploadCount: "tcp_acked",
 		ByteCount: "tcp_info", TLSOverheadNt: "removed_by_checkpoints"}
 }

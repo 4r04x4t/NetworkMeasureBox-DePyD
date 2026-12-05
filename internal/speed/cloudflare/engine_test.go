@@ -39,8 +39,7 @@ func TestFullRun(t *testing.T) {
 	}
 }
 
-// checkDownSizes: the size sequence of Cloudflare's own test, none above 25 MB, the last one
-// repeated on keep-alive connections.
+// checkDownSizes: Python's one size, 100 MB, repeated on keep-alive connections (CF-PI).
 func checkDownSizes(t *testing.T, b *bed) {
 	t.Helper()
 	seq := downSizes(b.edge.requests())
@@ -48,7 +47,7 @@ func checkDownSizes(t *testing.T, b *bed) {
 	for _, s := range seq {
 		counts[s]++
 	}
-	if counts["100000"] != streams || counts["1000000"] != streams || counts["10000000"] != streams || counts["25000000"] < streams || len(counts) != 4 {
+	if counts["100000000"] < streams || len(counts) != 1 {
 		t.Fatalf("download sizes %v", counts)
 	}
 	if len(seq) <= streams {
@@ -61,7 +60,7 @@ func checkDownSizes(t *testing.T, b *bed) {
 func checkMethod(t *testing.T, m map[string]any) {
 	t.Helper()
 	meth := m["method"].(map[string]any)
-	if sz, _ := meth["request_sizes"].([]any); len(sz) != 4 || sz[3] != float64(maxRequest) {
+	if sz, _ := meth["request_sizes"].([]any); len(sz) != 1 || sz[0] != float64(downRequest) || meth["up_request"] != float64(upRequest) {
 		t.Fatalf("size sequence not recorded: %v", meth["request_sizes"])
 	}
 	if !kernelTCPInfo(t) {

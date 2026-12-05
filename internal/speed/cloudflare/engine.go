@@ -43,7 +43,8 @@ const (
 	idleSamples      = 20
 	idleInterval     = 80 * time.Millisecond
 	probeInterval    = 500 * time.Millisecond
-	maxRequest       = 25_000_000       // no request above 25 MB (orchestrator, 2026-12-03)
+	downRequest      = 100_000_000      // Python's REQUEST_BYTES (CF-PI, 2026-12-05)
+	upRequest        = 25_000_000       // Python's UPLOAD_REQUEST_BYTES
 	stallTimeout     = 15 * time.Second // owner, 2026-12-05 (option C): the edge's first byte can take 3-18 s
 	connectTimeout   = 5 * time.Second
 	headTimeout      = 15 * time.Second // as stallTimeout
@@ -84,19 +85,23 @@ type Deps struct {
 	IPVersion int
 }
 
-// requestSizes is the size sequence of each stream's requests, the steps of Cloudflare's own
-// public test up to 25 MB (defaultConfig.ts: 1e5, 1e6, 1e7, 2.5e7); the last size repeats until
-// the window ends. Decision of 2026-12-03 (orchestrator) after speed.cloudflare.com answered
-// 403 to a single 100 MB request under the box's own identity: the fixed-time window method is
-// unchanged (bytes counted in [t0+2 s, t0+8 s] over 4 keep-alive streams); only the request
-// lengths differ from brief 4.2 (100 MB / 25 MB), recorded as a brief note.
-func requestSizes() []int { return []int{100_000, 1_000_000, 10_000_000, maxRequest} }
+// downSequence and upSequence are each stream's request lengths, as Python's engine sent them
+// (nmb/speed/cloudflare.py: one 100 MB GET or 25 MB POST after the other, no ramp). CF-PI,
+// 2026-12-05, live on the Pi: the edge sometimes leaves a request on a working connection
+// without a first byte (row 106: stream 1 at its 9th request, stream 2 at its 19th, both inside
+// the window), so every request is a chance to lose the stream. Cloudflare's own 1e5..2.5e7
+// ramp (decision of 2026-12-03, taken while the engine sent no Referer and the edge answered a
+// 100 MB request with 403) made 8 to 18 requests per stream and phase; 100 MB makes 2 to 5.
+// The window method is unchanged: bytes counted in [t0+2 s, t0+8 s] over 4 keep-alive streams.
+func downSequence() []int { return []int{downRequest} }
+func upSequence() []int   { return []int{upRequest} }
 
-// Engine is the Cloudflare engine. sizes is the request size sequence (requestSizes; tests
-// shorten it so that requests end inside a fake-clock window).
+// Engine is the Cloudflare engine. down and up are the request size sequences (downSequence,
+// upSequence; tests shorten them so that requests end inside a fake-clock window).
 type Engine struct {
-	d     Deps
-	sizes []int
+	d    Deps
+	down []int
+	up   []int
 }
 
 // New checks the parts.
@@ -116,7 +121,7 @@ func New(d Deps) (*Engine, error) {
 	if d.OutQ == nil {
 		d.OutQ = readOutQ
 	}
-	return &Engine{d: d, sizes: requestSizes()}, nil
+	return &Engine{d: d, down: downSequence(), up: upSequence()}, nil
 }
 
 // Code returns "cloudflare".

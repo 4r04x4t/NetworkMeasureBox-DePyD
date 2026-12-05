@@ -119,11 +119,6 @@ func (r *Runner) skipRowAs(j *job, host string, reason speed.Reason, shown strin
 	r.addRow(j, sum, lastResult{known: true, ts: ts, status: shown, reason: reason})
 }
 
-// pausedRow stores the skipped row of an engine in its refusal pause (M-10 D-09) but says
-// not_run in the job's summary, the status and the log (LOGFIX): the engine was held back, the
-// line was not busy.
-func (r *Runner) pausedRow(j *job) { r.skipRowAs(j, "", ReasonEnginePaused, statusNotRun) }
-
 // errorRow stores the row of an engine that could not start for a reason of the box's own
 // configuration: error, the reason, the facts only.
 func (r *Runner) errorRow(j *job, reason speed.Reason) {
