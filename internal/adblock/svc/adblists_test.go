@@ -60,7 +60,7 @@ func TestRegexBounds(t *testing.T) {
 }
 
 // ADB-LISTS 4 and 3: the never-block names and patterns win over every block, and the query log
-// keeps each query with its client, outcome and reason; switched off it keeps nothing.
+// keeps each query with its anonymous client code, outcome and reason; switched off it keeps nothing.
 func TestOrderAndQueryLog(t *testing.T) {
 	s, _ := newSvc(t, t.TempDir())
 	yes, no := true, false
@@ -77,13 +77,16 @@ func TestOrderAndQueryLog(t *testing.T) {
 	}
 	got := s.Call(Request{Verb: "querylog"}).QueryLog
 	want := "zzz.example.org true deny_regex|keep.example.com false allow_regex|x.ok.example.com false allow|a.example.com true deny"
-	if line(got) != want || got[0].Client != "192.0.2.10" || got[0].Type != "A" {
+	if line(got) != want || got[0].Client != s.h.Query.ClientCode(from) || got[0].Client == "" || got[0].Type != "A" {
 		t.Fatalf("log: %s %+v", line(got), got)
 	}
 	if f := s.Call(Request{Verb: "querylog", Q: "KEEP"}).QueryLog; len(f) != 1 || f[0].Name != "keep.example.com" {
 		t.Fatalf("name filter: %+v", f)
 	}
-	if f := s.Call(Request{Verb: "querylog", Addr: "192.0.2.11"}).QueryLog; len(f) != 0 {
+	if f := s.Call(Request{Verb: "querylog", Addr: from.String()}).QueryLog; len(f) != 0 {
+		t.Fatalf("found by address: %+v", f)
+	}
+	if f := s.Call(Request{Verb: "querylog", Addr: s.h.Query.ClientCode(netip.MustParseAddr("192.0.2.11"))}).QueryLog; len(f) != 0 {
 		t.Fatalf("client filter: %+v", f)
 	}
 	if rep := s.Call(Request{Verb: "querylog.set", Enabled: &no}); !rep.OK || s.Status().QueryLog {

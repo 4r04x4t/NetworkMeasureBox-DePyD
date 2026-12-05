@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"nmb/internal/botstat"
+	"nmb/internal/clock"
 	"nmb/internal/dyndns"
 	"nmb/internal/maint"
 	"nmb/internal/netd/wifi"
+	"nmb/internal/netdrivers"
 	"nmb/internal/netdsvc"
 	"nmb/internal/routerd"
 )
@@ -25,7 +27,7 @@ func TestBotStatusSummaries(t *testing.T) {
 	raw := func(s string) func(context.Context) (json.RawMessage, error) {
 		return func(context.Context) (json.RawMessage, error) { return json.RawMessage(s), nil }
 	}
-	r := botStatusReads{
+	r := botStatusReads{clk: clock.New(nil, nil),
 		wifi: func(context.Context) (netdsvc.WifiStatus, error) {
 			return netdsvc.WifiStatus{State: "ok", Ifaces: make([]netdsvc.WifiIface, 2), Station: &wifi.Status{State: "connected", SSID: "HomeNet-Secret", FreqMHz: 2412}}, nil
 		},
@@ -38,6 +40,9 @@ func TestBotStatusSummaries(t *testing.T) {
 		maint: func() (maint.Status, error) {
 			return maint.Status{Drivers: maint.Drivers{MissingFirmware: []string{"a.bin"}, Unbound: make([]maint.Device, 3)}}, nil
 		},
+		ifaces: func() []netdrivers.Iface {
+			return []netdrivers.Iface{{Name: "eth0", Bus: "pci", Vendor: "10ec", Device: "8168", Driver: "r8169"}, {Name: "wlan0"}}
+		},
 	}
 	w, v, a, d, dr := r.wifiSummary(ctx), r.vpnSummary(ctx), r.adblockSummary(ctx), r.dyndnsSummary(), r.driversSummary()
 	if w != (botstat.Wifi{State: "ok", Radios: 2, Station: "connected", FreqMHz: 2412}) || !w.Check() {
@@ -49,7 +54,7 @@ func TestBotStatusSummaries(t *testing.T) {
 	if a != (botstat.Adblock{State: "on", Lists: 1}) || d != (botstat.Dyndns{Enabled: true, Provider: "duckdns", Result: "ok", LastTS: 100}) {
 		t.Errorf("adblock %+v dyndns %+v", a, d)
 	}
-	if dr != (botstat.Drivers{Known: true, MissingFirmware: 1, Unbound: 3}) {
+	if !driversOK(dr) {
 		t.Errorf("drivers %+v", dr)
 	}
 	all, _ := json.Marshal([]any{w, v, a, d, dr})
@@ -64,7 +69,7 @@ func TestBotStatusSummaries(t *testing.T) {
 func TestBotStatusUnavailable(t *testing.T) {
 	ctx := context.Background()
 	fail := func(context.Context) (json.RawMessage, error) { return nil, errors.New("down") }
-	r := botStatusReads{wifi: func(context.Context) (netdsvc.WifiStatus, error) { return netdsvc.WifiStatus{}, errors.New("down") },
+	r := botStatusReads{clk: clock.New(nil, nil), wifi: func(context.Context) (netdsvc.WifiStatus, error) { return netdsvc.WifiStatus{}, errors.New("down") },
 		wg: fail, ovpn: fail, adblock: fail, dyndns: func() (dyndns.Settings, *dyndns.Status) { return dyndns.Settings{}, nil },
 		maint: func() (maint.Status, error) { return maint.Status{}, errors.New("none") }}
 	if r.wifiSummary(ctx).State != botstat.Unavailable || r.vpnSummary(ctx).OpenVPN.State != botstat.Unavailable ||
@@ -81,4 +86,9 @@ func TestBotStatusUnavailable(t *testing.T) {
 	if !slices.Equal(names, botstat.Verbs()) {
 		t.Errorf("verbs %v", names)
 	}
+}
+
+func driversOK(dr botstat.Drivers) bool {
+	return dr.Known && dr.MissingFirmware == 1 && dr.Unbound == 3 && len(dr.Ifaces) == 2 && dr.Check() &&
+		dr.Ifaces[0] == (botstat.DriverIface{Name: "eth0", Bus: "pci", IDs: "10ec:8168", Driver: "r8169"}) && dr.Ifaces[1].IDs == ""
 }

@@ -10,7 +10,7 @@ type Result struct {
 	Theme  Theme
 }
 
-// Accepted: no issue.
+// Accepted reports whether there is no issue.
 func (r *Result) Accepted() bool { return len(r.Issues) == 0 }
 
 type walker struct {
@@ -20,7 +20,7 @@ type walker struct {
 
 func (w *walker) add(code, at int) {
 	if len(w.issues) < maxIssues {
-		w.issues = append(w.issues, Issue{Code: uint16(code), At: uint16(at)})
+		w.issues = append(w.issues, newIssue(code, at))
 	}
 }
 
@@ -82,7 +82,7 @@ func CheckTheme(b []byte) Result {
 }
 
 func refused(code, at int) Result {
-	return Result{Issues: []Issue{{Code: uint16(code), At: uint16(at)}}}
+	return Result{Issues: []Issue{newIssue(code, at)}}
 }
 
 // splitPackage cuts b at the first CSSSeparator.

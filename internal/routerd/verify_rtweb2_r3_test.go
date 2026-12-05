@@ -42,7 +42,7 @@ func TestVerifyR3HostileOverrideAllocation(t *testing.T) {
 	} {
 		plant(text)
 		b.clk.Advance(askWindow)
-		n := allocBytes(func() { b.a.as(uint64(i+1), lite.ActionSettings) })
+		n := allocBytes(func() { b.a.as(uint64(i+1), lite.ActionSettings) }) // #nosec G115 -- small test values; a Linux uid fits uint32
 		s := b.read()
 		t.Logf("override of %d B (%.24q...): one GET allocates %d B; override %s %s", len(text), text, n, s.Override.State, s.Override.Code)
 		worst = max(worst, n)

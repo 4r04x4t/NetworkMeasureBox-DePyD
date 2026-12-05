@@ -79,7 +79,7 @@ func NewAt(clk clock.Clock, base string, hc *http.Client, token secret.Token, ag
 	return &Client{clk: clk, base: base, hc: hc, token: token, agent: agent}
 }
 
-// Connected: the last call reached Telegram.
+// Connected reports whether the last call reached Telegram.
 func (c *Client) Connected() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -213,7 +213,7 @@ func byStatus(code int, env envelope) tg.Result {
 	return tg.Result{Outcome: tg.ServerError}
 }
 
-// Conflict: 409, a webhook is set or another program polls the same token.
+// Conflict means 409, a webhook is set or another program polls the same token.
 const Conflict tg.Outcome = "conflict"
 
 // errNotText is a text that cannot be sent.

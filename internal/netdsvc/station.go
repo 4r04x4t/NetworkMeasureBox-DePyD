@@ -155,7 +155,7 @@ func (s *Server) wifiOpVerb(line []byte) []byte {
 	if s.Station == nil || d.Decode(&r) != nil || d.More() || !(isClientOp(r.Op) || r.Op == OpWifiScan || r.Op == OpWifiConnect || r.Op == OpWifiDisconnect) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), wifiOpBound)
+	ctx, cancel := s.Clock.WithTimeout(context.Background(), wifiOpBound)
 	defer cancel()
 	b, _ := json.Marshal(s.Station(ctx, r)) // plain types
 	return b
@@ -174,7 +174,7 @@ func CallWifiReq(ctx context.Context, dial Dial, clk clock.Clock, r WifiRequest)
 	}
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(clk.Wall().Add(wifiOpBound + ioBound))
-	b, _ := json.Marshal(r)
+	b, _ := json.Marshal(r) // #nosec G117 -- the passphrase goes to netd's root-only socket, the purpose of the call
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return WifiReply{}, err
 	}
@@ -241,7 +241,7 @@ func newStation(n *netCtl, router func() bool, clk clock.Clock, logf func(string
 		}
 		return ifi.Index, nil
 	}
-	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, nil, idx)
+	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, clk, nil, idx)
 	c := &stationCtl{st: st, plan: n.wifiPlan, router: router, saved: &savedStore{file: SavedFile}, clk: clk, logf: logf,
 		pendFile: WifiPendingFile}
 	c.restorePending()

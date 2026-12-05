@@ -1,0 +1,13 @@
+# The crash scan every 30 s (package GAPS-LAST; maint.CrashScanEvery, a test keeps them equal):
+# with nmbd's pickup every 10 s a listed service's crash reaches /api/crashes within a minute.
+[Unit]
+Description=NetworkMeasureBox crash scan
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=30s
+AccuracySec=5s
+Unit=nmb-crashscan.service
+
+[Install]
+WantedBy=timers.target

@@ -67,6 +67,11 @@ func TestTableIsImmutable(t *testing.T) {
 	}
 }
 
+// mixedByHandOnly: four engines in the mixed set, neither Ookla nor Fast.com among them.
+func mixedByHandOnly(m []SpeedtestMixedEnginesItem) bool {
+	return len(m) == 4 && !slices.Contains(m, SpeedtestMixedEnginesItemOokla) && !slices.Contains(m, SpeedtestMixedEnginesItemFastcom)
+}
+
 // TestDefaultsTyped spot-checks Defaults() against the table: typed values, never a number for
 // a value that is not set (honest data).
 func TestDefaultsTyped(t *testing.T) {
@@ -76,7 +81,7 @@ func TestDefaultsTyped(t *testing.T) {
 		t.Errorf("numbers: %v %v", d.Speedtest.OoklaIntervalMin, d.Probe.PingIntervalMS)
 	case d.Speedtest.ServerID.Set || d.USBUplink.DailyLimitMB.Set || d.DataCap.WifiMB.Set:
 		t.Errorf("auto and not-set values must be unset, never 0")
-	case len(d.Speedtest.MixedEngines) != 4 || slices.Contains(d.Speedtest.MixedEngines, SpeedtestMixedEnginesItemOokla) || slices.Contains(d.Speedtest.MixedEngines, SpeedtestMixedEnginesItemFastcom): // Ookla by hand only (owner, 2026-12-03)
+	case !mixedByHandOnly(d.Speedtest.MixedEngines): // Ookla by hand only (owner, 2026-12-03)
 		t.Errorf("mixed_engines %v", d.Speedtest.MixedEngines)
 	case d.Network.WifiSSID != "" || d.Network.WifiPSK.IsSet() || d.Web.AdminPasswordHash.IsSet():
 		t.Errorf("generated keys have no default value")

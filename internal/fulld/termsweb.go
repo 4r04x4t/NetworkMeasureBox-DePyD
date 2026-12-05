@@ -34,7 +34,7 @@ func (p Places) termsArea(clk clock.Clock) area {
 			Helper:        func() bool { fi, err := os.Stat(sysact.StateDir); return err == nil && fi.IsDir() },
 			Write:         func(b []byte) error { return writeWant(dir, b) },
 			Random:        kernrand.Read, Now: clk.Wall, Audit: gp.Audit,
-			RTR: p.rtrTerms(st, clk), OONI: ooniTerms(st, oonisvc.SocketPath)})
+			RTR: p.rtrTerms(st, clk), OONI: ooniTerms(st, oonisvc.SocketPath, clk)})
 		if err != nil {
 			return err
 		}

@@ -97,31 +97,6 @@ func (b *bed) do(method, target, body string, withCSRF bool) *httptest.ResponseR
 	return w
 }
 
-func errCode(w *httptest.ResponseRecorder) string {
-	var m struct {
-		Error struct {
-			Code string `json:"code"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	return m.Error.Code
-}
-
-func issueCode(w *httptest.ResponseRecorder) string {
-	var m struct {
-		Error struct {
-			Issues []struct {
-				Code string `json:"code"`
-			} `json:"issues"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	if len(m.Error.Issues) == 0 {
-		return ""
-	}
-	return m.Error.Issues[0].Code
-}
-
 const yes = `,"confirm":"YES"`
 
 // Owner only; a restart outside the list, a sysctl key outside the list or a value outside its

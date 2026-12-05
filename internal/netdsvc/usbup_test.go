@@ -22,7 +22,7 @@ func fakeSys(t *testing.T, root string, links map[string][2]string) string {
 	for link, dv := range links {
 		dir, intf := filepath.Join(cn, link), filepath.Join(root, "devices", link, "1-1:1.0")
 		for _, d := range []string{dir, intf} {
-			if err := os.MkdirAll(d, 0o755); err != nil {
+			if err := os.MkdirAll(d, 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 				t.Fatal(err)
 			}
 		}

@@ -28,7 +28,7 @@ const (
 	OpNetWired = "net.wired"
 )
 
-// CodeRouterMode: net.wired is not for router mode.
+// CodeRouterMode means net.wired is not for router mode.
 const CodeRouterMode = "router_mode"
 
 // PortView is one wired port; Speed is absent when the kernel does not know it (no cable, a

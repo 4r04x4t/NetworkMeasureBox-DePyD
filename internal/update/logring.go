@@ -124,13 +124,9 @@ func TailLog(dir, minLevel, q string, limit int) (obslog.Page, bool) {
 	if limit == 0 {
 		limit = 200
 	}
-	min, all := obslog.Level(0), minLevel == "" || minLevel == "all"
-	if !all {
-		l, ok := obslog.ParseLevel(minLevel)
-		if !ok {
-			return obslog.Page{}, false
-		}
-		min = l
+	min, all, ok := levelFilter(minLevel)
+	if !ok {
+		return obslog.Page{}, false
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -144,20 +140,34 @@ func TailLog(dir, minLevel, q string, limit int) (obslog.Page, bool) {
 	pg := obslog.Page{Records: []json.RawMessage{}}
 	q = strings.ToLower(q)
 	for _, l := range splitLines(b) {
-		var h struct {
-			Level string `json:"level"`
+		if logLineWanted(l, min, all, q) {
+			pg.Records = append(pg.Records, json.RawMessage(bytes.TrimRight(l, "\n")))
 		}
-		if json.Unmarshal(l, &h) != nil {
-			continue
-		}
-		lv, ok := obslog.ParseLevel(h.Level)
-		if !ok || (!all && lv < min) || (q != "" && !strings.Contains(strings.ToLower(string(l)), q)) {
-			continue
-		}
-		pg.Records = append(pg.Records, json.RawMessage(bytes.TrimRight(l, "\n")))
 	}
 	if len(pg.Records) > limit {
 		pg.Records, pg.More = pg.Records[len(pg.Records)-limit:], true
 	}
 	return pg, true
+}
+
+// levelFilter reads TailLog's minLevel: all is true for "" and "all"; ok false for an unknown level.
+func levelFilter(minLevel string) (min obslog.Level, all, ok bool) {
+	if minLevel == "" || minLevel == "all" {
+		return 0, true, true
+	}
+	min, ok = obslog.ParseLevel(minLevel)
+	return min, false, ok
+}
+
+// logLineWanted is true for a record line with a known level at or above min (any when all) whose
+// text holds q (already lower case; "" matches every line).
+func logLineWanted(l []byte, min obslog.Level, all bool, q string) bool {
+	var h struct {
+		Level string `json:"level"`
+	}
+	if json.Unmarshal(l, &h) != nil {
+		return false
+	}
+	lv, ok := obslog.ParseLevel(h.Level)
+	return ok && (all || lv >= min) && (q == "" || strings.Contains(strings.ToLower(string(l)), q))
 }

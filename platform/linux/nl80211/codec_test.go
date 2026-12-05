@@ -6,8 +6,9 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"os"
 	"testing"
+
+	"nmb/internal/testbed/tier"
 
 	"nmb/internal/testbed/host"
 	"nmb/platform/linux/nl"
@@ -147,9 +148,8 @@ func FuzzDecode(f *testing.F) {
 // TestLiveReadOnly reads the real kernel's Wi-Fi state (NMB_WIFI_LIVE=1, e.g. on the Pi): it
 // only reads, so it is safe beside a running wpa_supplicant.
 func TestLiveReadOnly(t *testing.T) {
-	if os.Getenv("NMB_WIFI_LIVE") != "1" {
-		t.Skip("NMB_WIFI_LIVE=1 reads the real interfaces")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_WIFI_LIVE") // by hand: NMB_TESTBED_TIERS=harness NMB_WIFI_LIVE=1
 	ctx := context.Background()
 	b, err := Open(ctx)
 	if err != nil {

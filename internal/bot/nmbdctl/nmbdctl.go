@@ -39,10 +39,10 @@ const (
 	maxSafe        = 1<<53 - 1
 )
 
-// ErrUnreachable: nmbd's folder or socket could not be opened or nmbd did not answer.
+// ErrUnreachable means nmbd's folder or socket could not be opened or nmbd did not answer.
 var ErrUnreachable = errors.New("nmbd_unreachable")
 
-// ErrBadAnswer: the answer was not of its form.
+// ErrBadAnswer means the answer was not of its form.
 var ErrBadAnswer = errors.New("nmbd_bad_answer")
 
 // Link is the link; Folder says where nmbd's run folder is and whose it must be.

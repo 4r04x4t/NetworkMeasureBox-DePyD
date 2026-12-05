@@ -127,18 +127,25 @@ func (a *radioAcc) add(attrs []nl.Attr) error {
 		a.r.AP = a.r.AP || types[iftypeAP]
 	}
 	if x, ok := nl.Find(attrs, attrCombinations); ok {
-		combs, err := x.Attrs()
+		return a.addCombinations(x)
+	}
+	return nil
+}
+
+// addCombinations notes whether any interface combination allows a station and an access point
+// at once, preferring one that allows two channels.
+func (a *radioAcc) addCombinations(x nl.Attr) error {
+	combs, err := x.Attrs()
+	if err != nil {
+		return fmt.Errorf("%w: combinations", ErrMalformed)
+	}
+	for _, cb := range combs {
+		both, oneChannel, err := apAndStation(cb)
 		if err != nil {
-			return fmt.Errorf("%w: combinations", ErrMalformed)
+			return err
 		}
-		for _, cb := range combs {
-			both, oneChannel, err := apAndStation(cb)
-			if err != nil {
-				return err
-			}
-			if both && (!a.r.APAndSTA || a.r.SameChannel) {
-				a.r.APAndSTA, a.r.SameChannel = true, oneChannel
-			}
+		if both && (!a.r.APAndSTA || a.r.SameChannel) {
+			a.r.APAndSTA, a.r.SameChannel = true, oneChannel
 		}
 	}
 	return nil
@@ -179,11 +186,18 @@ func apAndStation(cb nl.Attr) (both, oneChannel bool, err error) {
 	if err != nil {
 		return false, false, fmt.Errorf("%w: limits", ErrMalformed)
 	}
-	var st, ap, either uint32 // slots: station only, access point only, either
+	both, err = limitsAllowBoth(limits)
+	return both, channels <= 1, err
+}
+
+// limitsAllowBoth adds up the limits' slots (station only, access point only, either) and says
+// whether a station and an access point fit at once.
+func limitsAllowBoth(limits []nl.Attr) (bool, error) {
+	var st, ap, either uint32
 	for _, l := range limits {
 		n, types, err := limitOf(l)
 		if err != nil {
-			return false, false, err
+			return false, err
 		}
 		n = min(n, 8)
 		switch {
@@ -195,8 +209,7 @@ func apAndStation(cb nl.Attr) (both, oneChannel bool, err error) {
 			ap += n
 		}
 	}
-	both = (st >= 1 && ap+either >= 1) || (ap >= 1 && either >= 1) || either >= 2
-	return both, channels <= 1, nil
+	return (st >= 1 && ap+either >= 1) || (ap >= 1 && either >= 1) || either >= 2, nil
 }
 
 // limitOf is one limit's count and interface types.

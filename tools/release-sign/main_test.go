@@ -45,12 +45,12 @@ func TestRoundTrip(t *testing.T) {
 	if run([]string{"-sign", "-key", key, "-in", man}, &out, &errb, nil) != 0 {
 		t.Fatal(errb.String())
 	}
-	mb, _ := os.ReadFile(man)
-	sig, _ := os.ReadFile(man + ".sig")
+	mb, _ := os.ReadFile(man)           // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
+	sig, _ := os.ReadFile(man + ".sig") // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if _, err := update.Verify(mb, sig, []ed25519.PublicKey{pub}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(key, 0o644); err != nil {
+	if err := os.Chmod(key, 0o644); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if run([]string{"-sign", "-key", key, "-in", man}, &out, &errb, nil) == 0 {

@@ -55,7 +55,7 @@ func TestImportPythonPKI(t *testing.T) {
 		t.Fatal("CA not kept", err)
 	}
 	_ = filepath.Walk(g.s.Store.Dir, func(p string, fi os.FileInfo, _ error) error {
-		if b, _ := os.ReadFile(p); fi.Mode().IsRegular() && strings.Contains(string(b), "PHONE-PRIVATE-KEY") {
+		if b, _ := os.ReadFile(p); fi.Mode().IsRegular() && strings.Contains(string(b), "PHONE-PRIVATE-KEY") { // #nosec G122 G304 -- the test's own temp folder; no other writer races the walk
 			t.Fatal("client key imported")
 		}
 		return nil
@@ -76,8 +76,8 @@ func TestImportPythonPKI(t *testing.T) {
 
 func TestImportRefusesForeignServer(t *testing.T) {
 	src, _ := pyBox(t)
-	other, _ := ovpn.NewCA(rand.Reader, time.Now())
-	srv, _ := other.IssueServer(rand.Reader, time.Now())
+	other, _ := ovpn.NewCA(rand.Reader, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
+	srv, _ := other.IssueServer(rand.Reader, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
 	kp, _ := ovpn.KeyPEM(srv.Key)
 	_ = os.WriteFile(filepath.Join(src, "pki", "server.crt"), ovpn.CertPEM(srv.Cert), 0o600)
 	_ = os.WriteFile(filepath.Join(src, "pki", "server.key"), kp, 0o600)

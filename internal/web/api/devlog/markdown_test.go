@@ -39,7 +39,7 @@ func mdOf(t *testing.T, b *bed) string {
 func TestDiagnosticsMarkdown(t *testing.T) {
 	b := newBedWith(t, area.MDParts{Scrub: llmScrub(t),
 		Links: func(context.Context) []string {
-			return []string{"eth9: up, MTU 1500, 192.168.1.20/24 02:11:22:33:44:55"}
+			return []string{"eth9: up, MTU 1500, 192.0.2.20/24 02:00:00:11:22:33"}
 		},
 		Routes: func(context.Context) []string { return []string{"IPv4 default: link eth9, metric 0"} },
 		Results: func(context.Context) []string {
@@ -58,7 +58,7 @@ func TestDiagnosticsMarkdown(t *testing.T) {
 			t.Errorf("missing %q in\n%s", want, text)
 		}
 	}
-	for _, leak := range []string{"02:11:22:33:44:55", fakeToken} {
+	for _, leak := range []string{"02:00:00:11:22:33", fakeToken} {
 		if strings.Contains(text, leak) {
 			t.Errorf("%q not masked", leak)
 		}

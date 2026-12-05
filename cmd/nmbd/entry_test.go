@@ -359,6 +359,7 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 		"profile_full.go configEntry: os.Stdin",   // P-02: the yes of --update-apply, behind the filter (updateEntry)
 		"profile_full.go setWebPassword: os.File", // the type of its input, which startWebPassword gives
 		"profile_full.go startWebPassword: os.Stdin",
+		"profile_full.go toolEntry: os.Stdin", // P-09s: the add-on check's request (addonCheck), behind the filter
 		"profile_router.go routerDeps: os.Getpid",
 		// S-01r: the password from standard input, behind the filter (startWebPassword)
 		"profile_router.go setWebPassword: os.ModeCharDevice",

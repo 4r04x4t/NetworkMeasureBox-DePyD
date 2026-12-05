@@ -119,7 +119,7 @@ func (s *Store) checkOld(o Options) error {
 	if err != nil {
 		return store.Refused("io_error", err)
 	}
-	if err := s.migrateV3(uv, o.Version); err != nil {
+	if err := s.migrate(uv, o.Version); err != nil {
 		return err
 	}
 	if uv == SchemaVersion {
@@ -156,8 +156,8 @@ func (s *Store) journalWAL() (string, error) {
 	return mode, err
 }
 
-// tables are the tables of schema version 2 (F-04b 3.5), checked before migrateV3 adds
-// version 3's wifi_sample; the names come from here only, never
+// tables are the tables of schema version 2 (F-04b 3.5), checked before migrate adds
+// the later versions' tables; the names come from here only, never
 // from input (F-04b 3.3 point 8).
 var tables = []string{
 	"kv", "target", "ping_sample", "ping_minute", "speedtest", "port_check", "event", "outage",

@@ -1,0 +1,205 @@
+{
+  "$schema": "meta/api-collector-logs.schema.json",
+  "format": 1,
+  "compat": "nmb-collector-logs-1",
+  "desc": "POST /api/logs: native boxes send their structured log lines and their maintenance audit records to the collector (brief S-13 section 7; B-1 accepted 2026-12-05). Request framing, token, rates and the refusals of protocol 1 apply unchanged (collector.json); the errors of this route are in collector.json too. A Python box never sends this body and a Python collector answers 404.",
+  "contract": [
+    "docs/briefs/S-13.md section 7 (7.1 to 7.3)",
+    "F-04c 3.6.5 and 3.8.2 to 3.8.3 on pkg/F-04 (the chain rule; the chain id of B-1: 128 random bits made when a box starts a new audit chain, stored beside the chain)"
+  ],
+  "limits": [
+    {
+      "desc": "a longer body: body_too_large",
+      "name": "max_body_logs",
+      "unit": "bytes",
+      "value": 1048576
+    },
+    {
+      "desc": "strings in lines; more: too_many_rows",
+      "name": "lines",
+      "unit": "count",
+      "value": 500
+    },
+    {
+      "desc": "one decoded line (spec/log/limits.json line_bytes); longer: invalid_line",
+      "name": "log_line",
+      "unit": "bytes",
+      "value": 16384
+    },
+    {
+      "desc": "the audit chain id: exactly this many lower-case hex digits",
+      "name": "chain_id",
+      "unit": "bytes",
+      "value": 32
+    },
+    {
+      "desc": "audit chains of one box (current ones: audit-rotate starts again); a ninth: audit_chain_limit",
+      "name": "audit_chains",
+      "unit": "count",
+      "value": 8
+    },
+    {
+      "desc": "conflicting audit records kept per box in the side table",
+      "name": "audit_conflicts",
+      "unit": "count",
+      "value": 1000
+    },
+    {
+      "desc": "audit records per box",
+      "name": "audit_records",
+      "unit": "count",
+      "value": 100000
+    }
+  ],
+  "members": [
+    {
+      "max": 1,
+      "min": 1,
+      "name": "protocol",
+      "note": "must be 1, else unsupported_protocol",
+      "required": true,
+      "type": "int"
+    },
+    {
+      "name": "box_uid",
+      "note": "the strict rule of collector.json uid.strict",
+      "required": true,
+      "type": "box_uid"
+    },
+    {
+      "name": "share_diagnostics",
+      "note": "only the JSON value true is consent; otherwise not_shared",
+      "required": true,
+      "type": "flag"
+    },
+    {
+      "codes": ["log", "audit"],
+      "name": "kind",
+      "note": "log or audit",
+      "required": true,
+      "type": "code"
+    },
+    {
+      "max_bytes": 32,
+      "name": "chain",
+      "note": "audit: the chain id, chain_id lower-case hex digits; ignored for log",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "max": 9007199254740991,
+      "min": 1,
+      "name": "first_seq",
+      "note": "log: the sender's counter of the first line; audit: seq of the first record",
+      "required": true,
+      "type": "int"
+    },
+    {
+      "max": 9007199254740991,
+      "min": 0,
+      "name": "dropped",
+      "note": "log: lines the box's queue dropped before this batch",
+      "required": false,
+      "type": "int"
+    },
+    {
+      "max_bytes": 16384,
+      "name": "lines",
+      "note": "at least one, at most lines; each one JSON object as text, exactly as the box wrote it",
+      "required": true,
+      "type": "list_of_text"
+    }
+  ],
+  "line_members": [
+    {
+      "max": 9007199254740991,
+      "min": 1,
+      "name": "seq",
+      "note": "audit: must equal first_seq plus the line's index",
+      "required": false,
+      "type": "int"
+    },
+    {
+      "max_bytes": 64,
+      "name": "prev",
+      "note": "audit: 64 lower-case hex digits",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "max_bytes": 64,
+      "name": "hash",
+      "note": "audit: 64 lower-case hex digits; SHA-256 of the line with the value emptied (F-04c 3.8.2)",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "max_bytes": 16,
+      "name": "level",
+      "note": "log: read for the page's filter only",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "max_bytes": 32,
+      "name": "comp",
+      "note": "log: read for the page's filter only",
+      "required": false,
+      "type": "text"
+    }
+  ],
+  "answers": [
+    {
+      "body": "{\"ok\": true, \"acked\": 41, \"stored\": 3}",
+      "desc": "the body was taken: acked is the last seq stored, stored the lines this body added",
+      "name": "acked",
+      "status": 200
+    },
+    {
+      "body": "{\"ok\": false, \"error\": \"sequence gap\", \"acked\": 38}",
+      "desc": "the box resends from acked + 1",
+      "name": "gap",
+      "status": 400
+    },
+    {
+      "body": "{\"ok\": false, \"error\": \"audit conflict\", \"acked\": 38}",
+      "desc": "the box ends maintenance mode (remote_lost)",
+      "name": "conflict",
+      "status": 409
+    }
+  ],
+  "rules": [
+    {
+      "id": "logs.bytes",
+      "text": "A line is stored as decoded from its JSON string, byte for byte; a body that is not valid UTF-8 is invalid_json, so no byte is ever replaced. Audit records are never scrubbed; log lines get the server's shape scrub (brief 12.4)."
+    },
+    {
+      "id": "logs.line",
+      "text": "Each line is one JSON object on one line (no byte below 0x20), read by the scanner of collector.json (duplicates, depth, unknown members) and nothing after it."
+    },
+    {
+      "id": "audit.gapless",
+      "text": "Records continue the stored stream of the box and chain without a gap: the first new seq must be the stored last plus one, else sequence_gap with acked."
+    },
+    {
+      "id": "audit.link",
+      "text": "An appended record's prev equals the stored record's hash (64 zeros for seq 1) and its own hash verifies; else audit_conflict with acked."
+    },
+    {
+      "id": "audit.repeat",
+      "text": "A record at or below acked is a repeat only when byte for byte the stored record; else audit_conflict. Conflicting records are kept in a side table with their source address; the chain then refuses every upload with audit_conflict until audit-rotate."
+    },
+    {
+      "id": "audit.chain",
+      "text": "A new chain value opens a new stream at its own first_seq (prev unchecked unless first_seq is 1) and closes the box's other current chains; a closed chain refuses with audit_conflict. Each new chain is shown on the box page and in check."
+    },
+    {
+      "id": "audit.ack",
+      "text": "The box confirms a record only by a 200 answer whose acked reaches its seq, received over verified TLS, and never past the last seq it sent in that body."
+    },
+    {
+      "id": "logs.store",
+      "text": "log lines go to logs/<box_uid>/<YYYYMMDD>.jsonl by the server's UTC day of receipt; at a cap the oldest day file goes first; today's file at its cap refuses with storage_limit_box."
+    }
+  ]
+}

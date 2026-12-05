@@ -85,7 +85,7 @@ run() {
 	ip -n "$NS_AC" link set ac0 up
 
 	mkdir -m 0700 "$RUN/ac"
-	ip netns exec "$NS_AC" env NMB_PPPOE_HARNESS=ac HOME="$RUN/ac" TMPDIR="$RUN/ac" \
+	ip netns exec "$NS_AC" env NMB_TESTBED_TIERS=harness NMB_PPPOE_HARNESS=ac HOME="$RUN/ac" TMPDIR="$RUN/ac" \
 		"$RUN/pppoe.test" -test.run '^TestHarnessAC$' -test.v -test.count=1 >"$RUN/ac.log" 2>&1 &
 	AC_PID=$!
 
@@ -94,7 +94,7 @@ run() {
 	local rc=0
 	systemd-run --quiet --wait --pipe --collect --unit=nmb-pppoe-harness-box \
 		-p NetworkNamespacePath="/run/netns/$NS_BOX" "${p[@]}" \
-		--setenv=NMB_PPPOE_HARNESS=box --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
+		--setenv=NMB_TESTBED_TIERS=harness --setenv=NMB_PPPOE_HARNESS=box --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
 		"$RUN/pppoe.test" -test.run '^TestHarnessBox$' -test.v -test.count=1 || rc=$?
 	local acrc=0
 	wait "$AC_PID" || acrc=$?

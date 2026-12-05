@@ -43,7 +43,7 @@ func checkServeFolder(dir string) error {
 		return errOwner
 	}
 	if st.Mode&0o077 != 0 {
-		if err := os.Chmod(dir, 0o700); err != nil {
+		if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- a folder needs x; 0700 is owner-only
 			return fmt.Errorf("data folder: %w", err)
 		}
 	}
@@ -64,7 +64,7 @@ func checkAdmin(dir string) error {
 
 // lockFolder takes serve's lock; the file stays open (and locked) for the process's life.
 func lockFolder(dir string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(dir, lockName), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, lockName), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600) // #nosec G304 -- the collector's own folder, no link followed
 	if err != nil {
 		return nil, fmt.Errorf("lock: %w", err)
 	}

@@ -84,14 +84,20 @@ func TestS02b_SpeedTopicShape(t *testing.T) {
 	if last.Latest["id"] != float64(1) {
 		t.Fatalf("latest %v", last.Latest)
 	}
+	noDoneWithoutRow(t, &e)
+	cancel()
+	<-done
+}
+
+// noDoneWithoutRow: every value with a done job also carries the job's row as the latest.
+func noDoneWithoutRow(t *testing.T, e *emits) {
+	t.Helper()
 	for _, raw := range e.list() {
 		v := seen(t, raw)
 		if v.Job != nil && v.Job.State == "done" && (v.Latest == nil || v.Latest["id"] != float64(1)) {
 			t.Fatalf("a done job without its row: %s", raw)
 		}
 	}
-	cancel()
-	<-done
 }
 
 type topicSeen struct {

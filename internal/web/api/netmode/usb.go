@@ -4,6 +4,7 @@ package netmode
 
 import (
 	"net/http"
+	"net/netip"
 
 	"nmb/internal/web/server"
 )
@@ -32,9 +33,19 @@ const (
 	PartShare = "wifi_share"
 )
 
+// maxShareAddr bounds wifi_share.address ("255.255.255.255/32").
+const maxShareAddr = 18
+
+// shareAddr is the form of wifi_share.address: an IPv4 address with a prefix; nmb-netd checks
+// it by the setting's rules (private, prefix at most 29, a host of its subnet).
+func shareAddr(s string) bool {
+	p, err := netip.ParsePrefix(s)
+	return err == nil && p.Addr().Is4()
+}
+
 // shareKeys are the web's wifi_share keys by the body's names.
 func shareKeys() map[string]string {
-	return map[string]string{"enabled": "wifi_share.enabled", "lan_interface": "wifi_share.lan_interface"}
+	return map[string]string{"enabled": "wifi_share.enabled", "lan_interface": "wifi_share.lan_interface", "address": "wifi_share.address"}
 }
 
 // usbKeys are the web's usb_uplink keys by the body's names.
@@ -50,7 +61,8 @@ func (a *Area) usbRoutes() []server.Route {
 		{Name: "priority", Kind: server.KindEnum, Enum: []string{"backup", "preferred"}}}
 	share := []server.Field{pw,
 		{Name: "enabled", Kind: server.KindEnum, Enum: []string{"true", "false"}},
-		{Name: "lan_interface", Kind: server.KindStr, Max: 15, Check: func(s string) bool { return s == "" || linkName(s) }}}
+		{Name: "lan_interface", Kind: server.KindStr, Max: 15, Check: func(s string) bool { return s == "" || linkName(s) }},
+		{Name: "address", Kind: server.KindStr, Max: maxShareAddr, Check: shareAddr}}
 	return []server.Route{
 		{ID: RouteShareStatus, Method: http.MethodGet, Pattern: sharePath + "status", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.servePart(PartShare, shareKeys())},
 		{ID: RouteShareSave, Method: http.MethodPost, Pattern: sharePath + "save", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,

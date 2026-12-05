@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"slices"
@@ -138,7 +139,7 @@ func newBed(t *testing.T) *bed {
 		b.conf = string(raw)
 		return b.fake.serve(t, filepath.Join(b.dir, "ctrl", iface)), nil
 	}
-	b.st = New(Paths{Dir: b.dir, Root: root, Binary: "/x/wpa_supplicant"}, starter, func(string) (int, error) { return 7, nil })
+	b.st = New(Paths{Dir: b.dir, Root: root, Binary: "/x/wpa_supplicant"}, clock.New(nil, nil), starter, func(string) (int, error) { return 7, nil })
 	t.Cleanup(b.st.Stop)
 	return b
 }

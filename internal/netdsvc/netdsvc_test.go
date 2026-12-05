@@ -96,6 +96,13 @@ func TestLoop(t *testing.T) {
 	if len(k.deleted) != 1 || k.deleted[0].Metric != 50 || st.Removed != 1 || len(st.Dead) != 1 || !st.Dead[0].Foreign {
 		t.Fatalf("deleted %+v, status %+v", k.deleted, st)
 	}
+	checkLoopTuneAndUplinks(t, tn, st)
+}
+
+// checkLoopTuneAndUplinks: the link-down routes are ignored per link and for all; the uplink
+// status names the primary; the resolver has no input yet.
+func checkLoopTuneAndUplinks(t *testing.T, tn *fakeTuner, st Status) {
+	t.Helper()
 	if !slices.Contains(tn.sets, "net/ipv4/conf/eth1/ignore_routes_with_linkdown") ||
 		!slices.Contains(tn.sets, "net/ipv4/conf/all/ignore_routes_with_linkdown") {
 		t.Fatalf("tuning %v", tn.sets)

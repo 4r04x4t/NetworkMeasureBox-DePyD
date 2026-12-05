@@ -193,6 +193,15 @@ func (c collectorStore) scrub(s string) string {
 	return string(sc.Scrub(nil, []byte(s)))
 }
 
+// collectorLog puts the upload's state changes in the journal as warnings (the page shows the state).
+func collectorLog(warn func(event, msg, reason string)) func(state, line string) {
+	return func(state, line string) {
+		if warn != nil {
+			warn("collector_upload", line, state)
+		}
+	}
+}
+
 // speedSource is client.Source over the speed result store.
 func speedSource(st *speedstore.Store) client.Source {
 	return func(after int64, limit int) ([]speedstore.Row, bool, error) {
@@ -211,11 +220,16 @@ func (p Places) collectorArea(clk clock.Clock) area {
 		uid := func() string { return c.boxUID() }
 		w, err := client.New(client.Deps{Clock: clk, Settings: func() client.Settings { s, _ := c.Load(); return s },
 			BoxUID: uid, BoxName: c.boxName, Version: revision(debug.ReadBuildInfo), Rows: speedSource(gp.Store), Cursors: cursors{c},
-			Post: client.NewHTTPS(nil, revision(debug.ReadBuildInfo)), Scrub: c.scrub})
+			Post: client.NewHTTPS(nil, revision(debug.ReadBuildInfo)), Scrub: c.scrub, Log: collectorLog(gp.Warn)})
 		if err != nil {
 			return err
 		}
-		a, err := upload.New(upload.Deps{Load: c.Load, Save: c.Save, Worker: w, BoxUID: uid, Audit: gp.Audit})
+		ud := upload.Deps{Load: c.Load, Save: c.Save, Worker: w, BoxUID: uid, Audit: gp.Audit}
+		if p.rl != nil {
+			p.rl.start(p, clk, gp.Warn)
+			ud.LogSink = p.rl.state
+		}
+		a, err := upload.New(ud)
 		if err != nil {
 			return err
 		}

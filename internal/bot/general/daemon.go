@@ -186,7 +186,7 @@ func startLoops(ctx context.Context, wg *sync.WaitGroup, d Deps, cb *chat.Bot, s
 // (Restart=on-failure), which starts it again with them (package BOTCONF).
 const ExitSettingsChanged = 3
 
-// EventSettingsChanged: the settings nmbd keeps for the bot changed; the bot restarts.
+// EventSettingsChanged means the settings nmbd keeps for the bot changed; the bot restarts.
 const EventSettingsChanged = "bot_settings_changed"
 
 // watchSettings asks nmbd for the bot's settings every summaryCheck and closes changed once

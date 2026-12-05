@@ -101,7 +101,7 @@ func genKey(path string, random io.Reader) error {
 	if _, err := io.ReadFull(random, seed); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the owner's key path argument, created new
 	if err != nil {
 		return err
 	}
@@ -177,5 +177,5 @@ func signFile(keyPath, in string) error {
 	if _, err := update.Verify(b, sig, []ed25519.PublicKey{k.Public().(ed25519.PublicKey)}); err != nil {
 		return err
 	}
-	return os.WriteFile(in+".sig", sig, 0o644) // #nosec G306 -- a public release file
+	return os.WriteFile(in+".sig", sig, 0o644) // #nosec G306 G703 -- a public release file beside the owner's input
 }

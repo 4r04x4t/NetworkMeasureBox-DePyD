@@ -69,10 +69,9 @@ func Columns(w figures.Window, targets []figures.Target, minutes []figures.Minut
 	acc := make([]colAcc, n)
 	for i := range minutes {
 		m := &minutes[i]
-		if gw[m.Target] || m.TS < w.Start || m.TS >= w.End || m.Sent < 1 || m.Sent > maxSent || m.Lost < 0 || m.Lost > m.Sent || inOwn(m.TS, own) {
-			continue
+		if !gw[m.Target] && countedMinute(w, m, own) {
+			acc[(m.TS-w.Start)/colMs].add(m)
 		}
-		acc[(m.TS-w.Start)/colMs].add(m)
 	}
 	out := make([]Column, n)
 	for i := range out {
@@ -88,6 +87,12 @@ func Columns(w figures.Window, targets []figures.Target, minutes []figures.Minut
 		a.fill(c)
 	}
 	return out
+}
+
+// countedMinute: inside the window, outside the own windows, with sane counts.
+func countedMinute(w figures.Window, m *figures.Minute, own spans.Spans) bool {
+	return m.TS >= w.Start && m.TS < w.End && m.Sent >= 1 && m.Sent <= maxSent && m.Lost >= 0 && m.Lost <= m.Sent &&
+		!inOwn(m.TS, own)
 }
 
 func inOwn(ts int64, own spans.Spans) bool {

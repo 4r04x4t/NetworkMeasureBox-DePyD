@@ -152,7 +152,7 @@ func isLit(e ast.Expr, kind token.Token) bool {
 	return ok && l.Kind == kind
 }
 
-// checkNeedArgs: tier.Need takes the test's t, then tier.Netns or tier.Unit, and tier.Feature or
+// checkNeedArgs: tier.Need takes the test's t, then tier.Netns, tier.Unit or tier.Harness, and tier.Feature or
 // tier.Guest of a string literal: its arguments run before the test's tier is known, in run N in
 // the host's namespaces (5.4.1 (b)).
 func checkNeedArgs(r reporter, fd *ast.FuncDecl, c *ast.CallExpr) {
@@ -163,7 +163,7 @@ func checkNeedArgs(r reporter, fd *ast.FuncDecl, c *ast.CallExpr) {
 			}
 			continue
 		}
-		if p, n, ok := r.f.selector(a); ok && p == tierPath && (n == "Netns" || n == "Unit") {
+		if p, n, ok := r.f.selector(a); ok && p == tierPath && (n == "Netns" || n == "Unit" || n == "Harness") {
 			continue
 		}
 		if ac, ok := callTo(r.f, a, tierPath, "Feature"); ok && len(ac.Args) == 1 && isLit(ac.Args[0], token.STRING) {
@@ -172,7 +172,7 @@ func checkNeedArgs(r reporter, fd *ast.FuncDecl, c *ast.CallExpr) {
 		if ac, ok := callTo(r.f, a, tierPath, "Guest"); ok && len(ac.Args) == 1 && isLit(ac.Args[0], token.STRING) {
 			continue
 		}
-		r.add(a.Pos(), RuleTierNeed, "an argument of tier.Need is tier.Netns, tier.Unit, or tier.Feature or tier.Guest of a string literal")
+		r.add(a.Pos(), RuleTierNeed, "an argument of tier.Need is tier.Netns, tier.Unit, tier.Harness, or tier.Feature or tier.Guest of a string literal")
 	}
 }
 

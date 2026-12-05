@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"nmb/internal/clock"
+	"nmb/internal/collector/wire"
 	"nmb/internal/statefile/strictjson"
 )
 
@@ -46,8 +47,11 @@ type Delivery struct {
 // AuditFacts are the audit path's facts for P-05 (its start check and its 5-minute remote_lost
 // rule) and the status (details.remote.audit).
 type AuditFacts struct {
-	TargetSet        bool
-	Usable           bool // a confirming transport: syslog+tcp or syslog+tls (collector after B14)
+	TargetSet bool
+	Usable    bool // a confirming transport: syslog+tcp, syslog+tls or the collector
+	// Lost: the collector refused the audit stream (409, 507, or a gap the queue cannot fill):
+	// P-05 ends maintenance mode with remote_lost and refuses it until the sink is built again.
+	Lost             bool
 	Transport        string
 	Encrypted        bool
 	Queued           int
@@ -60,10 +64,10 @@ type AuditFacts struct {
 }
 
 // usable reports whether the transport can confirm a delivery (F-04c 3.8.3 point 1): never UDP,
-// whose send confirms nothing; the collector only once its acknowledgement per seq exists (B14).
+// whose send confirms nothing; the collector by its acked answer (S-12d).
 func (s *Sink) usable() bool {
 	k := s.o.Target.Kind
-	return (k == KindTCP || k == KindTLS) && !s.blocked
+	return (k == KindTCP || k == KindTLS || k == KindCollector) && !s.blocked
 }
 
 // AuditEnqueue hands P-05's record to the path in the same step as P-05 appends it to the local
@@ -84,7 +88,12 @@ func (s *Sink) AuditEnqueue(seq int64, line []byte, final bool) error {
 	if err != nil {
 		return err
 	}
-	frame := OctetFrame(AuditMessage(line, ts, action, s.o.Hostname, s.o.PID))
+	frame, chain := OctetFrame(AuditMessage(line, ts, action, s.o.Hostname, s.o.PID)), ""
+	if s.o.Target.Kind == KindCollector {
+		if frame, chain = line, s.o.Collector.Chain(); !wire.ChainIDValid([]byte(chain)) {
+			return ErrAuditInvalid
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	q := &s.audit
@@ -99,7 +108,7 @@ func (s *Sink) AuditEnqueue(seq int64, line []byte, final bool) error {
 		return ErrAuditQueueFull
 	}
 	bs, _ := s.o.Clock.Boot()
-	q.items = append(q.items, auditItem{seq: seq, frame: frame, queued: bs})
+	q.items = append(q.items, auditItem{seq: seq, chain: chain, frame: bytes.Clone(frame), queued: bs})
 	q.bytes += len(frame)
 	q.lastTaken, q.hasTaken = seq, true
 	q.final = final
@@ -147,7 +156,8 @@ func (s *Sink) AuditFacts() AuditFacts {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := AuditFacts{TargetSet: s.o.Target.Kind != KindOff, Usable: s.usable(), Transport: s.o.Target.Kind,
-		Encrypted: s.o.Target.Encrypted(), Queued: len(s.audit.items), QueuedBytes: s.audit.bytes}
+		Encrypted: s.o.Target.Encrypted(), Queued: len(s.audit.items), QueuedBytes: s.audit.bytes,
+		Lost: s.state == StateRemoteLost}
 	if s.hasWrit {
 		w := s.written
 		f.LastWrittenSeq = &w

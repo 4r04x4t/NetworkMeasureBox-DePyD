@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/testbed/tier"
+
 	"nmb/internal/clock"
 	"nmb/internal/ovpn"
 	"nmb/platform/linux/rtnl"
@@ -21,15 +23,14 @@ import (
 // second namespace connects with the profile this test writes; the test sees its session, deletes
 // it and checks that the session ends and does not come back (REQ-RM-1132, REQ-CL-0394).
 func TestHarnessTunnel(t *testing.T) {
-	out := os.Getenv("NMB_OVPN_HARNESS")
-	if out == "" {
-		t.Skip("harness only (tools/ovpn-harness.sh)")
-	}
+	tier.Need(t, tier.Harness)
+	out := tier.Require(t, "NMB_OVPN_HARNESS") // tools/ovpn-harness.sh
 	dir := t.TempDir()
 	mgmt := filepath.Join(out, "mgmt.sock")
-	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: dir}, Bin: FindBin(), MgmtPath: mgmt,
-		User: os.Getenv("NMB_OVPN_USER"), Mgmt: ovpn.Mgmt{Path: mgmt}, Rand: rand.Reader, Logf: func(c string) { t.Log(c) }}
-	s.Runner = execRunner{bin: s.Bin, out: os.Stderr}
+	clk := clock.New(nil, nil)
+	s := &Service{Clock: clk, Store: Store{Dir: dir}, Bin: FindBin(), MgmtPath: mgmt,
+		User: tier.Require(t, "NMB_OVPN_USER"), Mgmt: ovpn.Mgmt{Path: mgmt, Clock: clk}, Rand: rand.Reader, Logf: func(c string) { t.Log(c) }}
+	s.Runner = execRunner{bin: s.Bin, out: os.Stderr, clk: clk}
 	rt, err := rtnl.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +52,7 @@ func TestHarnessTunnel(t *testing.T) {
 	if code != "" {
 		t.Fatal(code)
 	}
-	if err := os.WriteFile(filepath.Join(out, "phone.ovpn"), []byte(is.Profile), 0o644); err != nil { // #nosec G306 -- read by the harness's client
+	if err := os.WriteFile(filepath.Join(out, "phone.ovpn"), []byte(is.Profile), 0o644); err != nil { // #nosec G306 G703 -- read by the harness's client
 		t.Fatal(err)
 	}
 	if !waitOnline(t, s, true, 60*time.Second) {

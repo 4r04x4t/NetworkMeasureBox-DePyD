@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,7 +80,7 @@ func program(t *testing.T, body []byte, src *fakeSrc) (*Program, chan string) {
 
 func ask(t *testing.T, sock, op string) Response {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), readBound)
+	ctx, cancel := context.WithCancel(tier.RealDeadline(t, readBound))
 	defer cancel()
 	r, err := Ask(ctx, sock, op)
 	if err != nil {
@@ -92,7 +93,7 @@ func TestPrepareStatusRemove(t *testing.T) {
 	body := []byte("pinned")
 	src := &fakeSrc{body: body}
 	p, done := program(t, body, src)
-	sock := startServer(t, p, uint32(os.Getuid()))
+	sock := startServer(t, p, uint32(os.Getuid())) // #nosec G115 -- small test values; a Linux uid fits uint32
 	if r := ask(t, sock, OpStatus); r.Program != ProgramAbsent || r.Version != ooni.PinnedVersion {
 		t.Fatalf("%+v", r)
 	}
@@ -111,7 +112,7 @@ func TestPrepareStatusRemove(t *testing.T) {
 func TestPrepareWrongProgram(t *testing.T) {
 	src := &fakeSrc{body: []byte("not the pinned program")}
 	p, done := program(t, []byte("pinned"), src)
-	sock := startServer(t, p, uint32(os.Getuid()))
+	sock := startServer(t, p, uint32(os.Getuid())) // #nosec G115 -- small test values; a Linux uid fits uint32
 	ask(t, sock, OpPrepare)
 	if c := <-done; c != "ooni_svc_fetch_hash" {
 		t.Fatal(c)
@@ -124,8 +125,8 @@ func TestPrepareWrongProgram(t *testing.T) {
 func TestStrangerRefused(t *testing.T) {
 	src := &fakeSrc{body: []byte("pinned")}
 	p, _ := program(t, []byte("pinned"), src)
-	sock := startServer(t, p, uint32(os.Getuid())+1)
-	ctx, cancel := context.WithTimeout(context.Background(), readBound)
+	sock := startServer(t, p, uint32(os.Getuid())+1) // #nosec G115 -- small test values; a Linux uid fits uint32
+	ctx, cancel := context.WithCancel(tier.RealDeadline(t, readBound))
 	defer cancel()
 	if _, err := Ask(ctx, sock, OpPrepare); err == nil {
 		t.Fatal("a stranger got an answer")
@@ -138,7 +139,7 @@ func TestStrangerRefused(t *testing.T) {
 func TestBadRequestRefused(t *testing.T) {
 	src := &fakeSrc{body: []byte("pinned")}
 	p, _ := program(t, []byte("pinned"), src)
-	sock := startServer(t, p, uint32(os.Getuid()))
+	sock := startServer(t, p, uint32(os.Getuid())) // #nosec G115 -- small test values; a Linux uid fits uint32
 	if r := ask(t, sock, "run"); r.Refused != "bad_request" {
 		t.Fatalf("%+v", r)
 	}

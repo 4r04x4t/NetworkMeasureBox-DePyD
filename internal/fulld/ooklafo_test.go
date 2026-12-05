@@ -13,20 +13,7 @@ import (
 func TestOoklaFailoverState(t *testing.T) {
 	p := boxPlaces(t)
 	f := newFailover(p.stateOpener(), nil)
-	if c := f.Conf(); !c.Auto || len(c.IDs) != 0 {
-		t.Fatalf("default %+v", c)
-	}
-	for _, bad := range []FoConf{{IDs: []uint32{1, 1}}, {IDs: []uint32{0}}, {IDs: []uint32{1, 2, 3, 4, 5, 6}}, {IDs: []uint32{1 << 31}}} {
-		if ValidFoConf(bad) {
-			t.Errorf("took %+v", bad)
-		}
-	}
-	if err := f.SetConf(FoConf{IDs: []uint32{222, 333}, Auto: false}); err != nil {
-		t.Fatal(err)
-	}
-	if c := f.Conf(); c.Auto || len(c.IDs) != 2 {
-		t.Fatalf("read back %+v", c)
-	}
+	checkFoConf(t, f)
 	gone := ookla.Report{Tries: []ookla.Try{{ID: 111, Class: ookla.ClassServerNotFound}, {ID: 222, Class: ookla.ClassOK}}, Measured: true}
 	for i := 0; i < 3; i++ {
 		f.Report(111, gone)
@@ -54,5 +41,24 @@ func TestOoklaFailoverState(t *testing.T) {
 	}
 	if len(f.Health()) != healthMax {
 		t.Fatalf("bound: %d", len(f.Health()))
+	}
+}
+
+// checkFoConf: the default, the setting's check and a setting read back.
+func checkFoConf(t *testing.T, f *ooklaFO) {
+	t.Helper()
+	if c := f.Conf(); !c.Auto || len(c.IDs) != 0 {
+		t.Fatalf("default %+v", c)
+	}
+	for _, bad := range []FoConf{{IDs: []uint32{1, 1}}, {IDs: []uint32{0}}, {IDs: []uint32{1, 2, 3, 4, 5, 6}}, {IDs: []uint32{1 << 31}}} {
+		if ValidFoConf(bad) {
+			t.Errorf("took %+v", bad)
+		}
+	}
+	if err := f.SetConf(FoConf{IDs: []uint32{222, 333}, Auto: false}); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.Conf(); c.Auto || len(c.IDs) != 2 {
+		t.Fatalf("read back %+v", c)
 	}
 }

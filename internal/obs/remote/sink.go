@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bytes"
 	"crypto/x509"
 	"errors"
 	"sync"
@@ -58,6 +59,9 @@ type Options struct {
 	// target the owner confirmed as on the box's own network or reached through the box's VPN,
 	// never decided from the address. nil: no plain target is confirmed.
 	PlainConfirmed func(Target) bool
+	// Collector is the link of the collector target (S-12d); a collector target without a
+	// valid link is target_invalid.
+	Collector *CollectorLink
 	// Failed is the log core's hook for sink_failed (called without any lock held).
 	Failed func(code string)
 	// outq reads the unacknowledged bytes (tests replace it).
@@ -78,12 +82,14 @@ type Sink struct {
 	// blocked is set once by New: a target this sink cannot use, or a plain one not confirmed.
 	blocked bool
 
-	logLast   int64 // the log path's last_delivered_ts
-	hasLog    bool
-	delivered delivery
-	written   int64 // last_written_seq
-	hasWrit   bool
-	confirmed chan struct{} // closed and replaced at each confirmation
+	logLast     int64 // the log path's last_delivered_ts
+	logSeq      int64 // the collector target's counter of log lines sent (first_seq)
+	logDropSent int64 // the drop count the collector was told
+	hasLog      bool
+	delivered   delivery
+	written     int64 // last_written_seq
+	hasWrit     bool
+	confirmed   chan struct{} // closed and replaced at each confirmation
 
 	wake chan struct{}
 	quit chan struct{}
@@ -105,18 +111,28 @@ func New(o Options) *Sink {
 	switch {
 	case o.Target.Kind == KindOff:
 		s.state = StateOff
-	case o.Target.Kind == KindCollector:
-		s.state = StateTargetInvalid // the collector's log upload is B14, not in K-e14 yet
+	case o.Target.Kind == KindCollector && !o.Collector.valid():
+		s.state = StateTargetInvalid
 	case o.Target.Plain() && (o.PlainConfirmed == nil || !o.PlainConfirmed(o.Target)):
 		s.state = StatePlainUnconfirmed
 	}
-	if s.state == StateConnecting {
+	switch {
+	case s.state == StateConnecting && o.Target.Kind == KindCollector:
+		go s.runCollector()
+	case s.state == StateConnecting:
 		go s.run()
-	} else {
+	default:
 		s.blocked = true
 		close(s.done)
 	}
 	return s
+}
+
+// State is the sink's state (details.remote.state).
+func (s *Sink) State() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state
 }
 
 // MinLevel is remote_level.
@@ -125,7 +141,10 @@ func (s *Sink) MinLevel() obslog.Level { return s.o.Level }
 // Offer queues a log line; it never waits for the network.
 func (s *Sink) Offer(l obslog.RemoteLine) {
 	var frame []byte
-	if s.o.Target.Kind == KindUDP {
+	switch s.o.Target.Kind {
+	case KindCollector:
+		frame = bytes.TrimSuffix(l.Line, []byte("\n"))
+	case KindUDP:
 		d, err := Datagram(l, s.o.Hostname)
 		if err != nil {
 			s.mu.Lock()
@@ -134,17 +153,27 @@ func (s *Sink) Offer(l obslog.RemoteLine) {
 			return
 		}
 		frame = d
-	} else {
+	default:
 		frame = OctetFrame(LogMessage(l, s.o.Hostname))
 	}
 	s.mu.Lock()
-	if s.state == StateConnecting || s.state == StateUp {
+	if s.takesLogs() {
 		s.logQ.push(logItem{frame: frame, level: l.Level})
 	} else {
 		s.logQ.dropped++
 	}
 	s.mu.Unlock()
 	s.poke()
+}
+
+// takesLogs: the state in which log lines are queued (an audit stream the collector refused does
+// not stop the log lines). The caller holds s.mu.
+func (s *Sink) takesLogs() bool {
+	switch s.state {
+	case StateConnecting, StateUp, StateRemoteLost:
+		return true
+	}
+	return false
 }
 
 func (s *Sink) poke() {

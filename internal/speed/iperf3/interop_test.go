@@ -32,7 +32,7 @@ func TestInteropUpstreamServer(t *testing.T) {
 	netns.Run(t, func(b *netns.Bed) {
 		t := b.T()
 		if _, err := os.Stat(iperf3Path); err != nil {
-			tier.NotRun(t, tier.TierNetns, "-", tier.ReasonProfileMissing, iperf3Path+" not installed (the interop partner)")
+			tier.NotRun(t, tier.TierNetns, "-", tier.ReasonHostToolMissing, iperf3Path+" not installed (the interop partner)")
 			return
 		}
 		v := b.Main().Exec(iperf3Path, "--version")

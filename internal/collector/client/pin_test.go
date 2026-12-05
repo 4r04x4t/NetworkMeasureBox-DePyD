@@ -86,3 +86,29 @@ func TestWorkerCertificateRefused(t *testing.T) {
 		t.Fatalf("right pin: %+v", st)
 	}
 }
+
+// GAPS-4 item 1: without a pin a self-signed collector is certificate_untrusted (not a silent
+// "unreachable"), nothing is sent, and each refusal is one log line when the state changes.
+func TestWorkerCertificateUntrustedLogged(t *testing.T) {
+	b := newBed(t, 2)
+	b.w.d.Post = NewHTTPS(nil, "test")
+	var lines []string
+	b.w.d.Log = func(state, line string) { lines = append(lines, state+"|"+line) }
+	for i := 0; i < 2; i++ {
+		if st := b.round(true); st.State != StateCertUntrusted || b.col.count() != 0 {
+			t.Fatalf("no pin, self-signed: %+v, %d sent", st, b.col.count())
+		}
+	}
+	b.s.Fingerprint = strings.Repeat("ab", 32)
+	if st := b.round(true); st.State != StateCertRefused {
+		t.Fatalf("wrong pin: %+v", st)
+	}
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], StateCertUntrusted+"|") || !strings.HasPrefix(lines[1], StateCertRefused+"|") {
+		t.Fatalf("log lines %q", lines)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "127.0.0.1") || strings.Contains(l, token) {
+			t.Fatalf("log line names the address or token: %q", l)
+		}
+	}
+}

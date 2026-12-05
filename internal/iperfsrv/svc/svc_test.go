@@ -20,6 +20,7 @@ import (
 	"nmb/internal/netdsvc"
 	"nmb/internal/speed/iperf3/client"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/tier"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -202,9 +203,8 @@ func TestFirewallState(t *testing.T) {
 // nmb-iperf3): the box's networks are readable (net.InterfaceAddrs over netlink), the state
 // folder is writable, and a whole test runs over the server on loopback.
 func TestHarnessUnit(t *testing.T) {
-	if os.Getenv("NMB_UNIT_HARNESS") == "" {
-		t.Skip("only under tools/unit-harness.sh")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_UNIT_HARNESS") // tools/unit-harness.sh
 	if len(iperfsrv.LocalPrefixes()) == 0 {
 		t.Fatal("no network of the box is readable under the sandbox")
 	}

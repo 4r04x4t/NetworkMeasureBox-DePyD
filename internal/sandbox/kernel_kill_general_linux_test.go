@@ -66,6 +66,6 @@ func foreignCall(filter bool) {
 		_, _ = fmt.Fprintln(os.Stdout, killInstalledLine)
 	}
 	r := foreignabi.Int80(foreignabi.I386Getpid)
-	_, _ = fmt.Fprintln(os.Stdout, killSurvivedLine, int64(r))
+	_, _ = fmt.Fprintln(os.Stdout, killSurvivedLine, int64(r)) // #nosec G115 -- small test values; a Linux uid fits uint32
 	os.Exit(0)
 }

@@ -96,13 +96,13 @@ func TestVectors(t *testing.T) {
 			t.Run(v.ID, func(t *testing.T) { runVector(t, f.Op, v) })
 		}
 	}
-	for _, op := range []string{"ingest_decode", "poll_decode", "answer_write"} {
+	for _, op := range []string{"ingest_decode", "poll_decode", "answer_write", "logs_decode"} {
 		if seen[op] == 0 {
 			t.Errorf("no vector of op %s was run", op)
 		}
 	}
-	if len(seen) != 3 {
-		t.Errorf("ops run: %v, want exactly the three known ones", seen)
+	if len(seen) != 4 {
+		t.Errorf("ops run: %v, want exactly the four known ones", seen)
 	}
 }
 
@@ -116,6 +116,8 @@ func runVector(t *testing.T, op string, v vectorCase) {
 		got, code = pollVector(t, v.Input)
 	case "answer_write":
 		got, code = answerVector(t, v.Input)
+	case "logs_decode":
+		got, code = logsVector(t, v.Input)
 	default:
 		t.Fatalf("unknown op %q", op)
 	}
@@ -377,4 +379,12 @@ func TestVectorCounts(t *testing.T) {
 			t.Errorf("op %s: %d vectors, want at least %d", op, counts[op], want[op])
 		}
 	}
+}
+
+func logsVector(t *testing.T, in map[string]any) (map[string]any, string) {
+	l, ref := ParseLogs(vectorBody(t, in))
+	if ref != RefNone {
+		return nil, ref.Code()
+	}
+	return map[string]any{"kind": l.Kind, "first_seq": float64(l.FirstSeq), "lines": float64(l.Lines()), "chain": l.Chain}, ""
 }

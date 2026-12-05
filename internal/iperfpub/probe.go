@@ -4,6 +4,7 @@ package iperfpub
 
 import (
 	"context"
+	"nmb/internal/clock"
 	"slices"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ type Result struct {
 // Prober probes servers with at most Parallel connects at once, each within Timeout, the
 // whole round within Total; zero values take the defaults.
 type Prober struct {
+	Clock    clock.Clock // bounds each connect and the round
 	Connect  Connect
 	Parallel int
 	Timeout  time.Duration
@@ -56,7 +58,7 @@ func (p Prober) bounds() (int, time.Duration, time.Duration) {
 // reached before the round's end is unreachable.
 func (p Prober) Probe(ctx context.Context, servers []Server) []Result {
 	par, one, all := p.bounds()
-	ctx, cancel := context.WithTimeout(ctx, all)
+	ctx, cancel := p.Clock.WithTimeout(ctx, all)
 	defer cancel()
 	out := make([]Result, len(servers))
 	slots := make(chan struct{}, par)
@@ -80,7 +82,7 @@ func (p Prober) Probe(ctx context.Context, servers []Server) []Result {
 }
 
 func (p Prober) one(ctx context.Context, s Server, d time.Duration) Result {
-	ctx, cancel := context.WithTimeout(ctx, d)
+	ctx, cancel := p.Clock.WithTimeout(ctx, d)
 	defer cancel()
 	r := Result{Server: s}
 	if p.Connect == nil {

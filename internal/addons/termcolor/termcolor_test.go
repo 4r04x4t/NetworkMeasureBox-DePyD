@@ -30,7 +30,7 @@ func TestShippedSchemesPass(t *testing.T) {
 		t.Fatal("no shipped scheme")
 	}
 	for _, f := range files {
-		b, _ := os.ReadFile(f)
+		b, _ := os.ReadFile(f) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		s, err := ParseScheme(b)
 		if err != nil || filepath.Base(f) != s.ID+".json" || len(s.Variants) != 3 {
 			t.Errorf("%s: %v", f, err)

@@ -18,6 +18,7 @@ import (
 	"nmb/internal/speed/iperf3/client"
 	"nmb/internal/speed/iperf3/proto"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/tier"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -98,7 +99,8 @@ func checkServerResults(t *testing.T, m client.Measurement) {
 // the server's results (the "-J" output carries the server's per-stream bytes).
 func TestUpstreamClient(t *testing.T) {
 	if _, err := os.Stat(upstream); err != nil {
-		t.Skip(upstream + " not installed (the interop partner)")
+		tier.NotRun(t, tier.TierUnit, "-", tier.ReasonHostToolMissing, upstream+" not installed (the interop partner)")
+		return
 	}
 	s, addr := serve(t, loopbackOnly)
 	host, port, _ := net.SplitHostPort(addr)

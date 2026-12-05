@@ -8,9 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
+
+	"nmb/internal/maint"
 )
 
 // The packaging files of the full profile (brief P-10a 2.4, 5): the unit, the system user and
@@ -203,9 +207,9 @@ func packagedFiles(t *testing.T) map[string]string {
 // Brief 2.4 and verifier finding F1: the packaged files are exactly these. There is no sysctl
 // file: none that would give the ping socket to every group or narrow an administrator's range.
 func TestPackagedFilesAreTheReviewedOnes(t *testing.T) {
-	want := []string{"README.md", "install/choose.sh", "install/components.tsv", "install/enable.sh", "install/install-steps.sh", "install/install.sh", "install/lib.sh", "install/uninstall.sh", "install/update.sh", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-addon-check.socket", "systemd/nmb-addon-check@.service", "systemd/nmb-bot.service", "systemd/nmb-botact.path", "systemd/nmb-botact.service", "systemd/nmb-capture.path", "systemd/nmb-capture.service", "systemd/nmb-collector.service", "systemd/nmb-components.path", "systemd/nmb-components.service", "systemd/nmb-iperf3.service", "systemd/nmb-maint.path", "systemd/nmb-maint.service", "systemd/nmb-maint.timer", "systemd/nmb-netd.service",
+	want := []string{"README.md", "completion/nmb-cli.bash", "install/choose.sh", "install/components.tsv", "install/enable.sh", "install/install-steps.sh", "install/install.sh", "install/lib.sh", "install/uninstall.sh", "install/update.sh", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-addon-check.socket", "systemd/nmb-addon-check@.service", "systemd/nmb-bot.service", "systemd/nmb-botact.path", "systemd/nmb-botact.service", "systemd/nmb-capture.path", "systemd/nmb-capture.service", "systemd/nmb-collector.service", "systemd/nmb-components.path", "systemd/nmb-components.service", "systemd/nmb-crashscan.service", "systemd/nmb-crashscan.timer", "systemd/nmb-iperf3.service", "systemd/nmb-maint.path", "systemd/nmb-maint.service", "systemd/nmb-maint.timer", "systemd/nmb-netd.service",
 		"systemd/nmb-ookla-install.service", "systemd/nmb-ookla-withdraw.service", "systemd/nmb-ookla.service", "systemd/nmb-ooni.service", "systemd/nmb-ovpn.service", "systemd/nmb-proxy.service", "systemd/nmb-remote-revert.timer", "systemd/nmb-remote.path", "systemd/nmb-remote.service", "systemd/nmb-sysact.path", "systemd/nmb-sysact.service", "systemd/nmb-tailscale-key.service", "systemd/nmb-update.path", "systemd/nmb-update.service", "systemd/nmb-wg.service", "systemd/nmbd.service", "sysusers.d/nmb-adblock.conf", "sysusers.d/nmb-bot.conf", "sysusers.d/nmb-capture.conf", "sysusers.d/nmb-collector.conf",
-		"sysusers.d/nmb-iperf3.conf", "sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-ooni.conf", "sysusers.d/nmb-ovpn.conf", "sysusers.d/nmb-proxy.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf", "tailscale/install-tailscale.sh", "udev/60-nmb-netd-ppp.rules"} // nmb-ookla: M-10, decision 2026-12-03; nmb-collector: S-13b results collector (own user, no capability); nmb-ooni: M-13 (no capability, own user, bounded memory); nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only); udev: /dev/ppp for nmb-netd (N-pppoe); nmb-update.path/.service: P-02 root helper (owner 2026-12-04); nmb-remote.*: P-16 root helper (owner 2026-12-04); nmb-addon-check.socket/@.service: P-09s checker (no user, no network); nmb-proxy: N-11p (no capability); nmb-tailscale-key.service + tailscale/install-tailscale.sh: TS-INSTALL (owner 2026-12-04; root oneshot, no capability, AF_UNIX only); nmb-sysact.*: G1 root helper (allow-listed system actions); nmb-iperf3: G3c (no capability); nmb-ookla-install/-withdraw.service: TERMS root oneshots of the fixed nmbd --ookla-install/--ookla-withdraw, started only by nmb-sysact-apply; nmb-ovpn: N-14 (CAP_NET_ADMIN and /dev/net/tun only); nmb-components.*: COMP root helper (fixed catalog, package manager by exact argv); install/components.tsv: COMP catalog copy for the installer; install/*.sh: COMP slice 2 install kit (looks at the remote login service and port 22 only, read-only); nmb-capture.*: G7b packet capture (CAP_NET_RAW only, user nmb-capture, group nmbd); nmb-botact.*: BOT-WEB root helper (fixed nmb-bot verbs, the token on stdin only, CAP_DAC_READ_SEARCH and CAP_DAC_OVERRIDE for nmbd's token file, network for --pair/--check)
+		"sysusers.d/nmb-iperf3.conf", "sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-ooni.conf", "sysusers.d/nmb-ovpn.conf", "sysusers.d/nmb-proxy.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf", "tailscale/install-tailscale.sh", "udev/60-nmb-netd-ppp.rules"} // completion/nmb-cli.bash: CLI-2 bash completion (fixed words, runs nothing); nmb-ookla: M-10, decision 2026-12-03; nmb-collector: S-13b results collector (own user, no capability); nmb-ooni: M-13 (no capability, own user, bounded memory); nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only); udev: /dev/ppp for nmb-netd (N-pppoe); nmb-update.path/.service: P-02 root helper (owner 2026-12-04); nmb-remote.*: P-16 root helper (owner 2026-12-04); nmb-addon-check.socket/@.service: P-09s checker (no user, no network); nmb-proxy: N-11p (no capability); nmb-tailscale-key.service + tailscale/install-tailscale.sh: TS-INSTALL (owner 2026-12-04; root oneshot, no capability, AF_UNIX only); nmb-sysact.*: G1 root helper (allow-listed system actions); nmb-iperf3: G3c (no capability); nmb-ookla-install/-withdraw.service: TERMS root oneshots of the fixed nmbd --ookla-install/--ookla-withdraw, started only by nmb-sysact-apply; nmb-ovpn: N-14 (CAP_NET_ADMIN and /dev/net/tun only); nmb-components.*: COMP root helper (fixed catalog, package manager by exact argv); install/components.tsv: COMP catalog copy for the installer; install/*.sh: COMP slice 2 install kit (looks at the remote login service and port 22 only, read-only); nmb-capture.*: G7b packet capture (CAP_NET_RAW only, user nmb-capture, group nmbd); nmb-botact.*: BOT-WEB root helper (fixed nmb-bot verbs, the token on stdin only, CAP_DAC_READ_SEARCH and CAP_DAC_OVERRIDE for nmbd's token file, network for --pair/--check)
 	var got []string
 	for name := range packagedFiles(t) {
 		got = append(got, name)
@@ -296,5 +300,37 @@ func TestUserAndPingRange(t *testing.T) {
 		if strings.Contains(script, bad) {
 			t.Errorf("the install step holds %q", bad)
 		}
+	}
+}
+
+// GAPS-LAST: a listed service's crash reaches /api/crashes within a minute: the crash scan's
+// timer (period and accuracy) plus nmbd's pickup stay under it; the scan's unit runs the scan
+// alone and holds no capability nmb-maint.service does not.
+func TestCrashPickupWithinAMinute(t *testing.T) {
+	timer := map[string]string{}
+	for _, k := range readUnit(t, filepath.Join(packagingDir, "systemd/nmb-crashscan.timer")) {
+		timer[k.key] = k.value
+	}
+	every, err1 := time.ParseDuration(timer["OnUnitInactiveSec"])
+	acc, err2 := time.ParseDuration(timer["AccuracySec"])
+	if err1 != nil || err2 != nil || timer["OnUnitInactiveSec"] != maint.CrashScanEvery || every+acc+crashImportEvery >= time.Minute {
+		t.Fatalf("timer %v: %v + %v + %v", timer, every, acc, crashImportEvery)
+	}
+	caps := func(name string) (map[string]string, []string) {
+		keys := map[string]string{}
+		for _, k := range readUnit(t, filepath.Join(packagingDir, "systemd", name)) {
+			keys[k.key] = k.value
+		}
+		return keys, strings.Fields(keys["CapabilityBoundingSet"])
+	}
+	scan, scanCaps := caps("nmb-crashscan.service")
+	_, maintCaps := caps("nmb-maint.service")
+	for _, c := range scanCaps {
+		if !slices.Contains(maintCaps, c) {
+			t.Errorf("new capability %s", c)
+		}
+	}
+	if scan["ExecStart"] != "/usr/lib/nmbd/nmb-maint-apply --crashes" || scan["NoNewPrivileges"] != "yes" || scan["ReadWritePaths"] != "/var/lib/nmbd" || scan["AmbientCapabilities"] != "" {
+		t.Fatalf("scan unit %v", scan)
 	}
 }

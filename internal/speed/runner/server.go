@@ -153,11 +153,13 @@ func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) 
 	req := speed.Request{Dial: r.runDial(), Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
 		Link: speed.Link{Name: t.link}, Target: speed.Target{Host: t.addr.String(), Port: t.s.port}, Plan: plan,
 		Meter: &speed.Meter{}}
+	wan := r.wanStart(j.ctx)
 	res, ran := r.safeRun(ctx, req)
 	samp := stop()
+	wan = r.wanEnd(j.ctx, wan)
 	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
 		engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(), resets: samp.Resets()}
-	res.RawJSON = r.withCross(res.RawJSON, u, m0)
+	res.RawJSON = r.withCross(res.RawJSON, u, m0, wan)
 	u.counted = budget.Count(u.engine, u.counter)
 	if !v.Budget.Unlimited {
 		u.budgetMax = &v.Budget.MaxBytes

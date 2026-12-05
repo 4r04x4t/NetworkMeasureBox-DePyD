@@ -87,7 +87,7 @@ func uuid(t string) bool {
 	return true
 }
 
-// ValidDomain: for DuckDNS one label (a trailing ".duckdns.org" allowed), for dynv6 a DNS name of
+// ValidDomain checks the form: for DuckDNS one label (a trailing ".duckdns.org" allowed), for dynv6 a DNS name of
 // at least two labels; lower-case letters, digits and "-" only.
 func ValidDomain(provider, d string) bool {
 	switch provider {
@@ -173,16 +173,26 @@ func setIf(q url.Values, k, v string) {
 func ParseAnswer(provider string, status int, body []byte) (string, string) {
 	text := strings.TrimSpace(string(body))
 	if provider == ProviderDynv6 {
-		switch {
-		case status == 200 && strings.HasPrefix(text, "addresses updated"):
-			return ResultOK, ""
-		case status == 200 && strings.HasPrefix(text, "addresses unchanged"):
-			return ResultNoChange, ""
-		case status == 401 || status == 403 || status == 404:
-			return ResultRefused, ""
-		}
-		return ResultBadAnswer, ""
+		return parseDynv6(status, text), ""
 	}
+	return parseDuckDNS(status, text)
+}
+
+// parseDynv6 reads dynv6's answer: the status and the start of the text.
+func parseDynv6(status int, text string) string {
+	switch {
+	case status == 200 && strings.HasPrefix(text, "addresses updated"):
+		return ResultOK
+	case status == 200 && strings.HasPrefix(text, "addresses unchanged"):
+		return ResultNoChange
+	case status == 401 || status == 403 || status == 404:
+		return ResultRefused
+	}
+	return ResultBadAnswer
+}
+
+// parseDuckDNS reads DuckDNS's verbose answer: OK or KO, the IPv4 address, then NOCHANGE or UPDATED.
+func parseDuckDNS(status int, text string) (string, string) {
 	if status != 200 {
 		return ResultBadAnswer, ""
 	}
@@ -222,31 +232,43 @@ const (
 // checks them against the provider.
 func Apply(s Settings, m map[string]string) Settings {
 	for k, v := range m {
-		v = strings.TrimSpace(v)
-		switch k {
-		case "enabled":
-			if v == "true" || v == "false" {
-				s.Enabled = v == "true"
-			}
-		case "provider":
-			if v == ProviderDuckDNS || v == ProviderDynv6 {
-				s.Provider = v
-			}
-		case "domain":
-			if v == "" || len(v) <= maxDomain && strings.Trim(v, "abcdefghijklmnopqrstuvwxyz0123456789.-") == "" {
-				s.Domain = v
-			}
-		case "token":
-			if len(v) <= maxDynv6Token && strings.Trim(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == "" {
-				s.Token = v
-			}
-		case "update_interval_min":
-			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= MinInterval && n <= MaxInterval {
-				s.IntervalMin = n
-			}
-		default:
-			s = applyAddr(s, k, v)
+		s = applyOne(s, k, strings.TrimSpace(v))
+	}
+	return s
+}
+
+func applyOne(s Settings, k, v string) Settings {
+	switch k {
+	case "enabled":
+		if v == "true" || v == "false" {
+			s.Enabled = v == "true"
 		}
+	case "provider":
+		if v == ProviderDuckDNS || v == ProviderDynv6 {
+			s.Provider = v
+		}
+	case "update_interval_min":
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= MinInterval && n <= MaxInterval {
+			s.IntervalMin = n
+		}
+	default:
+		s = applyText(s, k, v)
+	}
+	return s
+}
+
+func applyText(s Settings, k, v string) Settings {
+	switch k {
+	case "domain":
+		if v == "" || len(v) <= maxDomain && strings.Trim(v, "abcdefghijklmnopqrstuvwxyz0123456789.-") == "" {
+			s.Domain = v
+		}
+	case "token":
+		if len(v) <= maxDynv6Token && strings.Trim(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == "" {
+			s.Token = v
+		}
+	default:
+		s = applyAddr(s, k, v)
 	}
 	return s
 }

@@ -37,6 +37,26 @@ func AppendRefusal(dst []byte, r Refusal) []byte {
 	return append(dst, `"}`...)
 }
 
+// AppendLogsAck appends the answer of a stored logs body (brief S-13 7.1): acked is the last
+// seq stored, stored the lines this body added.
+func AppendLogsAck(dst []byte, acked, stored int64) []byte {
+	dst = append(dst, `{"ok": true, "acked": `...)
+	dst = strconv.AppendInt(dst, acked, 10)
+	dst = append(dst, `, "stored": `...)
+	dst = strconv.AppendInt(dst, stored, 10)
+	return append(dst, '}')
+}
+
+// AppendRefusalAcked appends a refusal that tells the box where the stored stream ends (sequence
+// gap, audit conflict): the box resends from acked + 1, or stops.
+func AppendRefusalAcked(dst []byte, r Refusal, acked int64) []byte {
+	dst = append(dst, `{"ok": false, "error": "`...)
+	dst = append(dst, r.Text()...)
+	dst = append(dst, `", "acked": `...)
+	dst = strconv.AppendInt(dst, acked, 10)
+	return append(dst, '}')
+}
+
 // The command kinds a box runs (brief S-13 4.4; REQ-RM-0138) and the engines of "speedtest".
 const (
 	CmdSpeedtest   = "speedtest"
@@ -46,6 +66,9 @@ const (
 )
 
 var commandEngines = []string{"ookla", "rtr", "cloudflare", "fastcom", "all"}
+
+// CommandEngines are the engines a "speedtest" command may name (a copy).
+func CommandEngines() []string { return append([]string(nil), commandEngines...) }
 
 // Command is one command handed to a box. Engine and ServerID belong to "speedtest" only;
 // ServerID 0 means none.

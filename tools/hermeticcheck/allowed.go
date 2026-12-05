@@ -25,6 +25,11 @@ type Place struct {
 
 // Allowed lists the allowed places (brief F-06 5.8, and the entries F-06a adds with their reasons).
 func Allowed() []Place {
+	return slices.Concat(basePlaces(), literalPlacesA(), literalPlacesB())
+}
+
+// basePlaces are the places of F-06 and the packages after it.
+func basePlaces() []Place {
 	return []Place{
 		{"internal/testbed/clock", KindProduct, []string{RuleRealClock}, "BlockUntilWaiters waits in real time, bounded by its limit (5.1.2)"},
 		{"internal/testbed/tier", KindProduct, []string{RuleRealClock, RuleGetenv}, "RealDeadline fails a hung test; reading NMB_TESTBED_TIERS and NMB_TESTBED_ON_BOX is its job (5.7.2)"},
@@ -54,8 +59,8 @@ func Allowed() []Place {
 		{"internal/proxy", KindTest, []string{RuleLiteral, RuleRealClock}, "N-11p's target policy vectors name the private and reserved ranges it refuses (as data; nothing is dialled but the loopback echo of the test)"},
 		{"cmd/nmb-iperf3", KindProduct, []string{RuleRealClock}, "G3c: the status and on/off commands' socket deadline"},
 		{"cmd/nmb-capture", KindProduct, []string{RuleRealClock}, "G7b: the capture's limit of seconds and the pcap's time stamps are wall time"},
-		{"internal/capture", KindTest, []string{RuleLiteral, RuleRealClock, RuleGetenv, RuleBareSkip, RuleAbsPath}, "G7b: the filter vectors name a link-local address with a zone as data; the netns test captures real packets for two real seconds; TestHarnessUnit runs only under tools/unit-harness.sh (NMB_UNIT_HARNESS, as internal/iperfsrv's) and reads its own /proc/self/status for its capabilities"},
-		{"internal/iperfsrv/...", KindTest, []string{RuleLiteral, RuleRealClock, RuleExec, RuleGetenv, RuleBareSkip}, "G3c: the server is driven by real clients over loopback in real time (the box's own iPerf3 client, and upstream iperf3 run by absolute path when installed, as internal/speed/iperf3's interop tests); the peer policy's vectors name private, link-local, mapped, shared and public addresses as data, nothing is dialled but loopback; TestHarnessUnit runs only under tools/unit-harness.sh (NMB_UNIT_HARNESS, as cmd/nmb-bot's)"},
+		{"internal/capture", KindTest, []string{RuleLiteral, RuleRealClock, RuleAbsPath}, "G7b: the filter vectors name a link-local address with a zone as data; the netns test captures real packets for two real seconds; TestHarnessUnit (tier.Harness, tools/unit-harness.sh) reads its own /proc/self/status for its capabilities"},
+		{"internal/iperfsrv/...", KindTest, []string{RuleLiteral, RuleRealClock, RuleExec, RuleBareSkip}, "G3c: the server is driven by real clients over loopback in real time (the box's own iPerf3 client, and upstream iperf3 run by absolute path when installed, as internal/speed/iperf3's interop tests); the peer policy's vectors name private, link-local, mapped, shared and public addresses as data, nothing is dialled but loopback; TestStreamsMissing skips under -short (it waits for the real 10 s stream bound)"},
 		{"internal/trace", KindTest, []string{RuleLiteral}, "G3a's hop classification and resolver vectors name private, shared (RFC 6598), link-local, mapped, multicast and public addresses as data of the classes under test; nothing is dialled but loopback and one documentation address"},
 		{"internal/update", KindTest, []string{RuleLiteral}, "the release host rule's tests name the two allowed hosts (owner decision D2) as data; nothing is fetched or dialled"},
 		{"tools/depcheck", KindBoth, f00Rules(), "F-00's tool, written before the test bed and checked by F-00's own gate"},
@@ -105,7 +110,7 @@ type FilePlace struct {
 // build tools merged after F-06b, each for the rule or call it needs.
 func AllowedFiles() []FilePlace {
 	const ref = "it drives the Python reference / the golden capture (F-05a)"
-	return []FilePlace{
+	return append([]FilePlace{
 		{"tests/golden/p0_test.go", []string{RuleExec, RuleBareSkip, RuleInit, RuleGetenv + ":os.Getenv", RuleGetenv + ":os.Environ"},
 			ref + ": TestP0 re-executes the test binary as the planted gate package with its case folder in the environment; TestP0Helper is that child and skips outside it; init registers the planted group"},
 		{"tests/golden/goldenfile/suite.go", []string{RuleGetenv + ":os.Getenv"}, ref + ": the gate names the package under test in NMB_GATE_PACKAGE"},
@@ -140,6 +145,25 @@ func AllowedFiles() []FilePlace {
 			"TestNTPHotplugMarker sources a copy of the package's /etc/hotplug.d/ntp/90-nmbd with sh, as hotplug-call does, its marker moved into t.TempDir; PATH is passed on so sh finds rm and mv (FIX-clock)"},
 		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
 			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
+	}, slices.Concat(rootHelperFiles(), realTierFiles())...)
+}
+
+// rootHelperFiles are the real program runners of the root helpers and services (GATE-5): each is
+// the nil default of the package's Exec or Starter seam, which the tests replace; fixed absolute
+// programs, argument lists, no shell, a fixed environment, bounded by the injected clock.
+func rootHelperFiles() []FilePlace {
+	const seam = "the real runner behind the package's Exec seam (tests pass a recording Exec): "
+	return []FilePlace{
+		{"internal/botact/machine.go", []string{RuleExec}, seam + "nmb-botact-apply runs systemctl for the bot's start, stop and restart"},
+		{"internal/sysact/machine.go", []string{RuleExec}, seam + "nmb-sysact-apply runs systemctl, journalctl and the base's package manager in check mode"},
+		{"internal/components/machine.go", []string{RuleExec}, seam + "nmb-components-apply runs systemctl, systemd-sysusers and the base's package manager"},
+		{"internal/maint/system.go", []string{RuleExec}, seam + "nmb-maint-apply runs systemctl, timedatectl and journalctl"},
+		{"internal/netd/wifi/station.go", []string{RuleExec}, "ExecStarter is the Starter seam's nil default: wpa_supplicant by absolute path with its own config; tests pass a fake starter"},
+		{"internal/ovpn/svc/system.go", []string{RuleExec}, "System starts the pinned openvpn by absolute path with an argument list; the service's tests pass a fake runner"},
+		{"tools/addoncheck/probe/main.go", []string{RuleExec + ":syscall.Exec"}, "the sandbox probe tries execve(/bin/true) to prove the add-on sandbox refuses it; it runs only inside that sandbox"},
+		{"internal/addons/termcolor/decide.go", []string{RuleGetenv + ":os.Getenv"}, "System hands os.Getenv to Env as a function (NO_COLOR, TERM, COLORTERM); Decide's tests give their own"},
+		{"cmd/nmb-collector/main.go", []string{RuleGetenv + ":os.Getenv"}, "main is the composition root: it reads NMB_COLLECTOR_DATA once into env; run's tests set the folder"},
+		{"tools/terms-harness/main.go", []string{RuleRealClock + ":context.WithTimeout"}, "the harness bounds its one real dial attempt inside the sandbox under test; nothing to fake"},
 	}
 }
 
@@ -265,4 +289,95 @@ func printFiles(places []FilePlace) string {
 		fmt.Fprintf(&b, "%s\tfile\t%s\t%s\n", p.File, strings.Join(p.Rules, ","), p.Reason)
 	}
 	return b.String()
+}
+
+// literalPlacesA and literalPlacesB are GATE-4's test places: addresses that carry meaning
+// (RFC 1918 and RFC 6598 plans, netmasks, broadcast, fe80::, the classes a check refuses) and
+// product path pins compared as strings, each with its reason.
+func literalPlacesA() []Place {
+	return []Place{
+		{"cmd/nmb-collector", KindTest, []string{RuleLiteral}, "GATE-4: --from-address refuses a link-local address with a zone (fe80::1%eth0) as data; nothing is dialled"},
+		{"internal/adblock/lists", KindTest, []string{RuleLiteral}, "GATE-4: list lines naming link-local, multicast, public and example.com targets are the data the parser must refuse or keep; nothing is resolved"},
+		{"internal/adblock/serve", KindTest, []string{RuleLiteral}, "GATE-4: the client limit and query statistics key on private LAN clients (RFC 1918) and mapped forms (::ffff:) as data; served only on loopback"},
+		{"internal/adblock/svc", KindTest, []string{RuleLiteral}, "GATE-4: local records and served LAN prefixes are private (RFC 1918) by rule, and the refused kinds (multicast, link-local, 198.51.101-105 outside the documentation /24) are data; nothing is dialled"},
+		{"internal/adblock/upstream", KindTest, []string{RuleLiteral}, "GATE-4: a link-local upstream (fe80::1) is the data the upstream check refuses; nothing is dialled"},
+		{"internal/addons/format", KindTest, []string{RuleLiteral}, "GATE-4: \"1.0.0.0\" is a four-part version string the format must refuse, not an address"},
+		{"internal/addons/termcolor", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: url(http://x) is a colour value the check refuses and /dev/null is named in a message; nothing is fetched or opened"},
+		{"internal/addons", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the shipped-file check must not follow; never opened"},
+		{"internal/addons/check", KindTest, []string{RuleAbsPath}, "GATE-4: the check socket's product path /run/nmb-addon-check/check.sock is compared as a pinned constant; never opened"},
+		{"internal/bot/general", KindTest, []string{RuleLiteral}, "GATE-4: the Tailscale status shown in chat carries a CGNAT 100.64/10 address, a *.ts.net name and login.tailscale.com, the forms tailscaled reports; nothing is dialled"},
+		{"internal/botact", KindTest, []string{RuleAbsPath}, "GATE-4: TestHarnessUnit (tier.Harness) reads its own /proc/self/status for its capabilities under the unit's sandbox"},
+		{"internal/collector/pages", KindTest, []string{RuleLiteral}, "GATE-4: a LAN iPerf3 server (192.168.1.2, RFC 1918) must not be counted, and example.com origins are the cross-site Origin values the command page refuses; nothing is dialled"},
+		{"internal/collector/settings", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link Load must refuse; never opened"},
+		{"internal/components", KindTest, []string{RuleAbsPath}, "GATE-4: /etc is the target of a planted link the installer must refuse to follow; never opened or written"},
+		{"internal/config/speedconf", KindTest, []string{RuleLiteral}, "GATE-4: gateway_ip values of two sections (a public one in [web], private RFC 1918 ones in [network]) show that only [network]'s last one is read; nothing is dialled"},
+		{"internal/fulld", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: LAN, WireGuard, OpenVPN and Tailscale plans are private (RFC 1918) or CGNAT (RFC 6598) by product rule, with netmasks, broadcast and fe80:: forms; /run/tailscale/tailscaled.sock and /var/lib/nmbd are product path pins compared as strings; the LocalAPI fake makes a short folder under /tmp (MkdirTemp) to keep its Unix socket path under 108 bytes; nothing else is opened, nothing dialled"},
+		{"internal/iperfpub", KindTest, []string{RuleLiteral}, "GATE-4: private and link-local addresses are the data the public-server list refuses; nothing is dialled"},
+		{"internal/landev", KindTest, []string{RuleLiteral}, "GATE-4: LAN devices are private (RFC 1918) addresses with a Raspberry Pi vendor prefix (b8:27:eb) for the vendor lookup; nothing is dialled"},
+		{"internal/maint", KindTest, []string{RuleAbsPath}, "GATE-4: product paths (/etc/nmb/*, /var/lib/nmbd, /var/lib/nmb-wg, /var, /var/log, /proc/sys/net/core/rmem_max) are pins of what reset and the disk view name, compared as strings; the tests work in t.TempDir"},
+		{"internal/netd/dhcpc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: DHCP sends to 255.255.255.255 by RFC 2131; the netns test sets rp_filter under /proc/sys of its own namespace bed"},
+		{"internal/netd/firewall", KindTest, []string{RuleLiteral}, "GATE-4: the OpenVPN rules drop the private ranges (RFC 1918, fc00::/7) by name; nothing is dialled"},
+		{"internal/netd/lan", KindTest, []string{RuleLiteral}, "GATE-4: the LAN plan and DHCP ranges are private (RFC 1918) by product rule, with network and broadcast addresses; nothing is dialled"},
+		{"internal/netd/wan", KindTest, []string{RuleLiteral}, "GATE-4: netmasks (255.255.255.0, a non-contiguous 255.0.255.0) and broadcast are the static WAN values the config checks"},
+		{"internal/netdsvc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: LAN, share and VPN plans are private (RFC 1918) by product rule; MACs (zero, multicast 01:00:5e, vendor) are the classes the MAC check refuses; /sys/class/net/*/speed are names of fakesys files; nothing is dialled or opened on the host"},
+	}
+}
+
+func literalPlacesB() []Place {
+	return []Place{
+		{"internal/ovpn", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: the server's tunnel nets are private (RFC 1918, fd42::/48 ULA) with netmasks, the pushed DNS servers are public by design (1.1.1.1, 2606:4700:4700::1111), a public net is the refused case; /run/nmb-ovpn and /var/lib/nmb-ovpn are product path pins written into the config text"},
+		{"internal/ovpn/svc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: the tunnel and LAN nets are private (RFC 1918) and the DNS servers public by design; /run/nmb-ovpn/mgmt.sock and /etc/nmb/nmb.conf are product path pins; nothing is dialled"},
+		{"internal/report/chart", KindTest, []string{RuleLiteral}, "GATE-4: www.w3.org is the SVG namespace URI the chart must carry; nothing is fetched"},
+		{"internal/report/dossier", KindTest, []string{RuleLiteral}, "GATE-4: www.w3.org is the SVG namespace URI the dossier must carry; nothing is fetched"},
+		{"internal/speed/cloudflare", KindTest, []string{RuleLiteral}, "GATE-4: the server address class vectors (private, CGNAT edges, link-local, ULA, public) and cloudflare.com are what the engine refuses or takes; nothing is dialled"},
+		{"internal/speed/fastcom", KindTest, []string{RuleLiteral}, "GATE-4: the OCA target class vectors (private, CGNAT, link-local, multicast, ULA, public) are what the engine refuses or takes; nothing is dialled"},
+		{"internal/speed/runner", KindTest, []string{RuleLiteral}, "GATE-4: the general build's target limits refuse private, CGNAT and link-local addresses and take public ones; the vectors are data; nothing is dialled"},
+		{"internal/sysact", KindTest, []string{RuleLiteral}, "GATE-4: https://x is a malformed action URL the record must refuse; nothing is fetched"},
+		{"internal/tailscale", KindTest, []string{RuleLiteral}, "GATE-4: tailscaled's status names CGNAT 100.64/10 and fd7a:115c:a1e0::/48 addresses, *.ts.net names, login.tailscale.com and advertised private routes; the vectors are its forms; nothing is dialled"},
+		{"internal/web/api/adblock", KindTest, []string{RuleLiteral}, "GATE-4: query log and statistics refuse a client address (fe80::1, RFC 1918) where only a client code is taken"},
+		{"internal/web/api/auto", KindTest, []string{RuleLiteral}, "GATE-4: a link-local iPerf3 host is refused and iperf.example.net is a taken host name, as data; nothing is dialled"},
+		{"internal/web/api/backup", KindTest, []string{RuleLiteral}, "GATE-4: a private (RFC 1918) VPN net in the restored settings is data the area checks"},
+		{"internal/web/api/boxinfo", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the box view must not follow; never opened"},
+		{"internal/web/api/config", KindTest, []string{RuleLiteral}, "GATE-4: iperf.example.net is a host value the settings area takes; nothing is dialled"},
+		{"internal/web/api/events", KindTest, []string{RuleLiteral}, "GATE-4: v1.0.3.4 is a version string the update event refuses, not an address"},
+		{"internal/web/api/iperf", KindTest, []string{RuleLiteral}, "GATE-4: a private (RFC 1918) server is the data the public-server route refuses"},
+		{"internal/web/api/netmode", KindTest, []string{RuleLiteral}, "GATE-4: the LAN plan is private (RFC 1918, ULA) and MACs (zero, multicast, locally administered) are the classes the area refuses"},
+		{"internal/web/api/ovpn", KindTest, []string{RuleLiteral}, "GATE-4: the tunnel net is private (RFC 1918) by product rule"},
+		{"internal/web/api/terms", KindTest, []string{RuleLiteral}, "GATE-4: the speed services' own hosts (netztest.at, speedtest.net) are the pinned terms links the page shows; nothing is fetched"},
+		{"internal/web/api/ts", KindTest, []string{RuleLiteral}, "GATE-4: tailscaled's forms (CGNAT address, *.ts.net name, login.tailscale.com) and a private route as data; nothing is dialled"},
+		{"internal/web/server", KindTest, []string{RuleLiteral}, "GATE-4: the LAN-only and owner-net checks take RFC 1918 and CGNAT (RFC 6598) addresses and refuse their edges, benchmarking (198.18/15) and mapped forms; requests come over loopback or httptest"},
+		{"internal/wg/svc", KindTest, []string{RuleLiteral}, "GATE-4: WireGuard tunnel and LAN nets are private (RFC 1918) by product rule"},
+		{"netd/uplink", KindTest, []string{RuleLiteral}, "GATE-4: the uplink's gateway is private (RFC 1918) and its probe target a public DNS server by design; the probe is faked"},
+		{"platform/linux/nft", KindTest, []string{RuleLiteral}, "GATE-4: rule expressions name private and link-local prefixes (RFC 1918, fc00::/7, fe80::/10) as set elements; only encoded, nothing is sent"},
+		{"tools/general/fullprobe", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the probe must not follow; never opened"},
+	}
+}
+
+// realTierFiles are netns and harness tests (tier.Netns, tier.Harness): they drive a real kernel,
+// real sockets or a real daemon, which a fake clock cannot move, so they wait in real time, each
+// wait with its own limit. Each entry relaxes only the real-clock calls the file makes (GATE-5).
+func realTierFiles() []FilePlace {
+	const why = "waits, each with its own limit, for a real kernel, socket or daemon of its tier (GATE-5)"
+	return []FilePlace{
+		{"internal/adblock/serve/harness_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/adblock/svc/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/fulld/uplink_netns_test.go", []string{RuleRealClock + ":time.Now"}, why},
+		{"internal/netd/dhcpc/netns_test.go", []string{RuleRealClock + ":time.After", RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/dhcpd/netns_test.go", []string{RuleRealClock + ":time.NewTicker"}, why},
+		{"internal/netd/firewall/flood_harness_test.go", []string{RuleRealClock + ":context.WithTimeout"}, why},
+		{"internal/netd/firewall/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/firewall/ovpn_netns_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/pppoe/harness_test.go", []string{RuleRealClock + ":context.WithTimeout", RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/pppoe/netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netd/wifi/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/automode_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/dnstest_netns_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/failover_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/mdns_netns_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/usbup_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+		{"internal/netdsvc/wan_netns_test.go", []string{RuleRealClock + ":time.After"}, why},
+		{"internal/oonisvc/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.Sleep"}, why},
+		{"internal/ovpn/svc/harness_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"}, why},
+		{"platform/linux/nft/flood_netns_test.go", []string{RuleRealClock + ":time.Sleep"}, why},
+	}
 }

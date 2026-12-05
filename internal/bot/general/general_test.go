@@ -303,21 +303,11 @@ func slept(t *testing.T, r tg.Result) time.Duration {
 	return clk.asked[0]
 }
 
-func countOf(list []string, s string) int {
-	n := 0
-	for _, v := range list {
-		if v == s {
-			n++
-		}
-	}
-	return n
-}
-
 // The credential: read from the folder systemd makes; every unsafe form is refused with a code.
 func TestReadCredential(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, CredentialName)
@@ -357,7 +347,7 @@ func checkCredentialPlace(t *testing.T, dir string, uid uint32) {
 	if _, why := ReadCredential(dir, uid+1); why != secret.ReasonWrongOwner {
 		t.Errorf("another owner: %q", why)
 	}
-	if err := os.Chmod(dir, 0o770); err != nil {
+	if err := os.Chmod(dir, 0o770); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if _, why := ReadCredential(dir, uid); why != secret.ReasonMode {
@@ -444,6 +434,17 @@ func TestLookupUID(t *testing.T) {
 	}
 }
 
+// forbiddenUnitLine: root, a capability, an environment, a writable path or another runtime
+// folder.
+func forbiddenUnitLine(k string) bool {
+	for _, p := range []string{"User=root", "AmbientCapabilities=C", "CapabilityBoundingSet=C", "Environment", "ReadWritePaths"} {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	return strings.HasPrefix(k, "RuntimeDirectory") && k != "RuntimeDirectory=nmb-bot" && k != "RuntimeDirectoryMode=0711"
+}
+
 // The unit: own user, nmbd's group, the credential, no capability, the hardening of the other
 // services, started only with the secret file.
 func TestUnit(t *testing.T) {
@@ -474,9 +475,7 @@ func TestUnit(t *testing.T) {
 		}
 	}
 	for _, k := range keys {
-		if strings.HasPrefix(k, "User=root") || strings.HasPrefix(k, "AmbientCapabilities=C") || strings.HasPrefix(k, "CapabilityBoundingSet=C") ||
-			strings.HasPrefix(k, "Environment") || strings.HasPrefix(k, "ReadWritePaths") ||
-			strings.HasPrefix(k, "RuntimeDirectory") && k != "RuntimeDirectory=nmb-bot" && k != "RuntimeDirectoryMode=0711" {
+		if forbiddenUnitLine(k) {
 			t.Errorf("unit has %q", k)
 		}
 	}

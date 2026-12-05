@@ -18,7 +18,7 @@ import (
 // OpNetMAC is the read-only verb.
 const OpNetMAC = "net.mac"
 
-// CodeNoWAN: no link is known as the WAN (no router mode yet, no network.wan_interface).
+// CodeNoWAN means no link is known as the WAN (no router mode yet, no network.wan_interface).
 const CodeNoWAN = "no_wan_link"
 
 // MACView is the WAN link's addresses; an address the kernel did not give is absent.

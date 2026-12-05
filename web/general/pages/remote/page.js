@@ -5,7 +5,8 @@
 //
 // Collector upload (package S-12a): GET /api/collector answers {settings, status} without the
 // token; POST /api/collector/save takes the changed members; POST /api/collector/send asks for a
-// round now (it runs in the box; the status shows the outcome on the next read).
+// round now (it runs in the box; the status shows the outcome on the next read). The answer's
+// logs.state is the remote log sink's state (package AUDIT-2, rule R-LOG).
 //
 // Port forwarding (GAPS 4, router mode only): GET /api/portforward answers {rules, netd, router,
 // active}; POST /api/portforward/save takes the whole list as "proto port address port" texts;
@@ -63,7 +64,7 @@ function build() {
 function buildCollector() {
   const k = { on: input('co_enabled', 'checkbox'), url: input('co_url'), token: input('co_token', 'password'),
     clear: input('co_clear_token', 'checkbox'), caseId: input('co_case_id'), pin: input('co_fingerprint'), interval: input('co_interval_min', 'number'),
-    tokenState: c.el('p', 'muted'), state: c.el('p', 'muted'), msg: c.el('p', 'notice') };
+    tokenState: c.el('p', 'muted'), state: c.el('p', 'muted'), logs: c.el('p', 'muted'), msg: c.el('p', 'notice') };
   k.msg.setAttribute('role', 'alert');
   k.url.maxLength = 300;
   k.token.maxLength = 200;
@@ -79,18 +80,27 @@ function buildCollector() {
     labelled(c.t('remote.co_token'), k.token), k.tokenState, c.add(c.el('label'), k.clear, c.el('span', '', c.t('common.dd_clear_token'))),
     labelled(c.t('remote.co_case'), k.caseId), labelled(c.t('remote.co_pin'), k.pin),
     labelled(c.t('remote.co_interval'), k.interval),
-    c.el('p', 'hint', c.t('remote.co_consents')), k.state,
+    c.el('p', 'hint', c.t('remote.co_consents')), k.state, k.logs,
     c.add(c.el('p'), c.button(c.t('common.dd_save'), () => coSave()), c.button(c.t('remote.co_send'), () => coSend())), k.msg);
 }
 
 function coStateText(st) {
   const texts = { ok: c.t('remote.co_s_ok'), off: c.t('common.dd_r_off'), not_configured: c.t('remote.co_s_not_configured'),
-    no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), certificate_refused: c.t('remote.co_s_cert'), token_refused: c.t('remote.co_s_token_refused'),
+    no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), certificate_refused: c.t('remote.co_s_cert'),
+    certificate_untrusted: c.t('remote.co_s_untrusted'), token_refused: c.t('remote.co_s_token_refused'),
     bound_to_other_token: c.t('remote.co_s_bound'), refused: c.t('remote.co_s_refused'), too_large: c.t('remote.co_s_too_large'),
     rate_limited: c.t('remote.co_s_rate_limited'), storage_refused: c.t('remote.co_s_storage_refused'),
     bad_answer: c.t('remote.co_s_bad_answer'), redirect_refused: c.t('remote.co_s_redirect_refused'),
     store_unavailable: c.t('remote.co_s_store_unavailable') };
   return texts[st] || '';
+}
+
+// The remote log sink's state (package AUDIT-2): off shows nothing.
+function coLogsText(st) {
+  if (!st || st === 'off') return '';
+  const texts = { ok: c.t('remote.co_logs_ok'), collector_no_logs: c.t('remote.co_logs_no_logs'),
+    remote_lost: c.t('remote.co_logs_lost'), connecting: c.t('remote.co_logs_wait') };
+  return texts[st] || c.t('remote.co_logs_fail');
 }
 
 function coFill(d) {
@@ -110,6 +120,7 @@ function coFill(d) {
   if (Number.isInteger(st.sent) && st.sent > 0) line += ' ' + c.t('remote.co_sent', { n: String(st.sent) });
   if (Array.isArray(s.ignored) && s.ignored.length) line += ' ' + c.t('remote.co_ignored');
   c.bind(k.state, line.trim());
+  c.bind(k.logs, coLogsText(c.str(c.obj(c.obj(d).logs).state)));
 }
 
 function coErr(e) {

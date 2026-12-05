@@ -12,7 +12,9 @@ import (
 // Crash traces of the other services (package LEFTOVERS-1 item 1). nmbd keeps its own trace
 // (routerd crashfile.go); the other services' Go runtime writes a panic's trace to descriptor 2,
 // which systemd puts in the journal. The helper is the one part that may read the journal: on
-// each run (every hour, on each request and on a listed unit's failure, OnFailure=) it reads
+// each run (every hour, on each request and on a listed unit's failure, OnFailure=; and the
+// crash scan alone every CrashScanEvery, nmb-crashscan.timer, package GAPS-LAST, because
+// OnFailure= of a unit with Restart= fires only from systemd 254 on) it reads
 // each unit of CrashUnits with a fixed argument list, `journalctl -u <unit> -o cat` from its own
 // cursor file on, so each line is read once. When a line of systemd says the unit's main process
 // ended with ExitPanic (a recovered panic) or ExitRuntime (the Go runtime's exit of an
@@ -29,6 +31,9 @@ const (
 	ExitRuntime    = 2        // the Go runtime's exit of a panic nobody recovered
 	crashPrefix    = "crash-"
 	crashSuffix    = ".trace"
+	// CrashScanEvery is nmb-crashscan.timer's period: with nmbd's pickup (every 10 s) a crash
+	// reaches the crash list within a minute (a test keeps the unit equal).
+	CrashScanEvery = "30s"
 )
 
 // CrashUnits are the services whose crash traces are read: a fixed list, never a request's.
@@ -38,7 +43,7 @@ func CrashUnits() []string {
 		"nmb-ooni.service", "nmb-collector.service", "nmb-capture.service"}
 }
 
-// CrashUnitAllowed: u is in CrashUnits.
+// CrashUnitAllowed reports whether u is in CrashUnits.
 func CrashUnitAllowed(u string) bool { return slices.Contains(CrashUnits(), u) }
 
 // CrashImportName is the hand-over file of unit u in nmbd's folder.
@@ -59,6 +64,9 @@ type CrashSys interface {
 type CrashScanner struct {
 	Sys   CrashSys
 	Scrub func([]byte) []byte
+	// Lock serialises the scans of nmb-maint.service and nmb-crashscan.service on the cursor
+	// files (nil: none); a scan that cannot take it reads nothing.
+	Lock func() (unlock func(), err error)
 	// Found are the units whose trace this run handed over, for the helper's journal line.
 	Found []string
 }
@@ -67,6 +75,13 @@ type CrashScanner struct {
 func (c *CrashScanner) Run() {
 	if c.Scrub == nil {
 		return
+	}
+	if c.Lock != nil {
+		unlock, err := c.Lock()
+		if err != nil {
+			return
+		}
+		defer unlock()
 	}
 	for _, u := range CrashUnits() {
 		log, err := c.Sys.UnitLog(u)

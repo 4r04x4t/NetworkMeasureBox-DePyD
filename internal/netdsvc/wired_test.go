@@ -68,6 +68,13 @@ func TestWiredPriority(t *testing.T) {
 	if a := m.netCall(ctx, NetRequest{Op: OpNetWired}, now); !a.Applied || len(a.Wired) != 0 || len(k.added) != 1 {
 		t.Fatalf("again: %+v %+v", a, k.added)
 	}
+	checkPortSpeeds(t, m, now)
+}
+
+// checkPortSpeeds: the ports list carrier, the speed the kernel knows and the priority.
+func checkPortSpeeds(t *testing.T, m *ModeCtl, now nmbclock.Mono) {
+	t.Helper()
+	ctx := context.Background()
 	m.sysRead = func(p string) []byte {
 		return map[string][]byte{"/sys/class/net/eth0/speed": []byte("1000\n"), "/sys/class/net/eth2/speed": []byte("-1\n")}[p]
 	}

@@ -58,11 +58,11 @@ func (p *Picker) Set(on bool) error {
 	}
 	defer os.Remove(tmp.Name())
 	if err := tmp.Chmod(switchPerms); err != nil {
-		tmp.Close()
+		_ = tmp.Close() // the write error is the one returned
 		return err
 	}
 	if _, err := tmp.WriteString(switchOn); err != nil {
-		tmp.Close()
+		_ = tmp.Close() // the write error is the one returned
 		return err
 	}
 	if err := tmp.Close(); err != nil {

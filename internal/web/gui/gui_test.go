@@ -138,6 +138,13 @@ func TestServedByGeneralServer(t *testing.T) {
 			t.Errorf("%s: %d, Location %q; want 404 without Location", p, w.Code, w.Header().Get("Location"))
 		}
 	}
+	checkShellAssets(t, s)
+}
+
+// checkShellAssets: every file the shell names is of its own origin, and its assets are served
+// immutable.
+func checkShellAssets(t *testing.T, s *server.Server) {
+	t.Helper()
 	w := get(s, "/", "")
 	doc := w.Body.String()
 	if w.Header().Get("Content-Encoding") == "gzip" {

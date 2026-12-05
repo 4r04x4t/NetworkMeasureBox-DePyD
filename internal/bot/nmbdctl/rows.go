@@ -52,7 +52,7 @@ type OutageRow struct {
 	Clock string `json:"clock"`
 }
 
-// TimeKnown: the start time was taken with a synchronised clock.
+// TimeKnown reports whether the start time was taken with a synchronised clock.
 func (r OutageRow) TimeKnown() bool { return r.Clock == "" }
 
 type outagePage struct {

@@ -56,6 +56,16 @@ func call(rt server.Route) server.Answer {
 
 // TestRunStopStatusAndJob: a start is a job of kind portcheck; busy and idle stop are refused;
 // the status names the fixed table; the job store finds the newest run only.
+// noOtherJobs: ids of another run, kind or form are not found.
+func noOtherJobs(t *testing.T, a *Area) {
+	t.Helper()
+	for _, id := range []string{"portcheck-2", "trace-3", "portcheck-x"} {
+		if _, ok := a.Job(id); ok {
+			t.Errorf("%s found", id)
+		}
+	}
+}
+
 func TestRunStopStatusAndJob(t *testing.T) {
 	s := &svc{cur: portcheck.Snapshot{ID: 3, State: portcheck.StateRunning, StartedTS: 1}}
 	a, routes := setup(t, s)
@@ -76,11 +86,7 @@ func TestRunStopStatusAndJob(t *testing.T) {
 	if j, ok := a.Job("portcheck-3"); !ok || j.Kind != "portcheck" || j.FinishedTS != nil {
 		t.Fatalf("job: %+v %v", j, ok)
 	}
-	for _, id := range []string{"portcheck-2", "trace-3", "portcheck-x"} {
-		if _, ok := a.Job(id); ok {
-			t.Errorf("%s found", id)
-		}
-	}
+	noOtherJobs(t, a)
 	s.stopErr = portcheck.ErrNotRunning
 	if ans := call(routes[RouteStop]); ans.Err == nil || ans.Err.Code != "not_running" {
 		t.Fatalf("idle stop: %+v", ans)

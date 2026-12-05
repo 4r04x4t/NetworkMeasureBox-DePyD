@@ -71,13 +71,8 @@ func ValidTarget(raw string) (string, error) {
 	if s == "" {
 		return "", nil
 	}
-	if len(s) > TargetMax || strings.HasPrefix(s, "-") || strings.ContainsAny(s, "'\"`$<>|;&\\{}") {
+	if !plainTarget(s) {
 		return "", errTarget
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] <= ' ' || s[i] > '~' {
-			return "", errTarget
-		}
 	}
 	if !strings.HasPrefix(s, "http://") && !strings.HasPrefix(s, "https://") {
 		if strings.Contains(s, "://") {
@@ -93,6 +88,20 @@ func ValidTarget(raw string) (string, error) {
 		return "", errTarget
 	}
 	return u.String(), nil
+}
+
+// plainTarget: within TargetMax, no leading "-", only printable ASCII without quote and shell
+// characters.
+func plainTarget(s string) bool {
+	if len(s) > TargetMax || strings.HasPrefix(s, "-") || strings.ContainsAny(s, "'\"`$<>|;&\\{}") {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] > '~' {
+			return false
+		}
+	}
+	return true
 }
 
 func publicHost(h string) bool {

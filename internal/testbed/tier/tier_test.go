@@ -308,3 +308,35 @@ func TestNotRunReasonFromFixedSet(t *testing.T) {
 		t.Fatal("a known reason did not skip")
 	}
 }
+
+// A harness test is skipped in the gate's own runs and runs only when the harness script names
+// its tier; Require gives the script's value and fails without a harness run, a value or a
+// harness variable name.
+func TestHarnessTier(t *testing.T) {
+	t.Setenv(EnvTiers, "unit")
+	if _, skipped, failed := runNeed(t, Harness); !skipped || failed {
+		t.Fatalf("harness test in a unit run: skipped %v failed %v", skipped, failed)
+	}
+	t.Setenv("NMB_TIER_TEST_VALUE", "eth9")
+	require := func(name string) (string, bool) {
+		var v string
+		rec := host.NewRecorder(t)
+		rec.Run(func(tb testing.TB) { v = Require(tb, name) })
+		return v, rec.Failed()
+	}
+	if _, failed := require("NMB_TIER_TEST_VALUE"); !failed {
+		t.Error("Require outside a harness run did not fail")
+	}
+	t.Setenv(EnvTiers, "harness")
+	if logs, skipped, failed := runNeed(t, Harness); skipped || failed || len(logs) != 1 || !strings.HasPrefix(logs[0], "NMB-TIER harness ") {
+		t.Fatalf("harness test in a harness run: skipped %v failed %v logs %v", skipped, failed, logs)
+	}
+	if v, failed := require("NMB_TIER_TEST_VALUE"); failed || v != "eth9" {
+		t.Errorf("Require = %q failed %v, want eth9", v, failed)
+	}
+	for _, name := range []string{"NMB_TIER_TEST_UNSET", "HOME", EnvTiers} {
+		if _, failed := require(name); !failed {
+			t.Errorf("Require(%s) did not fail", name)
+		}
+	}
+}

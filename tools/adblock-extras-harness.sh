@@ -51,7 +51,7 @@ run() {
 	mapfile -d '' p < <(props)
 	echo "== TestHarnessExtras as nmb-adblock under $(basename "$UNIT")"
 	systemd-run --quiet --wait --pipe --collect "${p[@]}" -p "NetworkNamespacePath=/run/netns/$NS" \
-		-p "Environment=NMB_ADBLOCK_HARNESS=extras" -p "ReadOnlyPaths=$BIN" \
+		-p "Environment=NMB_ADBLOCK_HARNESS=extras NMB_TESTBED_TIERS=harness" -p "ReadOnlyPaths=$BIN" \
 		"$BIN/serve.test" -test.run '^TestHarnessExtras$' -test.v -test.count=1
 	echo "adblock extras harness: passed"
 }

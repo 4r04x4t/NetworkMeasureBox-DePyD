@@ -76,7 +76,9 @@ func (w *Watcher) RcvBuf() int { return w.sub.RcvBuf() }
 func (w *Watcher) Current() *Snapshot { return w.cur.Load() }
 
 // Notices returns a channel that receives a value after the snapshot changed; changes coalesce,
-// so a slow reader never blocks the watcher.
+// so a slow reader never blocks the watcher. Each call is a new subscription that only sees the
+// changes after it: a reader calls it once, before it reads Current, and keeps the channel
+// (a call per wait misses a change published in between and leaks one channel per call).
 func (w *Watcher) Notices() <-chan struct{} {
 	ch := make(chan struct{}, 1)
 	w.mu.Lock()

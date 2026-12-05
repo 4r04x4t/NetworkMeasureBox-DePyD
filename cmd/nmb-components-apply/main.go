@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"nmb/internal/clock"
 	"os"
 	"time"
 
@@ -38,12 +39,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "nmb-components-apply: must run as root")
 		os.Exit(exitFailed)
 	}
-	m := components.Machine{Root: "/", UID: 0}
-	a := &components.Applier{M: m, Now: time.Now}
+	clk := clock.New(nil, nil)
+	m := components.Machine{Root: "/", UID: 0, Clock: clk}
+	a := &components.Applier{M: m, Now: clk.Wall}
 	given := len(os.Args) == 3
 	req := m.ReadWant()
 	if given {
-		b, err := argWant(os.Args[1], os.Args[2], time.Now())
+		b, err := argWant(os.Args[1], os.Args[2], clk.Wall())
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "nmb-components-apply:", err)
 			os.Exit(exitUsage)

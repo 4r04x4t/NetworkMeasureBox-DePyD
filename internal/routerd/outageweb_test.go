@@ -39,6 +39,18 @@ func TestOutageReaderHandOff(t *testing.T) {
 	if len(rp.Rows) != 3 || rp.Open == nil || rp.Open.ID != 4 || ow.page(0, MaxOutageRows).Open.ID != 0 {
 		t.Fatalf("reader's page: %d rows, open %+v", len(rp.Rows), rp.Open)
 	}
+	checkOutagePages(t, got)
+	feed(result.Answered, 1)
+	if last := got(3, 1); len(last.Rows) != 1 || last.Rows[0].ID != 4 {
+		t.Fatalf("the closed outage kept another id: %+v", last.Rows)
+	}
+	dm2 := &daemon{clock: b.clk}
+	dm2.outageStarted(ow) // no hook: nothing happens
+}
+
+// checkOutagePages: pages of one carry More; arguments out of range give an empty page.
+func checkOutagePages(t *testing.T, got OutageReader) {
+	t.Helper()
 	if p := got(0, 1); len(p.Rows) != 1 || !p.More || p.Open != nil {
 		t.Fatalf("page of one of three: %d rows, more %v, open %v", len(p.Rows), p.More, p.Open)
 	}
@@ -50,12 +62,6 @@ func TestOutageReaderHandOff(t *testing.T) {
 			t.Fatalf("%v: %+v", bad, p)
 		}
 	}
-	feed(result.Answered, 1)
-	if last := got(3, 1); len(last.Rows) != 1 || last.Rows[0].ID != 4 {
-		t.Fatalf("the closed outage kept another id: %+v", last.Rows)
-	}
-	dm2 := &daemon{clock: b.clk}
-	dm2.outageStarted(ow) // no hook: nothing happens
 }
 
 // S-02 P4 (S-02a): the status feed is handed out after the probe's start, its line reader

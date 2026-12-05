@@ -10,11 +10,11 @@ import (
 
 // rsn is an RSN element with the given 00-0F-AC key management suites.
 func rsn(akm ...byte) []byte {
-	b := []byte{1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, byte(len(akm)), 0}
+	b := []byte{1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, byte(len(akm)), 0} // #nosec G115 -- small test values; a Linux uid fits uint32
 	for _, a := range akm {
 		b = append(b, 0x00, 0x0f, 0xac, a)
 	}
-	return append([]byte{ieRSN, byte(len(b))}, b...)
+	return append([]byte{ieRSN, byte(len(b))}, b...) // #nosec G115 -- small test values; a Linux uid fits uint32
 }
 
 func TestSecurityOf(t *testing.T) {
@@ -112,6 +112,13 @@ func TestDecodeWiphys(t *testing.T) {
 	if len(r1.Bands) != 1 || r1.Bands[0] != "6ghz" || r1.APAndSTA {
 		t.Fatalf("radio 1: %+v", r1)
 	}
+	checkWiphyCombinations(t)
+}
+
+// checkWiphyCombinations: two slots of either type on two channels are AP and station, not on one
+// channel; a broken combination list is refused.
+func checkWiphyCombinations(t *testing.T) {
+	t.Helper()
 	either := []nl.Message{msg(t, 3, func(b *nl.Builder) {
 		b.Uint32(attrWiphy, 2).Nest(attrCombinations, func(x *nl.Builder) {
 			comb(x, 1, 2, 2, []uint16{2, iftypeStation, iftypeAP})

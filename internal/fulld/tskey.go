@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,13 +42,14 @@ func TailscaleKeySystem(stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "nmbd: --tailscale-key-login: root only")
 		return 1
 	}
-	c := tailscale.New(System().TailscaleSocket)
-	return tsKeyLogin(tsKeyFiles(), c.LoginAuthKey, stdout, stderr)
+	clk := clock.New(nil, nil)
+	c := tailscale.New(System().TailscaleSocket, clk)
+	return tsKeyLogin(tsKeyFiles(), c.LoginAuthKey, clk, stdout, stderr)
 }
 
 // tsKeyLogin uses the first key file found in files. Exit 0: handed to tailscaled, or no file; 1: refused
 // or failed (the file is removed); 2: tailscaled is not running (the file is kept).
-func tsKeyLogin(files []string, login func(context.Context, string) error, stdout, stderr io.Writer) int {
+func tsKeyLogin(files []string, login func(context.Context, string) error, clk clock.Clock, stdout, stderr io.Writer) int {
 	for _, f := range files {
 		key, err := readKeyFile(f)
 		if errors.Is(err, os.ErrNotExist) {
@@ -58,7 +60,7 @@ func tsKeyLogin(files []string, login func(context.Context, string) error, stdou
 			_, _ = fmt.Fprintf(stderr, "nmbd: tailscale key %s: %v; removed\n", f, err)
 			return 1
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), tsKeyWait)
+		ctx, cancel := clk.WithTimeout(context.Background(), tsKeyWait)
 		err = login(ctx, key)
 		cancel()
 		if errors.Is(err, tailscale.ErrNotRunning) {
@@ -92,7 +94,7 @@ func tsKeyReason(err error) string {
 
 // readKeyFile reads a key file: a regular file (no link), at most tsKeyMax bytes, one key.
 func readKeyFile(path string) (string, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the key file of nmbd's own folder, no link followed
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) {
 			return "", errors.New("a link, not a file")
@@ -120,7 +122,7 @@ func readKeyFile(path string) (string, error) {
 // shred overwrites the file's bytes with zeros, syncs and removes it, then syncs its folder.
 // A link is removed, not followed.
 func shred(path string) {
-	if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); err == nil {
+	if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); err == nil { // #nosec G304 -- the key file of nmbd's own folder, no link followed
 		if st, err := f.Stat(); err == nil && st.Mode().IsRegular() {
 			_, _ = f.Write(make([]byte, min(st.Size(), 4096)))
 			_ = f.Sync()

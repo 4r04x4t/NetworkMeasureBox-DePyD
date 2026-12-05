@@ -4,9 +4,10 @@ package firewall
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 
 	"nmb/platform/linux/nft"
 )
@@ -17,9 +18,8 @@ import (
 // wan0 and lan0. It loads, verifies, counts and removes both forms of the flood table there, so
 // the sets, meters, connlimit and counters are proven under the real unit's sandbox.
 func TestHarnessFlood(t *testing.T) {
-	if os.Getenv("NMB_FLOOD_HARNESS") != "netd" {
-		t.Skip("run by tools/flood-harness.sh only")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_FLOOD_HARNESS") // tools/flood-harness.sh
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := nft.Open()

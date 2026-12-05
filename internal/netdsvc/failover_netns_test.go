@@ -5,6 +5,7 @@ package netdsvc
 import (
 	"context"
 	"net/netip"
+	nmbclock "nmb/internal/clock"
 	"testing"
 	"time"
 
@@ -37,8 +38,8 @@ func TestFailoverInNamespace(t *testing.T) {
 			Targets: []netip.Addr{target}}
 		l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Memory: tune.MemoryLow,
 			Uplinks: func() (uplink.Config, error) { return cfg, nil }, Echo: echoIn(a)}
+		go passNotices(ctx, w.Notices(), k) // subscribed before the watcher's first publish
 		go func() { _ = w.Run(ctx) }()
-		go passNotices(ctx, w, k)
 		go l.Run(ctx)
 		for l.Status().Uplinks == nil && ctx.Err() == nil { // the loop's tickers exist after its first step
 			time.Sleep(10 * time.Millisecond)
@@ -90,16 +91,16 @@ func failoverBed(b *netns.Bed) (a *netns.Node, c1 *netns.Cable, gw2, target neti
 func echoIn(a *netns.Node) func(string, netip.Addr, time.Duration) error {
 	return func(ln string, tg netip.Addr, wait time.Duration) error {
 		var e error
-		_ = a.Do(func() error { e = uplink.Check(ln, tg, wait); return nil })
+		_ = a.Do(func() error { e = uplink.Check(nmbclock.New(nil, nil), ln, tg, wait); return nil })
 		return e
 	}
 }
 
 // passNotices passes every kernel event of w on to the loop until ctx ends.
-func passNotices(ctx context.Context, w *rtnl.Watcher, k *tee) {
+func passNotices(ctx context.Context, notices <-chan struct{}, k *tee) {
 	for {
 		select {
-		case <-w.Notices():
+		case <-notices:
 			k.loop <- struct{}{}
 		case <-ctx.Done():
 			return

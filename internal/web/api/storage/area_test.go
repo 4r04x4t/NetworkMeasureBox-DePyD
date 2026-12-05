@@ -36,7 +36,6 @@ type bed struct {
 	cleans int
 	synced bool
 	fail   bool
-	noDB   bool
 	peer   string
 	audits []string
 	cookie string
@@ -50,7 +49,7 @@ func newBed(t *testing.T, noDB bool) *bed {
 		Disk:     func() *boxinfo.Disk { return &boxinfo.Disk{TotalBytes: 100, FreeBytes: 40, UsedBytes: 60} },
 		Stores:   func() []area.Store { return nil },
 		Settings: func() area.Settings { k := int64(7); return area.Settings{KeepDays: &k} },
-		Now:      b.clk.Wall,
+		Clock:    b.clk,
 		Audit:    func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) },
 		Cleanup: func(context.Context) (area.Cleaned, error) {
 			b.cleans++
@@ -114,21 +113,6 @@ func errCode(w *httptest.ResponseRecorder) string {
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &m)
 	return m.Error.Code
-}
-
-func issueCode(w *httptest.ResponseRecorder) string {
-	var m struct {
-		Error struct {
-			Issues []struct {
-				Code string `json:"code"`
-			} `json:"issues"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	if len(m.Error.Issues) == 0 {
-		return ""
-	}
-	return m.Error.Issues[0].Code
 }
 
 const yes = `{"confirm":"YES"}`

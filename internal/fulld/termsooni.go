@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/ooni"
 	"nmb/internal/oonisvc"
 	"nmb/internal/web/api/terms"
@@ -17,9 +18,9 @@ const ooniAskBound = 3 * time.Second
 // ooniTerms is the OONI card's parts (package M-13): the consent record in nmbd's state folder
 // and the runner's answers over its socket. nmbd only asks; the runner fetches and holds the
 // program.
-func ooniTerms(st rtrState, socket string) terms.OONIDeps {
+func ooniTerms(st rtrState, socket string, clk clock.Clock) terms.OONIDeps {
 	ask := func(op string) (oonisvc.Response, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), ooniAskBound)
+		ctx, cancel := clk.WithTimeout(context.Background(), ooniAskBound)
 		defer cancel()
 		return oonisvc.Ask(ctx, socket, op)
 	}

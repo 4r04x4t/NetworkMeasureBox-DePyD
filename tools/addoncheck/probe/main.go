@@ -36,7 +36,7 @@ func main() {
 	try("socket_unix", err)
 	err = syscall.Exec("/bin/true", []string{"true"}, nil)
 	try("execve", err)
-	try("write_file", os.WriteFile("/tmp/nmb-probe", []byte("x"), 0o600))
+	try("write_file", os.WriteFile("/tmp/nmb-probe", []byte("x"), 0o600)) // #nosec G303 -- the probe expects the sandbox to refuse this write; nothing is kept
 	try("mkdir", os.Mkdir("/var/tmp/nmb-probe", 0o700))
 	_, _, e := syscall.RawSyscall(syscall.SYS_PTRACE, 0, 0, 0)
 	if e == 0 {

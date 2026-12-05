@@ -18,7 +18,7 @@ const KindTheme Kind = "theme"
 // Kinds is the closed list of add-on kinds; an add-on can never declare a new one.
 func Kinds() []Kind { return []Kind{KindTheme} }
 
-// KnownKind: k is a kind of the closed list.
+// KnownKind reports whether k is a kind of the closed list.
 func KnownKind(k string) bool {
 	for _, x := range Kinds() {
 		if string(x) == k {

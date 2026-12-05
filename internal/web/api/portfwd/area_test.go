@@ -102,6 +102,16 @@ func TestArea(t *testing.T) {
 	if w.Code != 400 || !strings.Contains(w.Body.String(), `"field":"rules[1]"`) || !strings.Contains(w.Body.String(), "port_in_use") || b.saved[1].Proto != "udp" {
 		t.Fatalf("refused: %d %s", w.Code, w.Body)
 	}
+	checkRefusedKeepsList(t, b)
+	b.reply = portfwd.Reply{Applied: true, Index: -1}
+	if w := b.send("POST", "/api/portforward/save", `{"rules":[]}`); w.Code != 200 || len(b.saved) != 0 {
+		t.Fatalf("clear: %d %s", w.Code, w.Body)
+	}
+}
+
+// checkRefusedKeepsList: bad forms never reach netd; a failed or refused save keeps the old list.
+func checkRefusedKeepsList(t *testing.T, b *bed) {
+	t.Helper()
 	n := len(b.sent)
 	for _, bad := range []string{`{"rules":["tcp 0 192.0.2.10 1"]}`, `{"rules":["icmp 1 192.0.2.10 1"]}`, `{"rules":["tcp 1 2001:db8::1 1"]}`,
 		`{"rules":["tcp 1 192.0.2.10"]}`, `{}`, `{"rules":"tcp 1 192.0.2.10 1"}`} {
@@ -117,9 +127,5 @@ func TestArea(t *testing.T) {
 		if w := b.send("POST", "/api/portforward/save", `{"rules":["tcp 9000 192.0.2.12 80"]}`); w.Code == 200 || len(b.saved) != 2 || b.audits != 1 {
 			t.Errorf("%+v: %d saved %v audits %d", rep, w.Code, b.saved, b.audits)
 		}
-	}
-	b.reply = portfwd.Reply{Applied: true, Index: -1}
-	if w := b.send("POST", "/api/portforward/save", `{"rules":[]}`); w.Code != 200 || len(b.saved) != 0 {
-		t.Fatalf("clear: %d %s", w.Code, w.Body)
 	}
 }

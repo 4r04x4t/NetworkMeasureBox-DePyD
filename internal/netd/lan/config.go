@@ -107,6 +107,18 @@ func lease(s string) (time.Duration, error) {
 }
 
 func (c Config) check() error {
+	if err := c.checkSubnet(); err != nil {
+		return err
+	}
+	if c.DHCP && !c.Addr.Addr().Less(c.Start) && !c.End.Less(c.Addr.Addr()) {
+		return errors.New("dhcp_range: holds the box's own address")
+	}
+	return nil
+}
+
+// checkSubnet is check without the own-address rule: the address a host of its subnet, the
+// range inside the subnet and in order.
+func (c Config) checkSubnet() error {
 	net := c.Addr.Masked()
 	last := broadcast(c.Addr)
 	switch {
@@ -118,8 +130,6 @@ func (c Config) check() error {
 		return errors.New("dhcp_range: outside the LAN's subnet")
 	case c.End.Less(c.Start):
 		return errors.New("dhcp_range: end before start")
-	case !c.Addr.Addr().Less(c.Start) && !c.End.Less(c.Addr.Addr()):
-		return errors.New("dhcp_range: holds the box's own address")
 	}
 	return nil
 }

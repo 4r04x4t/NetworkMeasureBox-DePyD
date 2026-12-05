@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nmb/internal/testbed/tier"
 	"slices"
 	"strings"
 	"testing"
@@ -52,12 +53,9 @@ func allowed() []string {
 		"target_stats", "latest_speedtest", "speed_tests", "scheduler_status", "line"}
 }
 
-// S02-R02, REQ-RM-1146, KF-0027, KF-0104: empty stores and no feed: every unknown is null,
-// nothing outside the allow-list, no 100 % from nothing.
-func TestS02a_UnknownIsNull(t *testing.T) {
-	b := newBed(t, 0, false)
-	b.view.Step()
-	m := b.status()
+// checkEmptyIsNull: exactly the allow-listed members, every unknown null, no speed tests.
+func checkEmptyIsNull(t *testing.T, m map[string]any) {
+	t.Helper()
 	for k := range m {
 		if !slices.Contains(allowed(), k) {
 			t.Fatalf("member %q is not one this build serves", k)
@@ -85,6 +83,14 @@ func TestS02a_UnknownIsNull(t *testing.T) {
 	if s, ok := m["speed_tests"].([]any); !ok || len(s) != 0 {
 		t.Fatalf("speed_tests of an empty store: %v", m["speed_tests"])
 	}
+}
+
+// S02-R02, REQ-RM-1146, KF-0027, KF-0104: empty stores and no feed: every unknown is null,
+// nothing outside the allow-list, no 100 % from nothing.
+func TestS02a_UnknownIsNull(t *testing.T) {
+	b := newBed(t, 0, false)
+	b.view.Step()
+	checkEmptyIsNull(t, b.status())
 	// With targets but no minute measured yet: targets listed, figures null.
 	b2 := newBed(t, 2, true)
 	b2.view.Step()
@@ -246,7 +252,7 @@ func TestS02a_TopicIsStatusGet(t *testing.T) {
 		if string(v) != string(b.get("/api/status").body) || !strings.Contains(string(v), `"is_measuring":true`) {
 			t.Fatalf("changed value %s", v)
 		}
-	case <-time.After(5 * time.Second):
+	case <-tier.RealDeadline(t, 5*time.Second).Done():
 		t.Fatal("no value after a change")
 	}
 	cancel()

@@ -141,20 +141,26 @@ func validate(line []byte) (*parsed, error) {
 	p.down, p.byteDown = dirOf(p.raw.Download)
 	p.up, p.byteUp = dirOf(p.raw.Upload)
 	if pg := p.raw.Ping; pg != nil {
-		if pg.Latency != nil && *pg.Latency > 0 && *pg.Latency <= maxPingMs {
-			v := int64(math.Round(*pg.Latency * 1000))
-			p.pingUs = &v
-		}
-		if pg.Jitter != nil && *pg.Jitter >= 0 && *pg.Jitter <= maxPingMs {
-			v := int64(math.Round(*pg.Jitter * 1000)) // a measured 0 stays 0
-			p.jitterUs = &v
-		}
+		p.pingUs, p.jitterUs = pingOf(pg)
 	}
 	if l := p.raw.PacketLoss; l != nil && *l >= 0 && *l <= 100 {
 		v := *l
 		p.lossPct = &v
 	}
 	return p, nil
+}
+
+// pingOf is the latency (above 0) and jitter (0 or more) in microseconds, each within maxPingMs.
+func pingOf(pg *rawPing) (ping, jitter *int64) {
+	if pg.Latency != nil && *pg.Latency > 0 && *pg.Latency <= maxPingMs {
+		v := int64(math.Round(*pg.Latency * 1000))
+		ping = &v
+	}
+	if pg.Jitter != nil && *pg.Jitter >= 0 && *pg.Jitter <= maxPingMs {
+		v := int64(math.Round(*pg.Jitter * 1000)) // a measured 0 stays 0
+		jitter = &v
+	}
+	return ping, jitter
 }
 
 // dirOf validates one direction: bandwidth B/s × 8 within 1 bit/s .. 100 Gbit/s, else nil.

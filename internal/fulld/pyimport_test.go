@@ -61,24 +61,37 @@ func pyFixture(t *testing.T, base time.Time) string {
 
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
-func TestImportPythonDatabase(t *testing.T) {
-	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
-	clk := fakeclock.New(t0, nil)
-	path := pyFixture(t, t0)
+// newStoreAt opens an empty store on a fake clock at t0; it closes when the test ends.
+func newStoreAt(t *testing.T, t0 time.Time) *sqlite.Store {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "db")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: fakeclock.New(t0, nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
-	py, err := sqlite.OpenPython(path)
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}
+
+// storeAndPython opens an empty store on a fake clock at t0 and the Python fixture database;
+// both close when the test ends.
+func storeAndPython(t *testing.T, t0 time.Time) (*sqlite.Store, *sqlite.PyReader) {
+	t.Helper()
+	st := newStoreAt(t, t0)
+	py, err := sqlite.OpenPython(pyFixture(t, t0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer py.Close()
+	t.Cleanup(func() { _ = py.Close() })
+	return st, py
+}
+
+func TestImportPythonDatabase(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	st, py := storeAndPython(t, t0)
 	got, err := importPy(t.Context(), py, st, t0)
 	if err != nil {
 		t.Fatal(err)
@@ -95,38 +108,17 @@ func TestImportPythonDatabase(t *testing.T) {
 	if err != nil || again.Minutes != 0 || again.Skipped != 1 {
 		t.Fatalf("rerun %+v %v", again, err)
 	}
-	page, err := st.Speedtests(t.Context(), t0.Add(-3*time.Hour), t0, "", 10)
-	if err != nil || len(page.Rows) != 4 {
-		t.Fatalf("speed rows %v %v", page, err)
-	}
-	outs, err := st.Outages(t.Context(), t0.Add(-3*time.Hour), t0, "", 10)
-	if err != nil || len(outs.Rows) != 1 || func() bool { c, _ := outs.Rows[0].CauseCode.Get(); return c != "all_targets_lost" }() {
-		t.Fatalf("outages %+v %v", outs, err)
-	}
+	checkImportedRows(t, st, t0)
 }
 
 // probe.outages on the database: the closed outages, imported ones too, numbered in time order.
 func TestOutageRowsFromStore(t *testing.T) {
 	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
-	clk := fakeclock.New(t0, nil)
-	dir := filepath.Join(t.TempDir(), "db")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	py, err := sqlite.OpenPython(pyFixture(t, t0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer py.Close()
+	st, py := storeAndPython(t, t0)
 	if _, err := importPy(t.Context(), py, st, t0); err != nil {
 		t.Fatal(err)
 	}
-	h := &History{db: st}
+	h := &History{db: st, clk: fakeclock.New(t0, nil)}
 	rows, more, ok := h.OutageRows(0, 64)
 	if !ok || more || len(rows) != 1 || rows[0].ID != 1 || rows[0].EndTS-rows[0].StartTS != 60_000 || rows[0].Cause != "all_targets_lost" {
 		t.Fatalf("%+v %v %v", rows, more, ok)
@@ -150,7 +142,7 @@ func TestImportPythonRefusals(t *testing.T) {
 		}
 	}
 	link := filepath.Join(t.TempDir(), "link.db")
-	if err := os.Symlink(pyFixture(t, time.Now()), link); err != nil {
+	if err := os.Symlink(pyFixture(t, time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)), link); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlite.OpenPython(link); err == nil {
@@ -171,7 +163,7 @@ func TestImportPythonStagedAndImportedAtStart(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(state, historyFolder), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	me := func() (uint32, uint32, string) { return uint32(os.Getuid()), uint32(os.Getgid()), "" }
+	me := func() (uint32, uint32, string) { return uint32(os.Getuid()), uint32(os.Getgid()), "" } // #nosec G115 -- small test values; a Linux uid fits uint32
 	d := PyImportDeps{UID: rootUID, Places: Places{Known: true, StateRoot: state}, Daemon: me}
 	src := pyFixture(t, t0)
 	var out, errOut bytes.Buffer
@@ -240,7 +232,7 @@ func TestResultsPageFitsAFrame(t *testing.T) {
 	if _, err := importPy(t.Context(), py, st, t0); err != nil {
 		t.Fatal(err)
 	}
-	seen := pageThrough(t, &History{db: st})
+	seen := pageThrough(t, &History{db: st, clk: fakeclock.New(t0, nil)})
 	if seen != 64 {
 		t.Fatalf("saw %d rows, want 64", seen)
 	}
@@ -284,4 +276,17 @@ func pageThrough(t *testing.T, h *History) int {
 		after = rows[len(rows)-1].ID
 	}
 	return seen
+}
+
+// checkImportedRows: the imported speed tests and the outage with its cause are in the store.
+func checkImportedRows(t *testing.T, st *sqlite.Store, t0 time.Time) {
+	t.Helper()
+	page, err := st.Speedtests(t.Context(), t0.Add(-3*time.Hour), t0, "", 10)
+	if err != nil || len(page.Rows) != 4 {
+		t.Fatalf("speed rows %v %v", page, err)
+	}
+	outs, err := st.Outages(t.Context(), t0.Add(-3*time.Hour), t0, "", 10)
+	if err != nil || len(outs.Rows) != 1 || func() bool { c, _ := outs.Rows[0].CauseCode.Get(); return c != "all_targets_lost" }() {
+		t.Fatalf("outages %+v %v", outs, err)
+	}
 }

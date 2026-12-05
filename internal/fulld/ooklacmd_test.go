@@ -112,6 +112,22 @@ func TestOoklaAcceptInstallWithdraw(t *testing.T) {
 		t.Errorf("user agent %q", b.agent)
 	}
 	st := rtrState{o: StateOpener{Open: b.d.Places.openState, Rule: b.d.Places.fileRule()}}
+	in := checkOoklaInstalled(t, b, st)
+	if code, _ := b.do(OoklaWithdraw); code != 0 {
+		t.Fatal("withdraw")
+	}
+	if _, _, ok := ooklaRecords(st); ok {
+		t.Error("records left after withdraw")
+	}
+	if _, err := os.Stat(in.Path); !os.IsNotExist(err) {
+		t.Error("program left after withdraw")
+	}
+}
+
+// checkOoklaInstalled: the records match the hashed, read-only program; the attempt is recorded
+// and the engine can be made.
+func checkOoklaInstalled(t *testing.T, b *ooklaBed, st rtrState) ookla.Install {
+	t.Helper()
 	a, in, ok := ooklaRecords(st)
 	fi, err := os.Stat(in.Path)
 	if !ok || err != nil || fi.Mode().Perm() != 0o555 || !a.ValidFor(in) || in.SHA256 != sha256.Sum256([]byte("\x7fELF fake program")) {
@@ -124,15 +140,7 @@ func TestOoklaAcceptInstallWithdraw(t *testing.T) {
 	if e, err := ooklaEngine(so, nil, nil).Make(speedconf.Settings{}); err != nil || e == nil || e.Code() != ookla.Code {
 		t.Fatalf("engine after install: %v %v", e, err)
 	}
-	if code, _ := b.do(OoklaWithdraw); code != 0 {
-		t.Fatal("withdraw")
-	}
-	if _, _, ok := ooklaRecords(st); ok {
-		t.Error("records left after withdraw")
-	}
-	if _, err := os.Stat(in.Path); !os.IsNotExist(err) {
-		t.Error("program left after withdraw")
-	}
+	return in
 }
 
 func TestOoklaInstallHashMismatch(t *testing.T) {

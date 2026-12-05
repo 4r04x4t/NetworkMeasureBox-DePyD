@@ -39,25 +39,9 @@ type Config struct {
 
 // Load checks the raw values by the settings' own rules; absent keys take their defaults.
 func Load(raw map[string]string) (Config, error) {
-	t := schema.Load()
-	v := map[string]string{}
-	for _, k := range Keys {
-		key, ok := t.Lookup("network." + k)
-		if !ok {
-			return Config{}, fmt.Errorf("%s: not in the spec", k)
-		}
-		text, found := raw[k]
-		if !found {
-			text, _ = key.Effective()
-		}
-		if text == "" && (k == "wan_interface" || k == "wan2_interface" || k == "wan2_gateway") {
-			continue
-		}
-		res := value.Check(key, text)
-		if !res.OK {
-			return Config{}, fmt.Errorf("%s: invalid", k)
-		}
-		v[k] = res.Text
+	v, err := checkedValues(raw)
+	if err != nil {
+		return Config{}, err
 	}
 	secs, err := strconv.ParseFloat(v["failover_timeout_sec"], 64)
 	if err != nil {
@@ -73,10 +57,43 @@ func Load(raw map[string]string) (Config, error) {
 	if c.Backup != "" && c.Backup == c.Primary {
 		return Config{}, fmt.Errorf("wan2_interface: the same link as wan_interface")
 	}
-	for _, h := range strings.Split(v["detection_targets"], ",") {
+	c.Targets = addrTargets(v["detection_targets"])
+	return c, nil
+}
+
+// checkedValues is every key's checked text (its default when absent; the optional links and
+// gateway may be empty).
+func checkedValues(raw map[string]string) (map[string]string, error) {
+	t := schema.Load()
+	v := map[string]string{}
+	for _, k := range Keys {
+		key, ok := t.Lookup("network." + k)
+		if !ok {
+			return nil, fmt.Errorf("%s: not in the spec", k)
+		}
+		text, found := raw[k]
+		if !found {
+			text, _ = key.Effective()
+		}
+		if text == "" && (k == "wan_interface" || k == "wan2_interface" || k == "wan2_gateway") {
+			continue
+		}
+		res := value.Check(key, text)
+		if !res.OK {
+			return nil, fmt.Errorf("%s: invalid", k)
+		}
+		v[k] = res.Text
+	}
+	return v, nil
+}
+
+// addrTargets are the address literals of a comma list (host names are skipped).
+func addrTargets(list string) []netip.Addr {
+	var out []netip.Addr
+	for _, h := range strings.Split(list, ",") {
 		if a, err := netip.ParseAddr(strings.TrimSpace(h)); err == nil {
-			c.Targets = append(c.Targets, a.Unmap())
+			out = append(out, a.Unmap())
 		}
 	}
-	return c, nil
+	return out
 }

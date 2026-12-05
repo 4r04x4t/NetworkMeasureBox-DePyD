@@ -238,7 +238,7 @@ const (
 // ErrBadAuthKey refuses a text that is not a Tailscale auth key.
 var ErrBadAuthKey = errors.New("tailscale: auth_key: not a Tailscale auth key")
 
-// ValidAuthKey: tskey-..., letters, digits and '-', 16..200 bytes.
+// ValidAuthKey checks the form: tskey-..., letters, digits and '-', 16..200 bytes.
 func ValidAuthKey(k string) bool {
 	if len(k) < authKeyMin || len(k) > authKeyMax || !strings.HasPrefix(k, "tskey-") {
 		return false
@@ -262,7 +262,7 @@ func (c *Client) LoginAuthKey(ctx context.Context, key string) error {
 	if !ValidAuthKey(key) {
 		return ErrBadAuthKey
 	}
-	body, err := json.Marshal(startOptions{AuthKey: key})
+	body, err := json.Marshal(startOptions{AuthKey: key}) // #nosec G117 -- the key goes to tailscaled's local socket only, the purpose of the call
 	if err != nil {
 		return err
 	}

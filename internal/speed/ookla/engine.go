@@ -57,10 +57,10 @@ const (
 	ReasonEngineError    speed.Reason = "engine_error"
 )
 
-// ErrTermsRequired: no valid acceptance for the installed program (4.1); nothing starts.
+// ErrTermsRequired means no valid acceptance for the installed program (4.1); nothing starts.
 var ErrTermsRequired = errors.New("ookla: the owner's acceptance for this program version is required")
 
-// ErrUnavailable: no program, an unpinned one or one whose hash does not match (4.1, 4.2).
+// ErrUnavailable means no program, an unpinned one or one whose hash does not match (4.1, 4.2).
 var ErrUnavailable = errors.New("ookla: the program is not installed or not verified")
 
 // Install is the install record of the program (4.2): where it is, its version, the SHA-256

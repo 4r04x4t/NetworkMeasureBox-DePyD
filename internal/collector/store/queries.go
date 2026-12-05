@@ -35,7 +35,7 @@ const (
 
 	sqlBoxToken   = "SELECT token_name FROM box WHERE box_uid = ?"
 	sqlBoxExists  = "SELECT 1 FROM box WHERE box_uid = ?"
-	sqlTokenBoxes = "SELECT count(*) FROM box WHERE token_name = ?"
+	sqlTokenBoxes = "SELECT count(*) FROM box WHERE token_name = ?" // #nosec G101 -- SQL text with a column name, not a credential
 	sqlBoxUpsert  = "INSERT INTO box (box_uid, box_name, case_id, isp_name, account_id, contract_down_mbps, " +
 		"contract_up_mbps, connection_type, app_version, token_name, source_ip, first_seen, last_seen, " +
 		"diagnostics_shared, remote_allowed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?12, ?12, ?13, ?14) " +
@@ -53,14 +53,14 @@ const (
 	sqlCountSpeed = "SELECT count(*) FROM speedtest WHERE box_uid = ?"
 	sqlCountPing  = "SELECT count(*) FROM ping_hour WHERE box_uid = ?"
 	sqlCountEvent = "SELECT count(*) FROM event WHERE box_uid = ?"
-	sqlTokenSpeed = "SELECT count(*) FROM speedtest WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"
-	sqlTokenPing  = "SELECT count(*) FROM ping_hour WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"
-	sqlTokenEvent = "SELECT count(*) FROM event WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"
+	sqlTokenSpeed = "SELECT count(*) FROM speedtest WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)" // #nosec G101 -- SQL text with a column name, not a credential
+	sqlTokenPing  = "SELECT count(*) FROM ping_hour WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)" // #nosec G101 -- SQL text with a column name, not a credential
+	sqlTokenEvent = "SELECT count(*) FROM event WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"     // #nosec G101 -- SQL text with a column name, not a credential
 
 	sqlUploadStart   = "INSERT INTO upload_log (received, box_uid, token_name, source_ip, route) VALUES (?, ?, ?, ?, ?)"
 	sqlUploadRefusal = "UPDATE upload_log SET refusal = ? WHERE id = ?"
 	sqlUploadCounts  = "UPDATE upload_log SET speedtests = ?, ping_hours = ?, events = ?, diagnostics = ?, " +
-		"corrected = ?, repeats = ? WHERE id = ?"
+		"corrected = ?, repeats = ?, id_conflicts = ?, ping_replaced = ? WHERE id = ?"
 )
 
 // correctionSQL is the update of one correctable column; false for a member that is not one

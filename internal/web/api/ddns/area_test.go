@@ -98,14 +98,7 @@ func TestArea(t *testing.T) {
 	if w := b.send("POST", "/api/dyndns/update", `{}`); w.Code == 200 || b.u.sends != 0 {
 		t.Fatalf("update while off: %d", w.Code)
 	}
-	w := b.send("POST", "/api/dyndns/save", `{"enabled":true,"domain":"mybox","token":"`+duckToken+`","update_interval_min":5}`)
-	if w.Code != 200 || strings.Contains(w.Body.String(), duckToken) || !strings.Contains(w.Body.String(), `"token_set":true`) ||
-		b.saved.Token != duckToken || !b.saved.Enabled || b.saved.IntervalMin != 5 || b.u.wakes != 1 {
-		t.Fatalf("save: %d %s %+v", w.Code, w.Body, b.saved)
-	}
-	if w := b.send("POST", "/api/dyndns/save", `{"domain":"other","token":""}`); w.Code != 200 || b.saved.Token != duckToken || b.saved.Domain != "other" {
-		t.Fatalf("keep token: %d %s", w.Code, w.Body)
-	}
+	checkSaveKeepsToken(t, b)
 	for _, bad := range []string{`{"token":"not-a-uuid"}`, `{"domain":"a.b c"}`, `{"provider":"dynv6"}`, `{"custom_ip":"::1"}`,
 		`{"update_interval_min":0}`, `{"provider":"other"}`, `{"secret":1}`} {
 		before := b.saved
@@ -121,5 +114,18 @@ func TestArea(t *testing.T) {
 	}
 	if w := b.send("POST", "/api/dyndns/save", `{"clear_token":true}`); w.Code != 200 || b.saved.Token != "" {
 		t.Fatalf("clear: %d %s", w.Code, w.Body)
+	}
+}
+
+// checkSaveKeepsToken: a save takes the token and never answers it; an empty token field keeps it.
+func checkSaveKeepsToken(t *testing.T, b *bed) {
+	t.Helper()
+	w := b.send("POST", "/api/dyndns/save", `{"enabled":true,"domain":"mybox","token":"`+duckToken+`","update_interval_min":5}`)
+	if w.Code != 200 || strings.Contains(w.Body.String(), duckToken) || !strings.Contains(w.Body.String(), `"token_set":true`) ||
+		b.saved.Token != duckToken || !b.saved.Enabled || b.saved.IntervalMin != 5 || b.u.wakes != 1 {
+		t.Fatalf("save: %d %s %+v", w.Code, w.Body, b.saved)
+	}
+	if w := b.send("POST", "/api/dyndns/save", `{"domain":"other","token":""}`); w.Code != 200 || b.saved.Token != duckToken || b.saved.Domain != "other" {
+		t.Fatalf("keep token: %d %s", w.Code, w.Body)
 	}
 }

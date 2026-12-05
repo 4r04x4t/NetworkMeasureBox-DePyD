@@ -123,6 +123,17 @@ func issueCode(w *httptest.ResponseRecorder) string {
 
 // The proxy password goes to the service as a hash only; a new user needs a password; a wrong
 // web password changes nothing; the status never holds a hash.
+// savedHashed: the saved settings carry a verifying hash of the password, not the password.
+func savedHashed(t *testing.T, s proxy.Settings) {
+	t.Helper()
+	if !strings.HasPrefix(s.Hash, "$pbkdf2") || strings.Contains(s.Hash, "long enough") || len(s.Ports) != 2 || s.User != "me" {
+		t.Fatalf("%+v", s)
+	}
+	if ok, _ := pwhash.Verify("long enough", s.Hash); !ok {
+		t.Fatal("the hash does not verify")
+	}
+}
+
 func TestSave(t *testing.T) {
 	b := newBed(t)
 	if w := b.do("GET", "/api/proxy", "", false); w.Code == 200 {
@@ -146,13 +157,7 @@ func TestSave(t *testing.T) {
 	if w.Code != 200 || len(b.sent) != 1 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	s := b.sent[0]
-	if !strings.HasPrefix(s.Hash, "$pbkdf2") || strings.Contains(s.Hash, "long enough") || len(s.Ports) != 2 || s.User != "me" {
-		t.Fatalf("%+v", s)
-	}
-	if ok, _ := pwhash.Verify("long enough", s.Hash); !ok {
-		t.Fatal("the hash does not verify")
-	}
+	savedHashed(t, b.sent[0])
 	b.st = proxy.Status{Enabled: true, Configured: true, User: "me", Port: 8443}
 	if w := b.do("POST", "/api/proxy/settings", `{"enabled":false,"username":"me","port":8443`+cp, true); w.Code != 200 || b.sent[1].Hash != "" {
 		t.Fatalf("keep the stored hash: %d %s %+v", w.Code, w.Body, b.sent)

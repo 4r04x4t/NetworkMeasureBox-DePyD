@@ -30,7 +30,16 @@ func oneCol(t *testing.T, ms []figures.Minute) Column {
 
 // The column vectors of brief 4.7.2.
 func TestColumnVectors(t *testing.T) {
-	// V1 all lost
+	for _, c := range []struct {
+		name string
+		run  func(*testing.T)
+	}{{"V1", columnV1}, {"V2", columnV2}, {"V3", columnV3}, {"V4", columnV4}, {"gaps", columnGaps}} {
+		t.Run(c.name, c.run)
+	}
+}
+
+// columnV1: all lost.
+func columnV1(t *testing.T) {
 	var v1 []figures.Minute
 	for id := int64(1); id <= 3; id++ {
 		v1 = append(v1, figures.Minute{Target: id, TS: t0, Sent: 60, Lost: 60})
@@ -39,27 +48,39 @@ func TestColumnVectors(t *testing.T) {
 	if c.Gap || c.LossPm != (Opt{1000, true}) || c.RTT.OK || c.Min.OK || c.Jitter.OK {
 		t.Fatalf("V1 %+v", c)
 	}
-	// V2 one answer per minute
-	c = oneCol(t, []figures.Minute{{Target: 1, TS: t0, Sent: 60, Lost: 59, RTTMin: some(20000), RTTAvg: some(20000), RTTMax: some(20000)}})
+}
+
+// columnV2: one answer per minute.
+func columnV2(t *testing.T) {
+	c := oneCol(t, []figures.Minute{{Target: 1, TS: t0, Sent: 60, Lost: 59, RTTMin: some(20000), RTTAvg: some(20000), RTTMax: some(20000)}})
 	if c.LossPm.V != 983 || c.RTT != (Opt{20000, true}) || c.Min.V != 20000 || c.Max.V != 20000 || c.Jitter.OK {
 		t.Fatalf("V2 %+v", c)
 	}
-	// V3 mixed, in one column of two minutes
+}
+
+// columnV3: mixed, in one column of two minutes.
+func columnV3(t *testing.T) {
 	w := figures.Window{Start: t0, End: t0 + 1000*minuteMs} // 2 minutes per column
 	cols := Columns(w, lineTargets, []figures.Minute{
 		{Target: 1, TS: t0, Sent: 60, RTTAvg: some(10000), RTTMin: some(8000), RTTMax: some(15000), Jitter: some(500)},
 		{Target: 1, TS: t0 + minuteMs, Sent: 60, Lost: 60}}, nil)
-	c = cols[0]
+	c := cols[0]
 	if len(cols) != 500 || c.LossPm.V != 500 || c.RTT.V != 10000 || c.Min.V != 8000 || c.Max.V != 15000 || c.Jitter.V != 500 {
 		t.Fatalf("V3 %d %+v", len(cols), c)
 	}
-	// V4 inconsistent: NULL rtt_avg with answers counts for loss only
-	c = oneCol(t, []figures.Minute{{Target: 1, TS: t0, Sent: 60, Lost: 10}})
+}
+
+// columnV4: inconsistent; a NULL rtt_avg with answers counts for loss only.
+func columnV4(t *testing.T) {
+	c := oneCol(t, []figures.Minute{{Target: 1, TS: t0, Sent: 60, Lost: 10}})
 	if c.LossPm.V != 166 || c.RTT.OK {
 		t.Fatalf("V4 %+v", c)
 	}
-	// the gateway is out, a minute in an own window is out, a column without rows is a gap
-	cols = Columns(figures.Window{Start: t0, End: t0 + 2*minuteMs}, lineTargets, []figures.Minute{
+}
+
+// columnGaps: the gateway is out, a minute in an own window is out, a column without rows is a gap.
+func columnGaps(t *testing.T) {
+	cols := Columns(figures.Window{Start: t0, End: t0 + 2*minuteMs}, lineTargets, []figures.Minute{
 		{Target: 9, TS: t0, Sent: 60}, {Target: 1, TS: t0 + minuteMs, Sent: 60}}, spans.Spans{{Start: t0 + minuteMs, End: t0 + 2*minuteMs}})
 	if !cols[0].Gap || !cols[1].Gap || !cols[1].Own || cols[0].Own {
 		t.Fatalf("gaps %+v", cols)

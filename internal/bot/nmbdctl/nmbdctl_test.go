@@ -61,14 +61,7 @@ func TestCalls(t *testing.T) {
 	if s, ok := l.Status(ctx); !ok || s.Line != "up" {
 		t.Fatalf("status %+v %v", s, ok)
 	}
-	rows, err := l.Results(ctx, 0)
-	if err != nil || len(rows) != 2 || *rows[0].DownBps != 7 || rows[0].UpBps != nil || rows[0].LossPct != nil || rows[1].Status != "" {
-		t.Fatalf("results %+v %v", rows, err)
-	}
-	out, open, err := l.Outages(ctx)
-	if err != nil || len(out) != 1 || open == nil || open.Cause != "" || out[0].Cause != "all_targets_lost" {
-		t.Fatalf("outages %+v %+v %v", out, open, err)
-	}
+	checkReadCalls(t, ctx, l)
 	st, err := l.Run(ctx, "")
 	if err != nil || st.JobID != 3 || !st.Queued {
 		t.Fatalf("run %+v %v", st, err)
@@ -79,6 +72,20 @@ func TestCalls(t *testing.T) {
 	}
 	if _, err := l.Job(ctx, 4); !errors.Is(err, ErrBadAnswer) {
 		t.Fatalf("another job's answer: %v", err)
+	}
+}
+
+// checkReadCalls: results and outages are read with values out of range or of a bad form left
+// out.
+func checkReadCalls(t *testing.T, ctx context.Context, l Link) {
+	t.Helper()
+	rows, err := l.Results(ctx, 0)
+	if err != nil || len(rows) != 2 || *rows[0].DownBps != 7 || rows[0].UpBps != nil || rows[0].LossPct != nil || rows[1].Status != "" {
+		t.Fatalf("results %+v %v", rows, err)
+	}
+	out, open, err := l.Outages(ctx)
+	if err != nil || len(out) != 1 || open == nil || open.Cause != "" || out[0].Cause != "all_targets_lost" {
+		t.Fatalf("outages %+v %+v %v", out, open, err)
 	}
 }
 

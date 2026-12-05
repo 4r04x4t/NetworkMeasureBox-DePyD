@@ -192,6 +192,7 @@ func (l *Loop) Run(ctx context.Context) {
 	defer confirm.Stop()
 	l.loadForwards()
 	l.fo.results = make(chan health, 1)
+	notices := l.Kernel.Notices() // once, before the first Current: a change in between is not lost
 	var calls chan modeCall
 	if l.Mode != nil && l.Firewall != nil {
 		calls = l.Mode.calls
@@ -202,33 +203,41 @@ func (l *Loop) Run(ctx context.Context) {
 			l.step(ctx, s)
 		}
 		l.modeStatus()
-		select {
-		case <-ctx.Done():
+		if !l.wait(ctx, notices, tick, confirm, calls) {
 			return
-		case <-l.Kernel.Notices():
-		case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
-		case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
-		case c := <-l.vpnCalls():
-			l.vpn(ctx, c)
-		case c := <-l.ovpnCalls():
-			l.ovpn(ctx, c)
-		case c := <-l.fwdCalls():
-			l.forward(ctx, c)
-		case c := <-calls:
-			a := l.Mode.handle(ctx, c, l.Clock.Mono())
-			l.modeStatus()
-			c.reply <- a
-		case o := <-l.Mode.autoResults():
-			l.Mode.autoStep(ctx, o, l.Clock.Mono())
-		case h := <-l.fo.results:
-			l.failoverResult(ctx, h, l.Kernel.Current())
-		case <-confirm.C():
-			if calls != nil {
-				l.Mode.tick(ctx, l.Clock.Mono())
-			}
-			l.failoverTick(ctx, l.Kernel.Current())
 		}
 	}
+}
+
+// wait handles one event: a kernel notice, a timer, or a call; false when ctx ended.
+func (l *Loop) wait(ctx context.Context, notices <-chan struct{}, tick, confirm clock.Ticker, calls chan modeCall) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-notices:
+	case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
+	case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
+	case c := <-l.vpnCalls():
+		l.vpn(ctx, c)
+	case c := <-l.ovpnCalls():
+		l.ovpn(ctx, c)
+	case c := <-l.fwdCalls():
+		l.forward(ctx, c)
+	case c := <-calls:
+		a := l.Mode.handle(ctx, c, l.Clock.Mono())
+		l.modeStatus()
+		c.reply <- a
+	case o := <-l.Mode.autoResults():
+		l.Mode.autoStep(ctx, o, l.Clock.Mono())
+	case h := <-l.fo.results:
+		l.failoverResult(ctx, h, l.Kernel.Current())
+	case <-confirm.C():
+		if calls != nil {
+			l.Mode.tick(ctx, l.Clock.Mono())
+		}
+		l.failoverTick(ctx, l.Kernel.Current())
+	}
+	return true
 }
 
 // ConfirmCheck is how often a pending mode change's deadline is checked.

@@ -129,21 +129,6 @@ func errCode(w *httptest.ResponseRecorder) string {
 	return m.Error.Code
 }
 
-func issueCode(w *httptest.ResponseRecorder) string {
-	var m struct {
-		Error struct {
-			Issues []struct {
-				Code string `json:"code"`
-			} `json:"issues"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	if len(m.Error.Issues) == 0 {
-		return ""
-	}
-	return m.Error.Issues[0].Code
-}
-
 const ooklaOK = `{"personal_use":true,"licence":true,"privacy":true,"current_password":"` + password + `"}`
 
 // TERMS: no session (not the owner) and a missing CSRF token are refused; nothing is recorded.

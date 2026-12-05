@@ -11,4 +11,5 @@ tailscale	0	-	nmb-tailscale-key.service	-	-	-	tailscale	-
 capture	0	nmb-capture	nmb-capture.path,nmb-capture.service	nmb-capture.conf	-	-	-	-
 ooni	0	nmb-ooni	nmb-ooni.service	nmb-ooni.conf	-	-	-	-
 collector	0	nmb-collector	nmb-collector.service	nmb-collector.conf	-	-	-	-
+cli	1	nmb-cli	-	-	-	-	-	-
 ookla	0	-	nmb-ookla.service	-	-	-	-	/speed/engines

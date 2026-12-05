@@ -51,13 +51,13 @@ func (r RouterLinks) Valid() bool {
 	if !nft.ValidName(r.LAN) || !nft.ValidName(r.WAN) || r.LAN == r.WAN {
 		return false
 	}
-	if r.PPP != "" && (!nft.ValidName(r.PPP) || r.PPP == r.LAN || r.PPP == r.WAN || r.PPP == r.DMZ) {
-		return false
-	}
-	if r.WLAN != "" && (!nft.ValidName(r.WLAN) || r.WLAN == r.LAN || r.WLAN == r.WAN || r.WLAN == r.DMZ || r.WLAN == r.PPP) {
-		return false
-	}
-	return r.DMZ == "" || (nft.ValidName(r.DMZ) && r.DMZ != r.LAN && r.DMZ != r.WAN)
+	return optionalLink(r.PPP, r.LAN, r.WAN, r.DMZ) && optionalLink(r.WLAN, r.LAN, r.WAN, r.DMZ, r.PPP) &&
+		optionalLink(r.DMZ, r.LAN, r.WAN)
+}
+
+// optionalLink is true for no link, or a name of the grammar that none of the other roles uses.
+func optionalLink(name string, others ...string) bool {
+	return name == "" || (nft.ValidName(name) && !slices.Contains(others, name))
 }
 
 // WithRouter gives the router's links their roles on top of the kernel roles.

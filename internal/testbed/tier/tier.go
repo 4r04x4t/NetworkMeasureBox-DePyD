@@ -30,6 +30,9 @@ const (
 	TierUnit  = "unit"
 	TierNetns = "netns"
 	TierGuest = "guest"
+	// TierHarness is a root harness script's run (tools/*-harness.sh): the test runs under a
+	// unit's own sandbox, in namespaces the script made, and reads the script's values with Require.
+	TierHarness = "harness"
 )
 
 // Req is one declaration: a tier ("tier:<name>[:<profile>]") or a feature ("feature:<name>").
@@ -40,6 +43,9 @@ const Netns Req = "tier:" + TierNetns
 
 // Unit declares the unit tier explicitly (the default).
 const Unit Req = "tier:" + TierUnit
+
+// Harness declares the harness tier: only a harness script's run (NMB_TESTBED_TIERS=harness).
+const Harness Req = "tier:" + TierHarness
 
 // Guest declares the guest tier on one profile.
 func Guest(profile string) Req { return Req("tier:" + TierGuest + ":" + profile) }
@@ -91,7 +97,7 @@ func parse(reqs []Req) (decl, error) {
 func (d *decl) setTier(rest string) error {
 	name, profile, hasProfile := strings.Cut(rest, ":")
 	switch {
-	case name == TierUnit || name == TierNetns:
+	case name == TierUnit || name == TierNetns || name == TierHarness:
 		if hasProfile {
 			return fmt.Errorf("tier %s takes no profile", name)
 		}
@@ -116,6 +122,31 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// allTiers lists the known tiers.
+func allTiers() []string { return []string{TierUnit, TierNetns, TierGuest, TierHarness} }
+
+// Require returns the value a harness script set in the variable name (NMB_*) for a test that
+// declared tier.Harness. Outside a harness run, with a name outside NMB_, or with the variable
+// unset or empty, the test fails: a harness test never runs on a default.
+func Require(t testing.TB, name string) string {
+	t.Helper()
+	tv, tset := os.LookupEnv(EnvTiers)
+	tiers, err := runTiers(tv, tset)
+	if err != nil || !contains(tiers, TierHarness) {
+		t.Fatalf("tier.Require(%s): not a harness run (%s=%q)", name, EnvTiers, tv)
+		return ""
+	}
+	if !strings.HasPrefix(name, "NMB_") || strings.HasPrefix(name, "NMB_TESTBED_") {
+		t.Fatalf("tier.Require: %q is not a harness variable (NMB_*, not NMB_TESTBED_*)", name)
+		return ""
+	}
+	v := os.Getenv(name)
+	if v == "" {
+		t.Fatalf("tier.Require: the harness run did not set %s", name)
+	}
+	return v
+}
+
 // runTiers reads the tiers of this run: unset means unit only; a set value must be a
 // comma-separated list of known tiers, else it is an error (never replaced by a default).
 func runTiers(value string, set bool) ([]string, error) {
@@ -124,7 +155,7 @@ func runTiers(value string, set bool) ([]string, error) {
 	}
 	var out []string
 	for _, p := range strings.Split(value, ",") {
-		if !contains([]string{TierUnit, TierNetns, TierGuest}, p) {
+		if !contains(allTiers(), p) {
 			return nil, fmt.Errorf("%s=%q: %q is not a tier", EnvTiers, value, p)
 		}
 		out = append(out, p)
@@ -225,7 +256,7 @@ func NotRun(t testing.TB, tierName, feature string, r Reason, detail string) {
 		t.Fatalf("tier.NotRun: reason %q is not in the fixed set %v", r, Reasons())
 		return
 	}
-	if !contains([]string{TierUnit, TierNetns, TierGuest}, tierName) {
+	if !contains(allTiers(), tierName) {
 		t.Fatalf("tier.NotRun: %q is not a tier", tierName)
 		return
 	}

@@ -55,6 +55,8 @@ func Catalog() []Component {
 		// Results collector (package S-13b): a server of its own for the owner's other boxes; it
 		// listens on 8600 only after a device key and its admin password are set by hand.
 		{ID: "collector", Binaries: []string{"nmb-collector"}, Units: []string{"nmb-collector.service"}, Sysusers: []string{"nmb-collector.conf"}},
+		// Command line (package GAPS-LAST): nmb-cli, no unit and no user of its own.
+		{ID: "cli", Binaries: []string{"nmb-cli"}, Recommended: true},
 		{ID: "ookla", Units: []string{"nmb-ookla.service"}, Delegated: "/speed/engines"},
 	}
 }

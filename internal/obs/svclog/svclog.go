@@ -28,7 +28,7 @@ const (
 	EventDebug   = "debug_message"
 )
 
-// Limits of a run-time level (brief C-03c 3.3): minutes 1..TTLMinMax, and never over the
+// TTLMinMax limits a run-time level (brief C-03c 3.3): minutes 1..TTLMinMax, and never over the
 // [logging] debug_ttl_min the caller passes.
 const TTLMinMax = 1440
 
@@ -106,6 +106,9 @@ func Open(comp obslog.Component, o Options) (*Svc, error) {
 	conf, _ := obslog.ParseConfigLevel(s.Level)
 	return &Svc{core: core, l: l, conf: conf, trace: o.Trace, run: run}, nil
 }
+
+// SetRemote hands the process's remote sink to the core (nil: none; package AUDIT-2).
+func (s *Svc) SetRemote(r obslog.RemoteSink) { s.core.SetRemote(r) }
 
 // Logger is the component's logger.
 func (s *Svc) Logger() *obslog.Logger { return s.l }

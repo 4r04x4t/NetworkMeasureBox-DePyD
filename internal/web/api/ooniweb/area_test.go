@@ -40,6 +40,8 @@ type bed struct {
 	upload bool
 	runs   []ooni.Run
 	ms     []ooni.Measurement
+	reads  int                           // report files read
+	stored map[string][]ooni.Measurement // the history store's table
 	follow []string
 	audits []string
 	cookie string
@@ -59,7 +61,7 @@ func newBed(t *testing.T) *bed {
 			}
 			return b.answer, nil
 		},
-		Reports: b, Started: func(id string) { b.follow = append(b.follow, id) },
+		Reports: b, Stored: bedStore{b}, Started: func(id string) { b.follow = append(b.follow, id) },
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +117,43 @@ func errCode(w *httptest.ResponseRecorder) string {
 
 func (b *bed) Runs(int) ([]ooni.Run, error) { return b.runs, nil }
 
-func (b *bed) Measurements(ooni.Run) ([]ooni.Measurement, error) { return b.ms, nil }
+func (b *bed) Measurements(ooni.Run) ([]ooni.Measurement, error) { b.reads++; return b.ms, nil }
+
+// bedStore is the bed's history store.
+type bedStore struct{ b *bed }
+
+func (s bedStore) Measurements(_ context.Context, run string) ([]ooni.Measurement, bool, error) {
+	ms, ok := s.b.stored[run]
+	return ms, ok, nil
+}
+
+func (s bedStore) Fill(_ context.Context, run ooni.Run, ms []ooni.Measurement) error {
+	if s.b.stored == nil {
+		s.b.stored = map[string][]ooni.Measurement{}
+	}
+	s.b.stored[run.ID] = ms
+	return nil
+}
+
+// The results come from the history store: a run not stored is read from its reports once and
+// stored; a stored run is not read from the reports again (even when they are gone).
+func TestResultsFromStore(t *testing.T) {
+	b := signed(t)
+	b.runs = []ooni.Run{{ID: "20261204T100000Z", Groups: []string{"websites"}, Outcome: ooni.RunOK},
+		{ID: "20261203T100000Z", Groups: []string{"im"}, Outcome: ooni.RunOK}}
+	b.stored = map[string][]ooni.Measurement{"20261203T100000Z": {{Test: "signal", Outcome: ooni.OutcomeAnomaly, Category: "tcp"}}}
+	b.ms = []ooni.Measurement{{Test: "web_connectivity", Outcome: ooni.OutcomeOK}}
+	if w := b.do("GET", "/api/ooni/results", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"tcp":1`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if b.reads != 1 || len(b.stored["20261204T100000Z"]) != 1 {
+		t.Fatalf("reads %d, stored %v", b.reads, b.stored)
+	}
+	b.ms = nil
+	if w := b.do("GET", "/api/ooni/measurement?run=20261204T100000Z", "", false); !strings.Contains(w.Body.String(), `"web_connectivity"`) || b.reads != 1 {
+		t.Fatalf("reads %d %s", b.reads, w.Body)
+	}
+}
 
 func signed(t *testing.T) *bed {
 	b := newBed(t)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/collector/logstore"
 	"nmb/internal/collector/settings"
 	"nmb/internal/collector/store"
 	"nmb/internal/collector/wire"
@@ -54,6 +55,11 @@ type Options struct {
 	TrustProxy netip.Addr
 	// Space reads the data folder's free space; nil: never short.
 	Space Space
+	// Logs keeps the log lines of native boxes (brief 7.3); nil: the log kind is refused.
+	Logs    *logstore.Store
+	LogCaps logstore.Caps
+	// Scrub is the server's shape scrub of log lines (brief 12.4); nil: none.
+	Scrub func(dst, src []byte) []byte
 	// Pages answers every path that is not a box route or /health (the owner's view); nil: 404.
 	Pages http.Handler
 }
@@ -93,6 +99,7 @@ func New(o Options) *Server {
 		"/health":       {http.MethodGet, (*Server).health},
 		wire.PathIngest: {http.MethodPost, (*Server).ingest},
 		wire.PathPoll:   {http.MethodPost, (*Server).poll},
+		wire.PathLogs:   {http.MethodPost, (*Server).logs},
 	}
 	return s
 }

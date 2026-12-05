@@ -112,18 +112,24 @@ func TestSettingsRestore(t *testing.T) {
 	if st.Heal.Settings[0].State != SetBroken || string(s.good["bot-settings.conf"]) != "a = 1\n" {
 		t.Fatalf("broken file kept as good: %+v %q", st.Heal.Settings, s.good["bot-settings.conf"])
 	}
-	st = a.Run([]byte(`{"id":"1123456789abcdef","action":"settings_restore","file":"bot-settings.conf","by":"bot"}`))
+	checkBrokenRestored(t, h, a)
+	h.files["box-settings.conf"] = []byte("")
+	st = a.Run([]byte(`{"id":"2123456789abcdef","action":"settings_restore","file":"box-settings.conf"}`))
+	if st.LastResult != "refused" || st.Reason != ReasonNoGood || len(h.restored) != 1 {
+		t.Fatalf("restored without a good copy: %+v", st)
+	}
+}
+
+// checkBrokenRestored: the bot's restore puts the good copy back and is in the history.
+func checkBrokenRestored(t *testing.T, h *fakeHeal, a *Applier) {
+	t.Helper()
+	st := a.Run([]byte(`{"id":"1123456789abcdef","action":"settings_restore","file":"bot-settings.conf","by":"bot"}`))
 	if st.LastResult != "done" || string(h.restored["bot-settings.conf"]) != "a = 1\n" || st.Heal.Settings[0].State != SetOK {
 		t.Fatalf("%+v %q", st, h.restored)
 	}
 	last := st.Heal.History[len(st.Heal.History)-1]
 	if last.Tier != 2 || last.By != ByBot || last.Result != "done" || last.Target != "bot-settings.conf" {
 		t.Fatalf("history: %+v", st.Heal.History)
-	}
-	h.files["box-settings.conf"] = []byte("")
-	st = a.Run([]byte(`{"id":"2123456789abcdef","action":"settings_restore","file":"box-settings.conf"}`))
-	if st.LastResult != "refused" || st.Reason != ReasonNoGood || len(h.restored) != 1 {
-		t.Fatalf("restored without a good copy: %+v", st)
 	}
 }
 
@@ -279,7 +285,7 @@ func TestSettingFiles(t *testing.T) {
 	if err := restoreSettingIn(dir, "bot-settings.conf", []byte("a = 1\n")); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(outside); string(b) != "x" {
+	if b, _ := os.ReadFile(outside); string(b) != "x" { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatal("wrote through the link")
 	}
 	b, err := readSettingIn(dir, "bot-settings.conf")
@@ -295,20 +301,20 @@ func TestSettingFiles(t *testing.T) {
 // the success needs root and runs in the sandbox harness).
 func TestSwapPreviousRefusals(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, binName), []byte("new"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, binName), []byte("new"), 0o755); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if err := swapPrevious(dir); !errors.Is(err, ErrNoPrevious) {
 		t.Fatalf("no previous: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, prevName), []byte("old"), 0o775); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, prevName), []byte("old"), 0o775); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
-	_ = os.Chmod(filepath.Join(dir, prevName), 0o775)
+	_ = os.Chmod(filepath.Join(dir, prevName), 0o775) // #nosec G302 -- the mode the code under test expects of a fixture
 	if err := swapPrevious(dir); !errors.Is(err, ErrNoPrevious) {
 		t.Fatalf("group-writable previous: %v", err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, binName)); string(b) != "new" {
+	if b, _ := os.ReadFile(filepath.Join(dir, binName)); string(b) != "new" { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatal("binary changed on a refusal")
 	}
 }

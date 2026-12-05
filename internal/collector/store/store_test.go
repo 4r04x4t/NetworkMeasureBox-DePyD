@@ -51,7 +51,7 @@ func ingest(t *testing.T, s *Store, w Who, body string) (wire.Added, wire.Refusa
 const first = `{"box_uid": "` + uid + `", "box_name": "Shop", "case_id": "C-1",
   "speedtests": [{"id": 1, "ts": 1799999000000, "engine": "rtr", "down_bps": 90000000},
                  {"id": 2, "ts": 1799999100000, "engine": "ookla", "down_bps": 95000000}],
-  "ping_hours": [{"hour": 1799996400000, "target": "1.1.1.1", "sent": 60, "lost": 1}]}`
+  "ping_hours": [{"hour": 1799996400000, "target": "192.0.2.53", "sent": 60, "lost": 1}]}`
 
 func TestIngestStoresAndRepeatAddsNothing(t *testing.T) {
 	s := open(t)

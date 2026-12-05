@@ -18,7 +18,7 @@ import (
 // ProgramName is the program's file in the service's home.
 const ProgramName = "miniooni"
 
-// ErrHash: the file is not the pinned program.
+// ErrHash means the file is not the pinned program.
 var ErrHash = errors.New("ooni: the program's SHA-256 is not the pinned one")
 
 // Getter fetches a URL (an http.Client with verified TLS in the service).
@@ -54,7 +54,7 @@ func Fetch(ctx context.Context, get Getter, dir string, a Asset) error {
 	case !ok:
 		return ErrHash
 	}
-	if err := os.Chmod(tmp.Name(), 0o500); err != nil {
+	if err := os.Chmod(tmp.Name(), 0o500); err != nil { // #nosec G302 -- an executable must be r-x; owner-only
 		return fmt.Errorf("ooni: mode: %w", err)
 	}
 	return os.Rename(tmp.Name(), dst)

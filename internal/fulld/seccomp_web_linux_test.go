@@ -42,11 +42,7 @@ const noFilterLine = "general web child: no seccomp here"
 // and closes. Without the NETLINK_ROUTE form of socketRule or recvfrom in the allow list the
 // table is empty (EPERM) and the test fails.
 func TestSeccompGeneralWeb(t *testing.T) {
-	if raceOn {
-		// the race detector's runtime makes calls of its own (and threads through its own
-		// allocator) that the product never makes: its child would test the detector, not nmbd
-		t.Skip("not under -race: the race detector's own system calls are not the product's")
-	}
+	needProductBuild(t)
 	res := host.ReExec(t, "general-web", generalWebChild)
 	if host.InChild() {
 		return
@@ -123,7 +119,7 @@ func webUnderFilter(t testing.TB, dir string, u *ui.UI) routerd.GeneralServer {
 }
 
 func ask(t testing.TB, method, url, body string, want int) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithCancel(tier.RealDeadline(t, 20*time.Second))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, url, strings.NewReader(body))
 	if err != nil {
@@ -173,7 +169,7 @@ func boxUnderFilter(t testing.TB, dir string) {
 	clk := clock.New(nil, nil)
 	p := Places{StateRoot: dir}
 	g := &boxGatherer{p: p, files: boxinfo.System(), started: clk.Wall(), clk: clk, links: kernelLinks,
-		lanFile: filepath.Join(dir, "lan.json"), services: p.productServices(), build: debug.ReadBuildInfo}
+		lanFile: filepath.Join(dir, "lan.json"), services: p.productServices(clk), build: debug.ReadBuildInfo}
 	in := g.Gather(context.Background())
 	if in.Hostname == "" || in.Kernel == "" || in.RAMTotal == nil || in.BoxUptimeS == nil || in.Disk == nil || len(in.Services) != 7 {
 		t.Fatalf("box info under the filter: %+v", in)

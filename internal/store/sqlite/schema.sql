@@ -1,5 +1,6 @@
--- NetworkMeasureBox native database, schema version 3 (contract F-04b 3.5; version 3 adds
--- wifi_sample, brief N-07a, through the store's migration from version 2).
+-- NetworkMeasureBox native database, schema version 4 (contract F-04b 3.5; version 3 adds
+-- wifi_sample, brief N-07a, version 4 ooni_measurement, package GAPS-LAST, each through the
+-- store's migration from the version before).
 -- Times are INTEGER milliseconds since 1970-01-01T00:00:00Z. Unknown is NULL, never 0.
 -- Every column of the Python file (ad3758c) keeps its name, type and place; the columns new in
 -- version 2 come last in their table, in the order a migration adds them, all nullable without
@@ -224,3 +225,20 @@ CREATE TABLE IF NOT EXISTS wifi_sample (
     freq_mhz       INTEGER,
     PRIMARY KEY (iface, ts)
 ) WITHOUT ROWID;
+
+-- Version 4 (package GAPS-LAST): OONI's measurements, one row per line of a run's reports, kept
+-- 90 days. The probe's network (ASN, country) as OONI saw it; never an address of the box.
+CREATE TABLE IF NOT EXISTS ooni_measurement (
+    id         INTEGER PRIMARY KEY,
+    run_id     TEXT NOT NULL,
+    seq        INTEGER NOT NULL,
+    ts         INTEGER NOT NULL,
+    test       TEXT NOT NULL,
+    input      TEXT,
+    outcome    TEXT NOT NULL,
+    category   TEXT,
+    asn        TEXT,
+    cc         TEXT,
+    UNIQUE (run_id, seq)
+);
+CREATE INDEX IF NOT EXISTS ooni_measurement_ts ON ooni_measurement(ts);

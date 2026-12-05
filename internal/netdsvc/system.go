@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
@@ -135,10 +136,10 @@ func ServeSystem(stderr io.Writer) int {
 }
 
 // wifiReader reads the Wi-Fi status with this station's state filled in.
-func (sc *stationCtl) wifiReader() func(context.Context) WifiStatus {
+func (c *stationCtl) wifiReader() func(context.Context) WifiStatus {
 	return func(ctx context.Context) WifiStatus {
 		st := ReadWifi(ctx)
-		s := sc.st.Refresh(ctx)
+		s := c.st.Refresh(ctx)
 		st.Station = &s
 		return st
 	}
@@ -254,7 +255,9 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile, Iperf3File: Iperf3File,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 	l.Uplinks = mc.net.uplinkPlan
-	l.Echo = uplink.Check
+	l.Echo = func(link string, target netip.Addr, wait time.Duration) error {
+		return uplink.Check(clk, link, target, wait)
+	}
 	ctl.LAN = l.lanPrefix // every step checks the forwards against the live LAN plan
 	return l
 }

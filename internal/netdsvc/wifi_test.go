@@ -166,7 +166,7 @@ func TestServerStationVerbs(t *testing.T) {
 // stationCtl applies a changed plan once and reports a station that does not run.
 func TestStationCtl(t *testing.T) {
 	n := 0
-	sc := &stationCtl{st: wifi.New(wifi.Paths{Dir: t.TempDir(), Root: t.TempDir()}, nil, func(string) (int, error) { return 1, nil }),
+	sc := &stationCtl{st: wifi.New(wifi.Paths{Dir: t.TempDir(), Root: t.TempDir()}, nmbclock.New(nil, nil), nil, func(string) (int, error) { return 1, nil }),
 		plan: func() (wifi.Plan, error) { n++; return wifi.Plan{}, nil }}
 	ctx := context.Background()
 	sc.sync(ctx)

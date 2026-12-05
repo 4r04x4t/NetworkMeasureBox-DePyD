@@ -16,7 +16,7 @@ const Stagger = 250 * time.Millisecond
 // DialFunc dials one address.
 type DialFunc func(ctx context.Context, ap netip.AddrPort) (net.Conn, error)
 
-// ErrNoTarget: no address passed the policy, or none answered.
+// ErrNoTarget means no address passed the policy, or none answered.
 var ErrNoTarget = errors.New("proxy: no allowed address")
 
 // interleave puts IPv6 first and alternates families (RFC 8305 4).

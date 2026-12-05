@@ -13,7 +13,7 @@ import (
 // SocketPath is where nmbd asks (RuntimeDirectory=nmb-ooni).
 const SocketPath = "/run/nmb-ooni/ooni.sock"
 
-// ErrNoService: the service does not answer (the component is not installed or stopped).
+// ErrNoService means the service does not answer (the component is not installed or stopped).
 var ErrNoService = errors.New("oonisvc: the service does not answer")
 
 // Ask sends one request and reads the answer; ctx bounds the whole exchange (the caller's

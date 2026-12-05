@@ -141,6 +141,11 @@ func hostPortOK(s string) bool {
 	if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p {
 		return false
 	}
+	return hostChars(h)
+}
+
+// hostChars is true when h holds only letters, digits, hyphens and dots.
+func hostChars(h string) bool {
 	for i := 0; i < len(h); i++ {
 		c := h[i]
 		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.') {

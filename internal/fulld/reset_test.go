@@ -32,6 +32,23 @@ func TestResetOwnFilesAndRequest(t *testing.T) {
 	if r.PageFiles() != nil || r.OwnLogin() != nil || pages != 1 {
 		t.Fatal("own files")
 	}
+	checkGoneAndKept(t, state, gone, kept)
+	if err := r.Root([]string{maint.PartLogin, maint.PartVPN}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(state, maintFolder, "want")) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
+	w, perr := maint.ParseWant(b)
+	if err != nil || perr != nil || w.Action != maint.ActFactoryReset || len(w.Clear) != 2 || w.By != maint.ByWeb {
+		t.Fatalf("%s %v %v", b, err, perr)
+	}
+	if r.Root([]string{"nmb.conf"}) == nil {
+		t.Fatal("a part outside the helper's list was sent")
+	}
+}
+
+// checkGoneAndKept: the files in gone are removed, those in kept stay.
+func checkGoneAndKept(t *testing.T, state string, gone, kept []string) {
+	t.Helper()
 	for _, f := range gone {
 		if _, err := os.Lstat(filepath.Join(state, f)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s stays", f)
@@ -41,17 +58,6 @@ func TestResetOwnFilesAndRequest(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(state, f)); err != nil {
 			t.Errorf("%s gone", f)
 		}
-	}
-	if err := r.Root([]string{maint.PartLogin, maint.PartVPN}); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(state, maintFolder, "want"))
-	w, perr := maint.ParseWant(b)
-	if err != nil || perr != nil || w.Action != maint.ActFactoryReset || len(w.Clear) != 2 || w.By != maint.ByWeb {
-		t.Fatalf("%s %v %v", b, err, perr)
-	}
-	if r.Root([]string{"nmb.conf"}) == nil {
-		t.Fatal("a part outside the helper's list was sent")
 	}
 }
 
@@ -74,24 +80,13 @@ func TestResetPagesFailFirst(t *testing.T) {
 // masked, and a list file that is not a list is left alone.
 func TestNoteCrash(t *testing.T) {
 	p := storedPlaces(t)
-	run := filepath.Join(p.RunRoot, folderName)
-	if err := os.Chmod(p.RunRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(run, 0o750); err != nil || os.Chmod(run, 0o750) != nil {
-		t.Fatal(err)
-	}
-	if p.lastCrash() != nil {
-		t.Fatal("a trace without a file")
-	}
-	trace := "panic: http://user:hunter2pass@example.com/x\ngoroutine 1 [running]:\n"
-	if err := os.WriteFile(filepath.Join(run, lastCrashFile), []byte(trace), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	plantCrashTrace(t, p)
 	f := crashFiles{p}
 	tr := crashes.Trace{Program: crashProgram, Found: 7, Text: p.lastCrash()}
-	if noteCrash(f, tr) != nil || noteCrash(f, tr) != nil {
-		t.Fatal("note")
+	for range 2 { // the same trace twice: noted once
+		if noteCrash(f, tr) != nil {
+			t.Fatal("note")
+		}
 	}
 	b, _ := f.Read()
 	l, err := crashes.Parse(b)
@@ -139,5 +134,25 @@ func TestCrashImportTakesHandedOverTraces(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(dir, maint.CrashImportName(u))); !os.IsNotExist(err) {
 			t.Fatalf("%s: file kept", u)
 		}
+	}
+}
+
+// plantCrashTrace makes the run folder with the modes nmbd expects and writes the run before's
+// trace there, with a credential in it; before the trace there is none to read.
+func plantCrashTrace(t *testing.T, p Places) {
+	t.Helper()
+	run := filepath.Join(p.RunRoot, folderName)
+	if err := os.Chmod(p.RunRoot, 0o755); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(run, 0o750); err != nil || os.Chmod(run, 0o750) != nil { // #nosec G302 -- the mode the code under test expects of a fixture
+		t.Fatal(err)
+	}
+	if p.lastCrash() != nil {
+		t.Fatal("a trace without a file")
+	}
+	trace := "panic: http://user:hunter2pass@example.com/x\ngoroutine 1 [running]:\n" // #nosec G101 -- test data, no real credential
+	if err := os.WriteFile(filepath.Join(run, lastCrashFile), []byte(trace), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

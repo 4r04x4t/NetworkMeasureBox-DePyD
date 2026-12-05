@@ -189,33 +189,40 @@ func validRule(r Rule) error {
 	}
 	var l4 uint8
 	for _, m := range r.Match {
-		switch m.Kind {
-		case Iif, Oif:
-			if !ValidName(m.Name) {
-				return fmt.Errorf("link name %q", m.Name)
-			}
-		case L4Proto:
+		if m.Kind == L4Proto {
 			l4 = m.U8
-		case SPort, DPort:
-			if l4 != 6 && l4 != 17 || m.U16 == 0 {
-				return fmt.Errorf("port %d needs tcp or udp before it", m.U16)
-			}
-		case Limit:
-			if m.U32 == 0 {
-				return fmt.Errorf("limit 0")
-			}
-		case NfProto, ICMPType, ICMPv6Type, CtState, CtStatus, FibDaddr, FibSaddr, EtherSaddr, TCPSyn:
-		case Daddr:
-			if !m.Net.IsValid() || m.Net.Addr().Is4In6() || m.Net.Addr().Zone() != "" {
-				return fmt.Errorf("daddr %v", m.Net)
-			}
-		case LimitOver, MeterOver, ConnOver:
-			if err := validFlood(m); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("match kind %d", m.Kind)
 		}
+		if err := validMatch(m, l4); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validMatch checks one match; l4 is the protocol of the last L4Proto match before it (0: none).
+func validMatch(m Match, l4 uint8) error {
+	switch m.Kind {
+	case Iif, Oif:
+		if !ValidName(m.Name) {
+			return fmt.Errorf("link name %q", m.Name)
+		}
+	case SPort, DPort:
+		if l4 != 6 && l4 != 17 || m.U16 == 0 {
+			return fmt.Errorf("port %d needs tcp or udp before it", m.U16)
+		}
+	case Limit:
+		if m.U32 == 0 {
+			return fmt.Errorf("limit 0")
+		}
+	case L4Proto, NfProto, ICMPType, ICMPv6Type, CtState, CtStatus, FibDaddr, FibSaddr, EtherSaddr, TCPSyn:
+	case Daddr:
+		if !m.Net.IsValid() || m.Net.Addr().Is4In6() || m.Net.Addr().Zone() != "" {
+			return fmt.Errorf("daddr %v", m.Net)
+		}
+	case LimitOver, MeterOver, ConnOver:
+		return validFlood(m)
+	default:
+		return fmt.Errorf("match kind %d", m.Kind)
 	}
 	return nil
 }

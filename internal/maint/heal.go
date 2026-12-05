@@ -49,7 +49,7 @@ type Policy struct {
 // DefaultPolicy is the policy before the owner set one.
 func DefaultPolicy() Policy { return Policy{Failures: defaultFailures, Minutes: defaultMinutes} }
 
-// Valid: both numbers within their bounds.
+// Valid reports whether both numbers are within their bounds.
 func (p Policy) Valid() bool {
 	return p.Failures >= MinFailures && p.Failures <= MaxFailures && p.Minutes >= MinMinutes && p.Minutes <= MaxMinutes
 }
@@ -57,7 +57,7 @@ func (p Policy) Valid() bool {
 // SettingsFiles are the settings files of nmbd's state folder tier 2 looks after.
 func SettingsFiles() []string { return []string{"bot-settings.conf", "box-settings.conf"} }
 
-// SettingAllowed: name is in SettingsFiles.
+// SettingAllowed reports whether name is in SettingsFiles.
 func SettingAllowed(name string) bool { return slices.Contains(SettingsFiles(), name) }
 
 // States of a settings file.
@@ -120,7 +120,7 @@ type NmbdState struct {
 	NRestarts int
 }
 
-// CrashLoop: systemd gave up on nmbd (failed after its start limit, or after many restarts).
+// CrashLoop reports whether systemd gave up on nmbd (failed after its start limit, or after many restarts).
 func (n NmbdState) CrashLoop() bool {
 	return n.Active == "failed" && (n.Result == "start-limit-hit" || n.NRestarts >= crashLoopRestarts)
 }

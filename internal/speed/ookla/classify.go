@@ -77,7 +77,7 @@ func classifyFailure(msgs []string, all string) Class {
 	return ClassEngineError
 }
 
-// Anomaly: a refusal with only one of its two recorded signs (an event, brief 4.7).
+// Anomaly reports whether this is a refusal with only one of its two recorded signs (an event, brief 4.7).
 func Anomaly(exit int, stdout, stderr []byte) bool {
 	return (exit == exitRefused) != anyPrefix(messages(stdout, stderr), limitText)
 }

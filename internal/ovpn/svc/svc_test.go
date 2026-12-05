@@ -163,7 +163,7 @@ func TestClientKeyNotKept(t *testing.T) {
 	blk := is.Profile[strings.Index(is.Profile, "<key>")+6 : strings.Index(is.Profile, "</key>")]
 	_ = filepath.Walk(g.s.Store.Dir, func(p string, fi os.FileInfo, _ error) error {
 		if fi.Mode().IsRegular() {
-			if b, _ := os.ReadFile(p); bytes.Contains(b, []byte(strings.TrimSpace(blk))) {
+			if b, _ := os.ReadFile(p); bytes.Contains(b, []byte(strings.TrimSpace(blk))) { // #nosec G122 G304 -- the test's own temp folder; no other writer races the walk
 				t.Fatalf("client key kept in %s", p)
 			}
 		}

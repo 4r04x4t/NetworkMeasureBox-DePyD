@@ -87,10 +87,10 @@ type Backups struct {
 // Restartable are the units a restart may name: the maintenance helper's fixed list.
 func Restartable() []string { return maint.Units() }
 
-// UnitAllowed: u is in Restartable.
+// UnitAllowed reports whether u is in Restartable.
 func UnitAllowed(u string) bool { return maint.UnitAllowed(u) }
 
-// PurgeDaysOK: days is within the bounds.
+// PurgeDaysOK reports whether days is within the bounds.
 func PurgeDaysOK(days int) bool { return days >= PurgeMinDays && days <= PurgeMaxDays }
 
 // Check holds an answer to its form: only allow-listed units, each once.

@@ -125,7 +125,7 @@ func (h *Handler) TCP(ctx context.Context, l *net.TCPListener) {
 
 func (h *Handler) conn(ctx context.Context, c *net.TCPConn) {
 	end := h.Clock.Wall().Add(totalTCP)
-	peer := c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr() // #nosec -- a TCP connection's peer
+	peer := c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr()
 	next := firstByte
 	var lenb [2]byte
 	for range perConn {

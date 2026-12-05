@@ -7,6 +7,8 @@ import (
 	"compress/flate"
 	"strings"
 	"testing"
+
+	"nmb/internal/speed"
 )
 
 // T-08-01, T-08-09, T-08-14, T-08-24 (REQ-RM-0030, REQ-RE-0083, REQ-CL-0011, REQ-CL-0007,
@@ -19,12 +21,7 @@ func TestFullRun(t *testing.T) {
 	if res.Reason != "" || res.DownBps == nil || res.UpBps == nil || *res.DownBps <= 0 || *res.UpBps <= 0 {
 		t.Fatalf("result %+v raw %s", res, res.RawJSON)
 	}
-	m := rec(t, res)
-	if m["server_name"] != "Fake (Vienna)" || m["server_host"] != "rmbt.test:443" || res.ServerIP != "127.0.0.1" ||
-		res.ServerPort != 443 || m["result_url"] != "https://share.test/share/Offffffff-1111-2222-3333-444444444444" ||
-		m["submitted"] != true || m["engine"] != "rtr-native" || m["duration_s"] != 1.0 {
-		t.Fatalf("record %v", m)
-	}
+	checkRecord(t, res, rec(t, res))
 	order := phaseOrder(b.srv.cmds)
 	if order != "GETCHUNKS,PING,GETTIME,PUTNORESULT,PUT,QUIT" {
 		t.Fatalf("phase order %s", order)
@@ -37,6 +34,22 @@ func TestFullRun(t *testing.T) {
 	}
 	if len(b.ctl.got("result")) != 1 || len(b.ctl.got("testRequest")) != 1 {
 		t.Fatal("one testRequest and one result expected")
+	}
+}
+
+// checkRecord compares the row's fields with the fakes' values.
+func checkRecord(t *testing.T, res speed.Result, m map[string]any) {
+	t.Helper()
+	want := map[string]any{"server_name": "Fake (Vienna)", "server_host": "rmbt.test:443",
+		"result_url": "https://share.test/share/Offffffff-1111-2222-3333-444444444444",
+		"submitted":  true, "engine": "rtr-native", "duration_s": 1.0}
+	for k, v := range want {
+		if m[k] != v {
+			t.Fatalf("record %s = %v, want %v (%v)", k, m[k], v, m)
+		}
+	}
+	if res.ServerIP != "127.0.0.1" || res.ServerPort != 443 {
+		t.Fatalf("server %s:%d", res.ServerIP, res.ServerPort)
 	}
 }
 

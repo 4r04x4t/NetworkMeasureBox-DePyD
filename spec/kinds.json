@@ -6,7 +6,15 @@
       "desc": "the API routes and their answers, the command-line tool and the bot commands that use them (roadmap 6B.8 point 1)",
       "folders": [
         {
-          "metas": ["routes", "api-errors", "api-limits", "api-roles", "api-stream", "api-collector"],
+          "metas": [
+            "routes",
+            "api-errors",
+            "api-limits",
+            "api-roles",
+            "api-stream",
+            "api-collector",
+            "api-collector-logs"
+          ],
           "names": [
             "README.md",
             "routes.json",
@@ -14,7 +22,8 @@
             "limits.json",
             "roles.json",
             "stream.json",
-            "collector.json"
+            "collector.json",
+            "collector-logs.json"
           ],
           "owner": "F-04e",
           "path": "spec/api",

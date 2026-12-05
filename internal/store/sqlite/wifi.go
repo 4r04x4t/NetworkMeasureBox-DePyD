@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	sq "github.com/ncruces/go-sqlite3"
@@ -115,38 +114,4 @@ func (s *Store) WifiSamples(ctx context.Context, from, to time.Time, limit int) 
 		}, store.MS(from), store.MS(to), int64(limit))
 	})
 	return rows, err
-}
-
-// migrateV3 brings a native version-2 file to version 3: it adds wifi_sample and the
-// schema_history row in one transaction. It is idempotent: a file that has both (or that an
-// older build set back to user_version 2) gets nothing twice. A file without a native history
-// row is left to checkOld, which refuses it.
-func (s *Store) migrateV3(uv int64, version store.Opt[string]) error {
-	if uv == SchemaVersion {
-		return nil
-	}
-	native, err := s.count("SELECT count(*) FROM schema_history WHERE to_version IN (2, 3)")
-	if err != nil || native == 0 {
-		return nil
-	}
-	done, err := s.count("SELECT count(*) FROM schema_history WHERE to_version = 3")
-	if err != nil {
-		return store.Refused("io_error", err)
-	}
-	if err := s.w.c.Exec("BEGIN IMMEDIATE"); err != nil {
-		return store.Refused("io_error", err)
-	}
-	err = s.w.c.Exec(wifiSampleDDL)
-	if err == nil && done == 0 {
-		_, err = s.w.exec("INSERT INTO schema_history(ts, from_version, to_version, from_app, nmb_version, detail) "+
-			"VALUES(?, 2, 3, 'native', ?, NULL)", store.MS(s.clk.Wall()), version.Arg())
-	}
-	if err != nil {
-		_ = s.w.c.Exec("ROLLBACK")
-		return store.Refused("migration_failed", fmt.Errorf("version 3: %w", err))
-	}
-	if err := s.w.c.Exec("COMMIT"); err != nil {
-		return store.Refused("migration_failed", err)
-	}
-	return nil
 }

@@ -20,7 +20,7 @@ func Verbs() []string { return []string{VerbWifi, VerbVPN, VerbAdblock, VerbDynd
 // Unavailable is the state of a part whose service did not answer.
 const Unavailable = "unavailable"
 
-// Wifi: State is netd's (ok, none, failed, or Unavailable), Radios the wireless interfaces,
+// Wifi is the wireless state: State is netd's (ok, none, failed, or Unavailable), Radios the wireless interfaces,
 // Station netd's own station state ("" when none is wired) and FreqMHz its channel's frequency.
 type Wifi struct {
 	State   string `json:"state"`
@@ -43,13 +43,13 @@ type VPN struct {
 	OpenVPN   Server `json:"openvpn"`
 }
 
-// Adblock: State is the blocker's (on, off, paused, …, or Unavailable); Lists the lists on.
+// Adblock is the blocker state: State is the blocker's (on, off, paused, …, or Unavailable); Lists the lists on.
 type Adblock struct {
 	State string `json:"state"`
 	Lists int    `json:"lists"`
 }
 
-// Dyndns: whether it is on, the provider's code, the last attempt's result code and its time
+// Dyndns holds whether it is on, the provider's code, the last attempt's result code and its time
 // (wall seconds; 0: none yet).
 type Dyndns struct {
 	Enabled  bool   `json:"enabled"`
@@ -58,12 +58,46 @@ type Dyndns struct {
 	LastTS   int64  `json:"last_ts,omitempty"`
 }
 
-// Drivers: Known says whether the maintenance helper's report could be read; the counts of
+// Drivers is the driver state: Known says whether the maintenance helper's report could be read; the counts of
 // firmware files the kernel did not find and of devices no driver took.
 type Drivers struct {
 	Known           bool `json:"known"`
 	MissingFirmware int  `json:"missing_firmware"`
 	Unbound         int  `json:"unbound"`
+	// Ifaces are the hardware network interfaces and their drivers (package GAPS-4).
+	Ifaces []DriverIface `json:"ifaces,omitempty"`
+}
+
+// DriverIface is one interface: its name, bus, vendor:device ids and bound driver ("" none).
+type DriverIface struct {
+	Name   string `json:"name"`
+	Bus    string `json:"bus,omitempty"`
+	IDs    string `json:"ids,omitempty"`
+	Driver string `json:"driver,omitempty"`
+}
+
+// MaxIfaces is the most interfaces an answer lists.
+const MaxIfaces = 64
+
+// check: every member a plain name of its form.
+func (i DriverIface) check() bool {
+	return plain(i.Name, 15, false) && (i.Bus == "" || plain(i.Bus, maxCode, false)) &&
+		(i.IDs == "" || plain(i.IDs, 9, true)) && (i.Driver == "" || plain(i.Driver, maxCode, false))
+}
+
+// plain: 1 to n bytes of letters, digits, '_', '.', '-' (and ':' when colon).
+func plain(s string, n int, colon bool) bool {
+	if len(s) == 0 || len(s) > n {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || (colon && c == ':')
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // Bounds of an answer.
@@ -109,4 +143,14 @@ func (a Adblock) Check() bool { return code(a.State) && count(a.Lists) }
 func (d Dyndns) Check() bool { return optCode(d.Provider) && optCode(d.Result) && in(d.LastTS, maxTS) }
 
 // Check holds an answer to its form.
-func (d Drivers) Check() bool { return count(d.MissingFirmware) && count(d.Unbound) }
+func (d Drivers) Check() bool {
+	if !count(d.MissingFirmware) || !count(d.Unbound) || len(d.Ifaces) > MaxIfaces {
+		return false
+	}
+	for _, i := range d.Ifaces {
+		if !i.check() {
+			return false
+		}
+	}
+	return true
+}

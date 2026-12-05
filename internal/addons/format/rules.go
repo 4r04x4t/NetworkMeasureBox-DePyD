@@ -1,5 +1,7 @@
 package format
 
+import "math"
+
 // Issue codes of the checker (P-09 4.2), numbered from 1 in this order; the verdict carries the
 // number. The list is closed: a verdict with any other number is check_failed.
 const (
@@ -81,7 +83,7 @@ func Text45(a, b RGB) bool { hi, lo := order(a, b); return 2*hi >= 9*lo }
 // Line3 is the 3:1 test, equality passes.
 func Line3(a, b RGB) bool { hi, lo := order(a, b); return hi >= 3*lo }
 
-// DarkScheme: bg contrasts with white at least as well as with black (P-09 4.4 color-scheme).
+// DarkScheme reports whether bg contrasts with white at least as well as with black (P-09 4.4 color-scheme).
 func DarkScheme(bg RGB) bool {
 	y := luminance(bg) + lumOffset
 	return (lumK+lumOffset)*lumOffset >= y*y
@@ -123,4 +125,32 @@ func RuleFailures(c *[NumTokens]RGB) []int {
 func CheckValues(t *Theme) bool {
 	return ValidID(t.ID) && ValidName(t.Name) && ValidVersion(t.Version) && int(t.Licence) <= len(Licences()) &&
 		len(RuleFailures(&t.Colors)) == 0
+}
+
+// newIssue is the Issue of a code and a byte offset. Both stay below PackageLimit, which fits
+// 16 bits; a value outside 0..65535 saturates rather than wraps.
+func newIssue(code, at int) Issue {
+	return Issue{Code: sat16(code), At: sat16(at)}
+}
+
+func sat16(v int) uint16 {
+	switch {
+	case v < 0:
+		return 0
+	case v > math.MaxUint16:
+		return math.MaxUint16
+	}
+	return uint16(v)
+}
+
+// sat8 is a small number (a list index or a color channel, at most 255 after num) as a byte;
+// a value outside 0..255 saturates rather than wraps.
+func sat8(v int) uint8 {
+	switch {
+	case v < 0:
+		return 0
+	case v > math.MaxUint8:
+		return math.MaxUint8
+	}
+	return uint8(v)
 }

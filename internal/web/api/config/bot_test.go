@@ -64,6 +64,15 @@ func TestBotKeysSetAndListed(t *testing.T) {
 	if !maps.Equal(bs.m, want) || bs.writes != 5 {
 		t.Fatalf("%v writes %d", bs.m, bs.writes)
 	}
+	checkBotKeysListed(t, b, area, want)
+	if _, code := config.CheckBotValue(schema.Load(), "telegram.token", "x"); code == "" {
+		t.Fatal("a secret is a bot key")
+	}
+}
+
+// checkBotKeysListed: the five bot keys are listed as editable with their value.
+func checkBotKeysListed(t *testing.T, b *bed, area *config.Area, want map[string]string) {
+	t.Helper()
 	conf := b.st.Read()
 	found := 0
 	for _, e := range area.Catalog(&conf) {
@@ -76,8 +85,5 @@ func TestBotKeysSetAndListed(t *testing.T) {
 	}
 	if found != 5 {
 		t.Fatalf("listed %d", found)
-	}
-	if _, code := config.CheckBotValue(schema.Load(), "telegram.token", "x"); code == "" {
-		t.Fatal("a secret is a bot key")
 	}
 }

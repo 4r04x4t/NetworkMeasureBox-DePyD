@@ -44,8 +44,12 @@ type Answer struct {
 // never shown: the transport's error text may name the address.
 type Poster func(ctx context.Context, endpoint, token, pin string, body []byte) (Answer, error)
 
-// ErrPin: the collector showed a certificate other than the pinned one. Nothing was sent.
+// ErrPin means the collector showed a certificate other than the pinned one. Nothing was sent.
 var ErrPin = errors.New("collector: the certificate does not match the pinned fingerprint")
+
+// ErrUntrusted means the collector's certificate chain or name did not verify against the roots
+// (no pin set: a self-signed collector needs its fingerprint). Nothing was sent.
+var ErrUntrusted = errors.New("collector: the certificate is not trusted")
 
 // NewHTTPS is the Poster over HTTPS: TLS 1.2 or newer, the chain and the name verified against
 // roots (nil: the system's), no proxy from the environment, no redirect followed (the token is
@@ -118,6 +122,9 @@ func send(ctx context.Context, c *http.Client, agent, endpoint, token string, bo
 		if errors.Is(err, ErrPin) {
 			return Answer{}, ErrPin
 		}
+		if untrusted(err) {
+			return Answer{}, ErrUntrusted
+		}
 		return Answer{}, errors.New("collector: unreachable")
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -126,6 +133,15 @@ func send(ctx context.Context, c *http.Client, agent, endpoint, token string, bo
 		return Answer{Status: resp.StatusCode}, errors.New("collector: answer not read")
 	}
 	return Answer{Status: resp.StatusCode, Body: ans, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}, nil
+}
+
+// untrusted reports a certificate the roots or the name check refused.
+func untrusted(err error) bool {
+	var ve *tls.CertificateVerificationError
+	var ua x509.UnknownAuthorityError
+	var he x509.HostnameError
+	var ci x509.CertificateInvalidError
+	return errors.As(err, &ve) || errors.As(err, &ua) || errors.As(err, &he) || errors.As(err, &ci)
 }
 
 // retryAfter reads delay-seconds (an HTTP date is not taken: the box's clock may be off), at most

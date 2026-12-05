@@ -36,7 +36,7 @@ func TestVS6_HostileRangeValues(t *testing.T) {
 				t.Errorf("%q in %+v accepted as %+v", h, q, r)
 				continue
 			}
-			if !errors.Is(err, ErrRange) || strings.Contains(err.Error(), "secret-marker") || strings.ContainsAny(err.Error(), "\r\n\x00\xff") {
+			if !errors.Is(err, ErrRange) || strings.Contains(err.Error(), "secret-marker") || strings.ContainsAny(err.Error(), "\r\n\x00") || strings.Contains(err.Error(), "\xff") {
 				t.Errorf("%q: error %q", h, err)
 			}
 		}

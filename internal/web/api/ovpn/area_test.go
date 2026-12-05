@@ -142,16 +142,7 @@ func TestAdd(t *testing.T) {
 	if len(b.calls) != 0 {
 		t.Fatal("the service was asked before the checks")
 	}
-	b.rep = area.Reply{OK: true, Issued: json.RawMessage(`{"name":"Phone_1","profile":"client\n<key>\nSECRET\n</key>\n"}`)}
-	w := b.do("POST", "/api/openvpn/clients", ok, true)
-	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"file_name":"Phone_1.ovpn"`) || !strings.Contains(body, "SECRET") ||
-		w.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("add: %d %s", w.Code, body)
-	}
-	if len(b.calls) != 1 || b.calls[0] != "client.add:Phone_1:vpn.example:" || len(b.audits) != 1 ||
-		b.audits[0] != "web_ovpn_client_added:ovpn.client.add,Phone_1" || strings.Contains(strings.Join(b.audits, ""), "SECRET") {
-		t.Fatalf("%v %v", b.calls, b.audits)
-	}
+	checkAddIssues(t, b, ok)
 	b.rep = area.Reply{OK: true, Issued: json.RawMessage(`{"name":"other","profile":"x"}`)}
 	if w := b.do("POST", "/api/openvpn/clients", ok, true); errCode(w) != server.CodeUnavailable {
 		t.Fatalf("another name's profile passed: %d", w.Code)
@@ -162,6 +153,22 @@ func TestAdd(t *testing.T) {
 		if w := b.do("POST", "/api/openvpn/clients", ok, true); errCode(w) != want {
 			t.Fatalf("%s: %d %s", code, w.Code, w.Body)
 		}
+	}
+}
+
+// checkAddIssues: the profile comes back once with its file name, uncached; the audit names the
+// client, never the key.
+func checkAddIssues(t *testing.T, b *bed, ok string) {
+	t.Helper()
+	b.rep = area.Reply{OK: true, Issued: json.RawMessage(`{"name":"Phone_1","profile":"client\n<key>\nSECRET\n</key>\n"}`)}
+	w := b.do("POST", "/api/openvpn/clients", ok, true)
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"file_name":"Phone_1.ovpn"`) || !strings.Contains(body, "SECRET") ||
+		w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("add: %d %s", w.Code, body)
+	}
+	if len(b.calls) != 1 || b.calls[0] != "client.add:Phone_1:vpn.example:" || len(b.audits) != 1 ||
+		b.audits[0] != "web_ovpn_client_added:ovpn.client.add,Phone_1" || strings.Contains(strings.Join(b.audits, ""), "SECRET") {
+		t.Fatalf("%v %v", b.calls, b.audits)
 	}
 }
 

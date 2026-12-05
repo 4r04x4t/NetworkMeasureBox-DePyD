@@ -22,8 +22,8 @@ const (
 	OpWifiJoin     = "wifi.join"
 	OpWifiConfirm  = "wifi.confirm"
 	OpWifiSaved    = "wifi.saved"
-	OpWifiActivate = "wifi.saved.activate"
-	OpWifiDelete   = "wifi.saved.delete"
+	OpWifiActivate = "wifi.saved.activate" // #nosec G101 -- a verb name, not a credential
+	OpWifiDelete   = "wifi.saved.delete"   // #nosec G101 -- a verb name, not a credential
 	// SavedFile holds the saved networks with their passphrases.
 	SavedFile = "/var/lib/nmb-netd/wifi-saved.json"
 	maxSaved  = 16

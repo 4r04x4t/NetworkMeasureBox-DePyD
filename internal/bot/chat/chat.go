@@ -146,14 +146,14 @@ type ownRow struct {
 	down, up *int64
 }
 
-// TestActive: a test started from a chat is waiting or running.
+// TestActive reports whether a test started from a chat is waiting or running.
 func (b *Bot) TestActive() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.job != 0
 }
 
-// OwnResult: a result of this status and these rates is a row of a test the bot started and
+// OwnResult reports whether a result of this status and these rates is a row of a test the bot started and
 // told in the last ownKeep.
 func (b *Bot) OwnResult(status string, down, up *int64) bool {
 	b.mu.Lock()

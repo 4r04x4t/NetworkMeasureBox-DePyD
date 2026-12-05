@@ -63,23 +63,7 @@ func TestS02c_EventsFilterAndPage(t *testing.T) {
 			t.Fatalf("crit filter let through %+v", e)
 		}
 	}
-	if l := b.get("/api/events?kind=outage_en").list(t); len(l.Events) != 0 {
-		t.Fatalf("kind is a pattern: %d events", len(l.Events))
-	}
-	if l := b.get("/api/events?kind=outage_end&source=probe").list(t); len(l.Events) != 10 {
-		t.Fatalf("outage_end: %d", len(l.Events))
-	}
-	// time_arg's three forms; ends included
-	from := strconv.FormatInt(baseTS+2*60_000, 10)
-	if l := b.get("/api/events?kind=outage_start&from=" + from + "&to=" + strconv.FormatInt(baseTS+4*60_000, 10)).list(t); len(l.Events) != 3 {
-		t.Fatalf("epoch ms range: %d", len(l.Events))
-	}
-	if l := b.get("/api/events?from=2099-01-01").list(t); len(l.Events) != 0 {
-		t.Fatalf("day form: %d", len(l.Events))
-	}
-	if l := b.get("/api/events?to=2000-01-01T00:00:00%2B02:00").list(t); len(l.Events) != 0 {
-		t.Fatalf("RFC 3339 with offset: %d", len(l.Events))
-	}
+	checkFilterCounts(t, b)
 
 	ids, pages := b.walk("limit=4")
 	if len(ids) != 21 || pages != 6 {
@@ -88,6 +72,27 @@ func TestS02c_EventsFilterAndPage(t *testing.T) {
 	for i := 1; i < len(ids); i++ {
 		if ids[i] >= ids[i-1] {
 			t.Fatalf("cursor not strict: %v", ids)
+		}
+	}
+}
+
+// checkFilterCounts: kind is a word, not a pattern; time_arg's three forms, ends included.
+func checkFilterCounts(t *testing.T, b *bed) {
+	t.Helper()
+	from := strconv.FormatInt(baseTS+2*60_000, 10)
+	to := strconv.FormatInt(baseTS+4*60_000, 10)
+	for _, c := range []struct {
+		name, query string
+		want        int
+	}{
+		{"kind is a pattern", "kind=outage_en", 0},
+		{"outage_end", "kind=outage_end&source=probe", 10},
+		{"epoch ms range", "kind=outage_start&from=" + from + "&to=" + to, 3},
+		{"day form", "from=2099-01-01", 0},
+		{"RFC 3339 with offset", "to=2000-01-01T00:00:00%2B02:00", 0},
+	} {
+		if l := b.get("/api/events?" + c.query).list(t); len(l.Events) != c.want {
+			t.Fatalf("%s: %d events, want %d", c.name, len(l.Events), c.want)
 		}
 	}
 }
@@ -127,16 +132,7 @@ func TestS02c_OutageEvents(t *testing.T) {
 		t.Fatalf("%d events: %+v", len(l.Events), l.Events)
 	}
 	open, end, start := l.Events[0], l.Events[1], l.Events[2]
-	if start.ID != 2*id || start.Kind != "outage_start" || start.Severity != "crit" || start.Source != "probe" ||
-		start.TS != baseTS || num(start.Params["outage"]) != id || start.Params["cause"] != "gateway_lost" ||
-		len(start.Params) != 2 {
-		t.Fatalf("start: %+v", start)
-	}
-	if end.ID != 2*id+1 || end.Kind != "outage_end" || end.Severity != "info" || end.TS != baseTS+5000 ||
-		num(end.Params["duration_ms"]) != 5000 || end.Params["duration_src"] != "mono" || num(end.Params["outage"]) != id ||
-		len(end.Params) != 3 {
-		t.Fatalf("end: %+v", end)
-	}
+	checkClosedOutage(t, start, end, id)
 	if open.ID != 2*(id+1) || open.Kind != "outage_start" || open.Params["clock"] != "unsynced" || open.TS != baseTS+120_000 {
 		t.Fatalf("open: %+v", open)
 	}
@@ -147,6 +143,27 @@ func TestS02c_OutageEvents(t *testing.T) {
 	l2 := b.get("/api/events").list(t)
 	if len(l2.Events) != 4 || l2.Events[1].ID != open.ID || l2.Events[0].ID != open.ID+1 || l2.Events[2].ID != end.ID {
 		t.Fatalf("ids moved after the close: %+v", l2.Events)
+	}
+}
+
+// checkClosedOutage: the start and end events of a closed outage with their params.
+func checkClosedOutage(t *testing.T, start, end events.Event, id int64) {
+	t.Helper()
+	if start.ID != 2*id || start.Kind != "outage_start" || start.Severity != "crit" || start.Source != "probe" ||
+		start.TS != baseTS || num(start.Params["outage"]) != id || start.Params["cause"] != "gateway_lost" ||
+		len(start.Params) != 2 {
+		t.Fatalf("start: %+v", start)
+	}
+	checkOutageEnd(t, end, id)
+}
+
+// checkOutageEnd: the end event of a closed outage with its params.
+func checkOutageEnd(t *testing.T, end events.Event, id int64) {
+	t.Helper()
+	if end.ID != 2*id+1 || end.Kind != "outage_end" || end.Severity != "info" || end.TS != baseTS+5000 ||
+		num(end.Params["duration_ms"]) != 5000 || end.Params["duration_src"] != "mono" || num(end.Params["outage"]) != id ||
+		len(end.Params) != 3 {
+		t.Fatalf("end: %+v", end)
 	}
 }
 

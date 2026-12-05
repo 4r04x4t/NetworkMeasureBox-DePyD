@@ -178,7 +178,7 @@ func TestHashCheckedBeforeEveryStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := b.deps.Install.Path + ".new"
-	if err := os.WriteFile(next, append(old, 0), 0o500); err != nil { // #nosec G306 -- the test's fake program
+	if err := os.WriteFile(next, append(old, 0), 0o500); err != nil { // #nosec G306 G703 -- the test's fake program
 		t.Fatal(err)
 	}
 	if err := os.Rename(next, b.deps.Install.Path); err != nil {

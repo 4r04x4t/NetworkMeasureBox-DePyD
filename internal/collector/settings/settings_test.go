@@ -91,7 +91,7 @@ func TestTokenNamesAreUniqueForEver(t *testing.T) {
 }
 
 func TestParseRefusesBrokenFiles(t *testing.T) {
-	for name, body := range map[string]string{
+	for name, body := range map[string]string{ // #nosec G101 -- test data, no real credential
 		"not json":       `{`,
 		"array":          `[]`,
 		"short digest":   `{"tokens": {"a": {"digest": "abc"}}}`,
@@ -182,7 +182,7 @@ func TestHolderBrokenFileFailsClosedAfterStaleFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	good, _ := os.ReadFile(filepath.Join(dir, FileName))
+	good, _ := os.ReadFile(filepath.Join(dir, FileName)) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestHolderBrokenFileFailsClosedAfterStaleFor(t *testing.T) {
 	if _, ok := h.Current(); ok {
 		t.Fatal("a broken file still authenticates after StaleFor")
 	}
-	if err := os.WriteFile(filepath.Join(dir, FileName), good, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, FileName), good, 0o600); err != nil { // #nosec G703 -- a path inside the test's temp folder
 		t.Fatal(err)
 	}
 	clk.Advance(CheckEvery)

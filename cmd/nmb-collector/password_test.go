@@ -15,7 +15,7 @@ import (
 func runIn(t *testing.T, dir, stdin string, args ...string) (int, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	code := run(append([]string{"--data", dir}, args...), env{stdout: &out, stderr: &errb, stdin: strings.NewReader(stdin)})
+	code := run(append([]string{"--data", dir}, args...), env{stdout: &out, stderr: &errb, stdin: strings.NewReader(stdin), clk: testClock()})
 	return code, errb.String()
 }
 
@@ -31,7 +31,7 @@ func TestSetPasswordFromPipeWritesPythonForm(t *testing.T) {
 	if !strings.HasPrefix(s.AdminPassword, "pbkdf2$") || !auth.Verify(s.AdminPassword, []byte("collector-pass-1")) {
 		t.Fatalf("stored %q does not verify", s.AdminPassword)
 	}
-	data, _ := os.ReadFile(dir + "/collector.json")
+	data, _ := os.ReadFile(dir + "/collector.json") // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if strings.Contains(string(data), "collector-pass-1") {
 		t.Fatal("the password itself is in collector.json")
 	}

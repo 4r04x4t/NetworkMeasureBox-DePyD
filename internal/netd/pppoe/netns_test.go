@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -154,13 +155,23 @@ func TestControlPlaneInNamespace(t *testing.T) {
 	})
 }
 
+// pppMissing is why the session test cannot run: no /dev/ppp node, or one this user may not
+// open, is a missing host device (a host run accepts it, the full gate does not); a node whose
+// driver is absent (ENODEV, ENXIO) is a module not loaded.
+func pppMissing(err error) tier.Reason {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		return tier.ReasonHostToolMissing
+	}
+	return tier.ReasonModuleNotLoaded
+}
+
 // With the kernel's PPPoE (pppoe and ppp_generic, /dev/ppp): the session's pppN link carries
 // IPv4 to the concentrator. Not run where the modules are not loaded or /dev/ppp cannot be
 // opened (a test run without root on a host without the modules).
 func TestKernelSessionInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	if f, err := os.OpenFile(DevPPP, os.O_RDWR, 0); err != nil {
-		tier.NotRun(t, tier.TierNetns, "ppp", tier.ReasonModuleNotLoaded, err.Error())
+		tier.NotRun(t, tier.TierNetns, "ppp", pppMissing(err), err.Error())
 		return
 	} else {
 		_ = f.Close()

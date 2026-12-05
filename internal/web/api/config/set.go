@@ -113,6 +113,37 @@ func (a *Area) serveSet(r *server.Request) server.Answer {
 	return server.Answer{Body: a.answer(p)}
 }
 
+// checkMember checks web member i: cleared (and not also set), kept, unchanged, or a new value
+// that passes its check and no file lock; a refusal goes to issue.
+func (a *Area) checkMember(r *server.Request, conf *speedconf.Settings, p *plan, i int, cleared bool, issue func(field, code string)) {
+	n, v := &a.names.web[i], &p.view[i]
+	if cleared {
+		if r.Body.Has(n.api) {
+			issue(n.api, server.CodeInvalid) // set and cleared at once
+		} else if v.Source == speedconf.SourceWeb {
+			v.Source = sourceCleared
+			p.reset = append(p.reset, n.api)
+		}
+		return
+	}
+	if !r.Body.Has(n.api) || strings.TrimSpace(r.Body.Str(n.api)) == keepMark {
+		return
+	}
+	canon, code := a.d.Table.Check(n.form, r.Body.Str(n.api))
+	if code == "" && canon == v.Value {
+		return // the effective value: no change, so no lock applies (M5)
+	}
+	if code == "" && a.d.Table.Locked(n.form, conf) {
+		code = speedconf.CodeLockedByFile
+	}
+	if code != "" {
+		issue(n.api, code)
+		return
+	}
+	v.Value, v.Source = canon, speedconf.SourceWeb
+	p.changed = append(p.changed, n.api)
+}
+
 // check runs every member's check and gathers the refusals (all or nothing): a key the web may
 // not write is 403 at once, the values' and clear's issues one 400 invalid.
 func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server.Error) {
@@ -129,32 +160,7 @@ func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server
 		return plan{}, e
 	}
 	for i := range a.names.web {
-		n, v := &a.names.web[i], &p.view[i]
-		if slices.Contains(cleared, i) {
-			if r.Body.Has(n.api) {
-				issue(n.api, server.CodeInvalid) // set and cleared at once
-			} else if v.Source == speedconf.SourceWeb {
-				v.Source = sourceCleared
-				p.reset = append(p.reset, n.api)
-			}
-			continue
-		}
-		if !r.Body.Has(n.api) || strings.TrimSpace(r.Body.Str(n.api)) == keepMark {
-			continue
-		}
-		canon, code := a.d.Table.Check(n.form, r.Body.Str(n.api))
-		if code == "" && canon == v.Value {
-			continue // the effective value: no change, so no lock applies (M5)
-		}
-		if code == "" && a.d.Table.Locked(n.form, conf) {
-			code = speedconf.CodeLockedByFile
-		}
-		if code != "" {
-			issue(n.api, code)
-			continue
-		}
-		v.Value, v.Source = canon, speedconf.SourceWeb
-		p.changed = append(p.changed, n.api)
+		a.checkMember(r, conf, &p, i, slices.Contains(cleared, i), issue)
 	}
 	for gi := range a.groups {
 		if e := a.checkGroup(r, &a.groups[gi], &p, botCleared, issue); e != nil {

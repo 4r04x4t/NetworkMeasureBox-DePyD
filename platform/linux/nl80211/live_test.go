@@ -4,16 +4,16 @@ package nl80211
 
 import (
 	"context"
-	"os"
 	"testing"
+
+	"nmb/internal/testbed/tier"
 )
 
 // TestLiveRead reads the radios and the kernel's scan list of this machine, read only (no scan
 // is started, nothing is changed); run by hand with NMB_NL80211_LIVE=1 on a box with Wi-Fi.
 func TestLiveRead(t *testing.T) {
-	if os.Getenv("NMB_NL80211_LIVE") == "" {
-		t.Skip("NMB_NL80211_LIVE=1 only")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_NL80211_LIVE") // by hand: NMB_TESTBED_TIERS=harness NMB_NL80211_LIVE=1
 	ctx := context.Background()
 	b, err := Open(ctx)
 	if err != nil {

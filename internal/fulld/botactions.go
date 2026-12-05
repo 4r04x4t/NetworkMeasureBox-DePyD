@@ -62,12 +62,14 @@ type botActions struct {
 	purge   func(ctx context.Context, days int) (int64, error)
 	audit   func(event string, kv ...string)
 	mode    *botMode // nil: no /mode verbs
+	clk     clock.Clock
 }
 
 // realBotActions are the box's parts over the store db.
 func (p Places) realBotActions(clk clock.Clock, db *sqlite.Store) botActions {
 	lg := p.logger()
 	a := botActions{
+		clk:    clk,
 		status: func() (maint.Status, error) { return maint.ReadStatus(maint.StatusFile()) },
 		want:   func(b []byte) error { return writeWant(filepath.Join(p.StateRoot, folderName, maintFolder), b) },
 		random: kernrand.Read,
@@ -125,7 +127,7 @@ func (a botActions) verbs() []ipc.Verb {
 	callers := ipc.Callers{Components: []string{routerd.RootComponent}}
 	v := func(name string, h ipc.Handler) ipc.Verb {
 		return ipc.Verb{Spec: ipc.Spec{Name: name, Callers: callers, AnswerTimeout: botActionBound}, Handle: func(ctx context.Context, r *ipc.Request) (any, error) {
-			ctx, cancel := context.WithTimeout(ctx, botActionBound)
+			ctx, cancel := a.clk.WithTimeout(ctx, botActionBound)
 			defer cancel()
 			return h(ctx, r)
 		}}

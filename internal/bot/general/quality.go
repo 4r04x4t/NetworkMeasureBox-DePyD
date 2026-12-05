@@ -131,14 +131,22 @@ func parseLine(line string) (sent, lost, rttAvg int64, hasRTT, ok bool) {
 		return 0, 0, 0, false, false
 	}
 	if len(f) >= 7 && f[5] == "rtt_us" {
-		parts := strings.Split(f[6], "/")
-		if len(parts) == 4 {
-			if v, err := strconv.ParseInt(parts[1], 10, 64); err == nil && v >= 0 && v <= maxRTTus {
-				rttAvg, hasRTT = v, true
-			}
-		}
+		rttAvg, hasRTT = rttMean(f[6])
 	}
 	return sent, lost, rttAvg, hasRTT, true
+}
+
+// rttMean is the avg of "<min>/<avg>/<max>/<p95>" within maxRTTus.
+func rttMean(s string) (int64, bool) {
+	parts := strings.Split(s, "/")
+	if len(parts) != 4 {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || v < 0 || v > maxRTTus {
+		return 0, false
+	}
+	return v, true
 }
 
 // alarm is one kind's state: raised or not, the run of minutes, and the times of its messages.

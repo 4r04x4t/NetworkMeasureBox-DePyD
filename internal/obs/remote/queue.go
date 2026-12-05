@@ -76,7 +76,8 @@ func (q *logQueue) pop() (logItem, bool) {
 // auditItem is one audit record waiting for its confirmation.
 type auditItem struct {
 	seq     int64
-	frame   []byte          // the octet-counted RFC 5424 message
+	chain   string          // the collector target: the record's audit chain id
+	frame   []byte          // the octet-counted RFC 5424 message; the record itself for the collector
 	queued  clock.BootStamp // when it was handed over: undelivered_since
 	written bool            // written on the current connection
 	end     int64           // wire bytes of the connection at the end of its frame

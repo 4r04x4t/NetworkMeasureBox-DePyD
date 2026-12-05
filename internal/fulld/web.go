@@ -57,7 +57,7 @@ type area func(*server.Server, routerd.GeneralParts) error
 // config.set and the boot settings' import; config.go, bootimport.go) and the Tailscale area (N-15g, ts.*; tailscale.go). The lite page's
 // /api/settings routes are never served here.
 func (p Places) laterAreas() []area {
-	out := []area{configArea(p.webSettings(), p.stateFolder()), p.reportArea(), p.autoArea()}
+	out := []area{configArea(p.webSettings(), p.stateFolder()), p.reportArea(), p.mailArea(), p.autoArea()}
 	if p.TailscaleSocket != "" {
 		out = append(out, tailscaleArea(p.TailscaleSocket))
 	}
@@ -94,6 +94,7 @@ type running struct {
 	done   chan struct{} // closed when the view's Run returned
 	traces *trace.Service
 	ports  *portcheck.Service
+	clk    clock.Clock // bounds Close's wait
 }
 
 // viewStopWait bounds Close's wait for the view's loop.
@@ -104,11 +105,11 @@ func (r running) Close() {
 	r.Server.Close()
 	r.traces.Close()
 	r.ports.Close()
-	t := time.NewTimer(viewStopWait)
+	t := r.clk.NewTimer(viewStopWait)
 	defer t.Stop()
 	select {
 	case <-r.done:
-	case <-t.C:
+	case <-t.C():
 	}
 }
 
@@ -157,7 +158,7 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports}
+	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports, clk: p.Clock}
 	go func() {
 		defer close(r.done)
 		view.Run(ctx)
@@ -215,7 +216,7 @@ func (g *generalWeb) newView(p routerd.GeneralParts, health func() string) (*sta
 		d.Rows = p.Store
 	}
 	if h, ok := p.History.(*History); ok && h != nil && h.db != nil { // the history database (S-02y)
-		d.Rows, d.Window = historyRows{st: h.db}, statusWindow(h)
+		d.Rows, d.Window = historyRows{st: h.db, clk: h.clk}, statusWindow(h)
 	}
 	v, err := status.New(d)
 	if err != nil {
@@ -247,7 +248,7 @@ func speedArea(p routerd.GeneralParts) (*speed.Area, error) {
 	}
 	d := speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine, Audit: p.Audit}
 	if st := historyOf(p); st != nil { // the history database (S-02x): cursor v2
-		d.Rows, d.HistoryRows = historyRows{st: st}, true
+		d.Rows, d.HistoryRows = historyRows{st: st, clk: p.Clock}, true
 	}
 	return speed.New(d)
 }

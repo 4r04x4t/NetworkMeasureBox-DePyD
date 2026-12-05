@@ -17,7 +17,7 @@ const (
 // ModeChoices are the values of network.mode the bot may send.
 func ModeChoices() []string { return []string{"auto", "standalone", "router"} }
 
-// ModeChoiceOK: c is one of ModeChoices.
+// ModeChoiceOK reports whether c is one of ModeChoices.
 func ModeChoiceOK(c string) bool {
 	for _, x := range ModeChoices() {
 		if c == x {
@@ -68,7 +68,7 @@ func (d ModeDone) Check() bool {
 	return optCode(d.Code) && (d.ChangeID == "" || ChangeIDOK(d.ChangeID)) && in(d.ConfirmBy, maxTS) && (!d.Done || d.Code == "")
 }
 
-// ChangeIDOK: a change id of nmbd's form, 1 to 64 lower-case hex digits.
+// ChangeIDOK checks the form: a change id of nmbd's form, 1 to 64 lower-case hex digits.
 func ChangeIDOK(s string) bool {
 	if len(s) == 0 || len(s) > 64 {
 		return false

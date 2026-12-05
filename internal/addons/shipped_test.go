@@ -4,6 +4,7 @@ package addons
 
 import (
 	"errors"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,7 @@ import (
 )
 
 func write(t *testing.T, dir, name, body string) {
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 }
@@ -33,7 +34,7 @@ func TestReadShippedRefusals(t *testing.T) {
 	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "link.json")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(dir, "dir.json"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "dir.json"), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	if err := syscall.Mkfifo(filepath.Join(dir, "fifo.json"), 0o644); err != nil {
@@ -50,7 +51,7 @@ func TestReadShippedRefusals(t *testing.T) {
 	var got []Shipped
 	select {
 	case got = <-done:
-	case <-time.After(5 * time.Second):
+	case <-tier.RealDeadline(t, 5*time.Second).Done():
 		t.Fatal("blocked on a FIFO")
 	}
 	if len(got) != 2 || got[0].Name != "navy.json" || len(got[0].Sig) != 64 || got[1].Name != "short.json" || got[1].Sig != nil {

@@ -106,7 +106,7 @@ func readRefused(lines []string) (Result, error) {
 		if !ok || !ok1 || !ok2 || c == 0 {
 			return Result{}, ErrVerdict
 		}
-		r.Issues = append(r.Issues, Issue{Code: uint16(c), At: uint16(a)})
+		r.Issues = append(r.Issues, newIssue(c, a))
 	}
 	return r, nil
 }
@@ -120,7 +120,7 @@ func readAccepted(lines []string) (Result, error) {
 	if !ok {
 		return Result{}, ErrVerdict
 	}
-	t.Licence = uint8(lic)
+	t.Licence = sat8(lic)
 	nums := strings.Split(lines[4], " ")
 	if len(nums) != 3*NumTokens {
 		return Result{}, ErrVerdict
@@ -130,7 +130,7 @@ func readAccepted(lines []string) (Result, error) {
 		if !ok {
 			return Result{}, ErrVerdict
 		}
-		t.Colors[i/3][i%3] = uint8(v)
+		t.Colors[i/3][i%3] = sat8(v)
 	}
 	if len(lines) == 7 && !readPackage(&t, lines[5], lines[6]) {
 		return Result{}, ErrVerdict
@@ -154,7 +154,7 @@ func readPackage(t *Theme, choices, sheet string) bool {
 		if !ok {
 			return false
 		}
-		v[i] = uint8(n)
+		v[i] = sat8(n)
 	}
 	css, err := base64.StdEncoding.Strict().DecodeString(sheet)
 	if err != nil {

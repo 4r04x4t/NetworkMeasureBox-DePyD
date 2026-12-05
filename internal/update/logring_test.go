@@ -4,6 +4,7 @@ package update
 
 import (
 	"fmt"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,7 +67,7 @@ func TestLogRingNoFollow(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _ = (&LogRing{Dir: dir}).Write([]byte(line(1, "info")))
-	if b, _ := os.ReadFile(outside); string(b) != "keep\n" {
+	if b, _ := os.ReadFile(outside); string(b) != "keep\n" { // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		t.Fatalf("followed: %q", b)
 	}
 	if fi, err := os.Lstat(filepath.Join(dir, LogName)); err != nil || !fi.Mode().IsRegular() {
@@ -84,7 +85,7 @@ func TestLogRingNoFollow(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-tier.RealDeadline(t, 5*time.Second).Done():
 		t.Fatal("blocked on a FIFO")
 	}
 }

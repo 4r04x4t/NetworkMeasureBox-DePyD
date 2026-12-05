@@ -123,6 +123,21 @@ func answer(t *testing.T, w *httptest.ResponseRecorder) swupdate.Body {
 	return a
 }
 
+// checkInstallAsksPassword: install without or with a wrong password stages nothing; with the
+// password it stages once.
+func checkInstallAsksPassword(t *testing.T, b *bed) {
+	t.Helper()
+	if w := b.do("/api/update/apply", `{}`); w.Code == 200 || b.stages != 0 {
+		t.Fatalf("install without the password: %d", w.Code)
+	}
+	if w := b.do("/api/update/apply", `{"current_password":"wrong password"}`); errCode(w) != server.CodeBadCredentials || b.stages != 0 {
+		t.Fatalf("install with a wrong password: %d %s", w.Code, w.Body)
+	}
+	if a := answer(t, b.do("/api/update/apply", `{"current_password":"`+password+`"}`)); a.State != "staged" || b.stages != 1 {
+		t.Fatalf("install %+v", a)
+	}
+}
+
 // Owner only; nothing is fetched without the owner's POST; install re-asks the password.
 func TestUpdateArea(t *testing.T) {
 	b := newBed(t)
@@ -141,15 +156,7 @@ func TestUpdateArea(t *testing.T) {
 	if a := answer(t, b.do("/api/update/check", `{}`)); a.State != "available" || !a.Available || a.Version != "1.2.0" || b.checks != 1 {
 		t.Fatalf("check %+v", a)
 	}
-	if w := b.do("/api/update/apply", `{}`); w.Code == 200 || b.stages != 0 {
-		t.Fatalf("install without the password: %d", w.Code)
-	}
-	if w := b.do("/api/update/apply", `{"current_password":"wrong password"}`); errCode(w) != server.CodeBadCredentials || b.stages != 0 {
-		t.Fatalf("install with a wrong password: %d %s", w.Code, w.Body)
-	}
-	if a := answer(t, b.do("/api/update/apply", `{"current_password":"`+password+`"}`)); a.State != "staged" || b.stages != 1 {
-		t.Fatalf("install %+v", a)
-	}
+	checkInstallAsksPassword(t, b)
 	b.err = update.ErrNoKey
 	if a := answer(t, b.do("/api/update/check", `{}`)); a.State != "failed" || a.Error != "no_release_key" {
 		t.Fatalf("no key %+v", a)

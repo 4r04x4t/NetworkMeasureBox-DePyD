@@ -54,7 +54,7 @@ func TestHandshakeWire(t *testing.T) {
 // T-08-17 (P2-P4, KF-0278): a line over 1024 bytes, a token refused, a 200 answer, a bad end
 // byte all fail closed.
 func TestHostileWire(t *testing.T) {
-	cases := map[string]string{
+	cases := map[string]string{ // #nosec G101 -- test data, no real credential
 		"long line": strings.Repeat("x", 1100) + "\n",
 		"token":     "RMBTv1\nACCEPT TOKEN\nERR\n",
 		"no accept": "RMBTv1\nOK\n",

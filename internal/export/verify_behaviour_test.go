@@ -182,7 +182,7 @@ func randFloat(rng *rand.Rand) func() *float64 {
 // Random stored numbers of every size in every numeric member: the number cells stay plain
 // decimals (or empty), the row keeps its cell count (REQ-RM-1153, KF-0414, also 32-bit).
 func TestVerify_RandomNumbersStayPlainCells(t *testing.T) {
-	rng := rand.New(rand.NewSource(20261202))
+	rng := rand.New(rand.NewSource(20261202)) // #nosec G404 -- a fixed seed so the test repeats; no secret
 	pick, pf := randInt(rng), randFloat(rng)
 	cols := SpeedColumns()
 	numeric := []string{"timestamp_ms", "down_mbps", "up_mbps", "down_pct_of_offered", "up_pct_of_offered", "ping_ms",
@@ -221,7 +221,7 @@ func TestVerify_RandomNumbersStayPlainCells(t *testing.T) {
 // The ping minutes of TestVerify_RandomNumbersStayPlainCells: plain number cells, and a loss
 // figure only for a minute that can have one.
 func TestVerify_RandomPingNumbersStayPlainCells(t *testing.T) {
-	pick := randInt(rand.New(rand.NewSource(20261203)))
+	pick := randInt(rand.New(rand.NewSource(20261203))) // #nosec G404 -- a fixed seed so the test repeats; no secret
 	var out bytes.Buffer
 	var mins []PingMinute
 	for range 3000 {

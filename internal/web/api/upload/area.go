@@ -41,6 +41,9 @@ type Deps struct {
 	Worker Worker
 	BoxUID func() string
 	Audit  func(event string, names []string) // nil: none
+	// LogSink is the remote log sink's state (remotewire.Wire.State: off, ok, collector_no_logs,
+	// remote_lost, ...); nil: not shown (package AUDIT-2).
+	LogSink func() string
 }
 
 // Area is the collector area.
@@ -105,13 +108,17 @@ func (a *Area) answer() server.Answer {
 	}
 	v := view{Enabled: s.Enabled, URL: s.URL, TokenSet: s.Token != "", CaseID: s.CaseID, Fingerprint: s.Fingerprint,
 		IntervalMin: s.IntervalMin, Ready: s.Ready(), BoxID: a.d.BoxUID() != "", Ignored: []string{}}
-	if s.ShareDiagnostics {
+	if s.ShareDiagnostics && a.d.LogSink == nil {
 		v.Ignored = append(v.Ignored, "share_diagnostics")
 	}
 	if s.AllowRemoteControl {
 		v.Ignored = append(v.Ignored, "allow_remote_control")
 	}
-	return server.Answer{Body: map[string]any{"settings": v, "status": a.d.Worker.Status()}}
+	body := map[string]any{"settings": v, "status": a.d.Worker.Status()}
+	if a.d.LogSink != nil {
+		body["logs"] = map[string]any{"state": a.d.LogSink()}
+	}
+	return server.Answer{Body: body}
 }
 
 func (a *Area) serveGet(*server.Request) server.Answer { return a.answer() }
@@ -129,29 +136,8 @@ func merged(cur client.Settings, b server.Values) (client.Settings, server.Answe
 		}
 	}
 	s := cur
-	if b.Has("url") {
-		if u := b.Str("url"); u != "" && !client.ValidURL(u) {
-			return cur, invalid("url", server.CodeInvalid), false
-		}
-		s.URL = b.Str("url")
-	}
-	if t := b.Str("token"); t != "" {
-		if !client.ValidToken(t) {
-			return cur, invalid("token", server.CodeInvalid), false
-		}
-		s.Token = t
-	}
-	if b.Has("case_id") {
-		if !client.ValidCaseID(b.Str("case_id")) {
-			return cur, invalid("case_id", server.CodeInvalid), false
-		}
-		s.CaseID = b.Str("case_id")
-	}
-	if b.Has("fingerprint") {
-		if f := b.Str("fingerprint"); f != "" && !client.ValidFingerprint(f) {
-			return cur, invalid("fingerprint", server.CodeInvalid), false
-		}
-		s.Fingerprint = b.Str("fingerprint")
+	if field := mergeText(&s, b); field != "" {
+		return cur, invalid(field, server.CodeInvalid), false
 	}
 	if b.Has("enabled") {
 		s.Enabled = b.Bool("enabled")
@@ -164,6 +150,36 @@ func merged(cur client.Settings, b server.Values) (client.Settings, server.Answe
 	}
 	s.ShareDiagnostics, s.AllowRemoteControl = false, false
 	return s, server.Answer{}, true
+}
+
+// mergeText sets the sent text members over s; the name of the first invalid one ("" when all
+// are valid). An empty token keeps the saved one.
+func mergeText(s *client.Settings, b server.Values) string {
+	if u := b.Str("url"); b.Has("url") && u != "" && !client.ValidURL(u) {
+		return "url"
+	}
+	if t := b.Str("token"); t != "" && !client.ValidToken(t) {
+		return "token"
+	}
+	if b.Has("case_id") && !client.ValidCaseID(b.Str("case_id")) {
+		return "case_id"
+	}
+	if f := b.Str("fingerprint"); b.Has("fingerprint") && f != "" && !client.ValidFingerprint(f) {
+		return "fingerprint"
+	}
+	if b.Has("url") {
+		s.URL = b.Str("url")
+	}
+	if t := b.Str("token"); t != "" {
+		s.Token = t
+	}
+	if b.Has("case_id") {
+		s.CaseID = b.Str("case_id")
+	}
+	if b.Has("fingerprint") {
+		s.Fingerprint = b.Str("fingerprint")
+	}
+	return ""
 }
 
 func (a *Area) serveSave(r *server.Request) server.Answer {

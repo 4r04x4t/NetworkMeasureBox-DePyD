@@ -5,10 +5,11 @@ package ooklasvc
 import (
 	"context"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 
 	nmbclock "nmb/internal/clock"
 	"nmb/internal/speed"
@@ -19,9 +20,8 @@ import (
 // program's server list under nmb-ookla.service's own sandbox (user nmb-ookla, the unit's
 // [Service] settings), in a private home; skipped unless NMB_OOKLA_HARNESS=1.
 func TestHarnessServerList(t *testing.T) {
-	if os.Getenv("NMB_OOKLA_HARNESS") != "1" {
-		t.Skip("tools/ookla-harness.sh runs this under the unit's sandbox")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_OOKLA_HARNESS") // tools/ookla-harness.sh
 	in, err := LoadInstall(Base)
 	if err != nil {
 		t.Fatal(err)
@@ -43,9 +43,8 @@ func TestHarnessServerList(t *testing.T) {
 // unit's sandbox: a server id Ookla does not know (1) is followed by the fallback (2, also
 // unknown); both fail on Ookla's side before any test, so no measurement is made.
 func TestHarnessFailover(t *testing.T) {
-	if os.Getenv("NMB_OOKLA_HARNESS") != "1" {
-		t.Skip("tools/ookla-harness.sh runs this under the unit's sandbox")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_OOKLA_HARNESS") // tools/ookla-harness.sh
 	in, err := LoadInstall(Base)
 	if err != nil {
 		t.Fatal(err)

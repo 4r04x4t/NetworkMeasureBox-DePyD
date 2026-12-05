@@ -76,6 +76,7 @@ type ooniRuns struct {
 	ask     func(req oonisvc.Request) (oonisvc.Response, error)
 	reports ooni.Folder
 	event   func(e store.Event)
+	stored  ooniweb.Stored // the history store's table; nil: none
 	// speedBusy tells whether a speed test runs or waits (runner.Busy); nil: none.
 	speedBusy func() bool
 
@@ -182,6 +183,9 @@ func (o *ooniRuns) record(id string) {
 		}
 		params["outcome"], params["groups"] = run.Outcome, run.Groups
 		if ms, err := o.reports.Measurements(run); err == nil {
+			if o.stored != nil {
+				_ = o.stored.Fill(context.Background(), run, ms) // the page reads them again if refused
+			}
 			s := ooni.Summarize(ms)
 			params["measurements"], params["anomalies"], params["failed"] = s.Total, s.Anomalies, s.Failed
 			if run.Outcome == ooni.RunOK && s.Anomalies == 0 {
@@ -212,9 +216,10 @@ func (p Places) ooniArea(clk clock.Clock) area {
 		}
 		if db := historyOf(gp); db != nil {
 			o.event = func(e store.Event) { _, _ = db.AddEvent(context.Background(), e) }
+			o.stored = ooniStore{db: db, clk: clk}
 		}
 		a, err := ooniweb.New(ooniweb.Deps{Consent: o.consent, Next: o.next, Ask: o.ask,
-			Reports: o.reports, Started: o.follow, Audit: gp.Audit})
+			Reports: o.reports, Stored: o.stored, Started: o.follow, Audit: gp.Audit})
 		if err != nil {
 			return err
 		}

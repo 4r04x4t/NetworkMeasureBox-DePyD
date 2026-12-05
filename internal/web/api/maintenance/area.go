@@ -43,6 +43,8 @@ type Deps struct {
 	Random func(p []byte) error
 	Now    func() time.Time
 	Audit  func(event string, names []string)
+	// Mode is maintenance mode (package AUDIT-2); nil: no route.
+	Mode Mode
 }
 
 // Registrar is where the area puts its routes.
@@ -88,6 +90,9 @@ func (a *Area) Register(r Registrar) error {
 		if err := r.Register(rt); err != nil {
 			return err
 		}
+	}
+	if a.d.Mode != nil {
+		return r.Register(a.modeRoute())
 	}
 	return nil
 }

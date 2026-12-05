@@ -153,10 +153,22 @@ func Cut(text string, max int) string {
 	return keep + cutMark
 }
 
-func (a *Area) serveDiagMD(r *server.Request) server.Answer {
+// MarkdownName is the diagnostics file's name.
+const MarkdownName = mdName
+
+// Markdown is the scrubbed, cut diagnostics text the route serves (also the bot's /diag); false
+// without a scrubber (fail closed: nothing unmasked leaves).
+func (a *Area) Markdown(ctx context.Context) (string, bool) {
 	if a.d.MD.Scrub == nil {
+		return "", false
+	}
+	return Cut(a.d.MD.Scrub(a.markdown(ctx)), MaxMarkdown), true
+}
+
+func (a *Area) serveDiagMD(r *server.Request) server.Answer {
+	text, ok := a.Markdown(r.Ctx)
+	if !ok {
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "no scrubber"}}
 	}
-	text := Cut(a.d.MD.Scrub(a.markdown(r.Ctx)), MaxMarkdown)
 	return server.Answer{Body: map[string]string{"name": mdName, "text": text}}
 }

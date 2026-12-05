@@ -119,6 +119,26 @@ func TestSpeedTestFlow(t *testing.T) {
 		{Engine: "librespeed", Status: "ok", DownBps: ptr(100_000_000), UpBps: ptr(20_000_000)},
 		{Engine: "ookla", Status: "error", ReasonCode: "server_busy"}}}
 	b.n.mu.Unlock()
+	checkJobRowsSent(t, b)
+	for _, c := range []struct {
+		err       error
+		cmd, want string
+	}{
+		{&nmbdctl.Refused{Reason: "not_configured"}, "/test", "refused (no speed test server is set)"},
+		{&nmbdctl.Refused{Reason: "engine_missing"}, "/test nope", "refused (this engine is not on the box)"},
+		{nmbdctl.ErrUnreachable, "/test", "nmbd does not answer"},
+	} {
+		b.n.runErr = c.err
+		if text := b.one(c.cmd); !strings.Contains(text, c.want) {
+			t.Fatalf("%v: %q", c.err, text)
+		}
+	}
+}
+
+// checkJobRowsSent: the finished job's rows are sent and remembered as the test's own for
+// ownKeep.
+func checkJobRowsSent(t *testing.T, b *bed) {
+	t.Helper()
 	b.drive()
 	got := b.rec.take()
 	if len(got) != 1 || !strings.Contains(got[0].Text, "job 1 finished") || !strings.Contains(got[0].Text, "librespeed: 100 Mbit/s down, 20.0 Mbit/s up") ||
@@ -131,18 +151,6 @@ func TestSpeedTestFlow(t *testing.T) {
 	b.clk.Advance(ownKeep)
 	if b.b.OwnResult("ok", ptr(100_000_000), ptr(20_000_000)) {
 		t.Error("an own row kept past ownKeep")
-	}
-	b.n.runErr = &nmbdctl.Refused{Reason: "not_configured"}
-	if text := b.one("/test"); !strings.Contains(text, "refused (no speed test server is set)") {
-		t.Fatalf("refused: %q", text)
-	}
-	b.n.runErr = &nmbdctl.Refused{Reason: "engine_missing"}
-	if text := b.one("/test nope"); !strings.Contains(text, "refused (this engine is not on the box)") {
-		t.Fatalf("engine missing: %q", text)
-	}
-	b.n.runErr = nmbdctl.ErrUnreachable
-	if text := b.one("/test"); !strings.Contains(text, "nmbd does not answer") {
-		t.Fatalf("unreachable: %q", text)
 	}
 }
 

@@ -52,7 +52,7 @@ runPart() {
 	local name=$1 unit=$2 tests=$3 rc=0
 	mapfile -d '' p < <(props "$ROOT/packaging/systemd/$unit")
 	systemd-run --quiet --wait --pipe --collect --unit="nmb-unit-harness-$name" "${p[@]}" \
-		--setenv=NMB_UNIT_HARNESS=1 --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
+		--setenv=NMB_TESTBED_TIERS=harness --setenv=NMB_UNIT_HARNESS=1 --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
 		"$RUN/$name.test" -test.run "$tests" -test.v -test.count=1 || rc=$?
 	if [ "$rc" = 0 ]; then echo "PASS: $name under $unit"; else echo "FAIL: $name under $unit"; fi
 	return "$rc"

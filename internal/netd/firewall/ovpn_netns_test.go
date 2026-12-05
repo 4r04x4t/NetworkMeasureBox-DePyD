@@ -80,7 +80,7 @@ func ovpnFiles(dir, run string, set ovpn.Settings, dns netip.Addr) ([]byte, erro
 
 // startIn starts a program in node n; the caller stops it.
 func startIn(n *netns.Node, bin string, args ...string) (*exec.Cmd, error) {
-	cmd := exec.Command(bin, args...) // #nosec G204 -- the test's own openvpn and files
+	cmd := exec.Command(bin, args...) // #nosec G204 G702 -- the test's own openvpn and files
 	err := n.Do(func() error { return cmd.Start() })
 	return cmd, err
 }
@@ -157,7 +157,7 @@ func TestOVPNTunnelInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	bin := os.Getenv(EnvOpenVPN)
 	if !filepath.IsAbs(bin) {
-		tier.NotRun(t, tier.TierNetns, "box", tier.ReasonKnobUnset, EnvOpenVPN+" (absolute path of openvpn)")
+		tier.NotRun(t, tier.TierNetns, "box", tier.ReasonHostToolMissing, EnvOpenVPN+" unset or not absolute (the openvpn program)")
 	}
 	netns.Run(t, func(b *netns.Bed) {
 		b.NeedKind("tap") // the tun module
@@ -237,23 +237,6 @@ func waitStep(ctx context.Context, box, ph *netns.Node, c *Controller, far netip
 		time.Sleep(time.Second)
 	}
 	return last
-}
-
-func dialAt(n *netns.Node, at netip.AddrPort) (string, error) {
-	var seen string
-	err := n.Do(func() error {
-		d := net.Dialer{Timeout: 2 * time.Second}
-		c, err := d.Dial("tcp", at.String())
-		if err != nil {
-			return err
-		}
-		defer func() { _ = c.Close() }()
-		b := make([]byte, 64)
-		k, _ := c.Read(b)
-		seen = string(b[:k])
-		return nil
-	})
-	return seen, err
 }
 
 func lanCheck(ctx context.Context, box, ph *netns.Node, c *Controller, set ovpn.Settings, boxTun netip.Addr) error {

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"time"
 )
 
@@ -22,7 +23,7 @@ const (
 	sllAddrBytes = 8
 )
 
-// ErrFull: the next packet would pass MaxBytes; the capture ends.
+// ErrFull means the next packet would pass MaxBytes; the capture ends.
 var ErrFull = errors.New("capture: size limit")
 
 // Meta is the link-layer part of a packet as the socket gives it.
@@ -71,15 +72,15 @@ func (p *PcapWriter) Write(ts time.Time, m Meta, data []byte) error {
 	orig := sllLen + max(m.Orig, len(data))
 	b := make([]byte, recordLen+sllLen, recordLen+incl)
 	le, be := binary.LittleEndian, binary.BigEndian
-	le.PutUint32(b[0:], uint32(ts.Unix()))
-	le.PutUint32(b[4:], uint32(ts.Nanosecond()/1000))
-	le.PutUint32(b[8:], uint32(incl))
-	le.PutUint32(b[12:], uint32(orig))
+	le.PutUint32(b[0:], sat32(ts.Unix()))
+	le.PutUint32(b[4:], sat32(int64(ts.Nanosecond()/1000)))
+	le.PutUint32(b[8:], sat32(int64(incl)))
+	le.PutUint32(b[12:], sat32(int64(orig)))
 	s := b[recordLen:]
 	be.PutUint16(s[0:], uint16(m.PktType))
 	be.PutUint16(s[2:], m.HAType)
 	n := min(len(m.Addr), sllAddrBytes)
-	be.PutUint16(s[4:], uint16(len(m.Addr)))
+	be.PutUint16(s[4:], sat16(len(m.Addr)))
 	copy(s[6:6+n], m.Addr[:n])
 	be.PutUint16(s[14:], m.Ether)
 	b = append(b, data...)
@@ -88,4 +89,27 @@ func (p *PcapWriter) Write(ts time.Time, m Meta, data []byte) error {
 	}
 	p.size += int64(len(b))
 	return nil
+}
+
+// sat32 is a pcap record field: seconds since 1970 (until 2106), a microsecond or a length;
+// a value outside 0..2^32-1 saturates rather than wraps.
+func sat32(v int64) uint32 {
+	switch {
+	case v < 0:
+		return 0
+	case v > math.MaxUint32:
+		return math.MaxUint32
+	}
+	return uint32(v)
+}
+
+// sat16 is a link-layer address length; a value outside 0..65535 saturates rather than wraps.
+func sat16(v int) uint16 {
+	switch {
+	case v < 0:
+		return 0
+	case v > math.MaxUint16:
+		return math.MaxUint16
+	}
+	return uint16(v)
 }

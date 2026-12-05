@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"nmb/internal/clock"
 	"time"
 
 	"nmb/internal/addons/check"
@@ -29,7 +30,8 @@ const Timeout = 5 * time.Second
 // SocketChecker dials the socket of nmb-addon-check.socket: systemd starts one sandboxed
 // `nmbd --addon-check` per connection. nmbd itself has no fork or exec under its filter.
 type SocketChecker struct {
-	Path string
+	Path  string
+	Clock clock.Clock // the checker's wall-time bound
 }
 
 // Check sends the request head and the file and reads at most format.VerdictMax+1 bytes.
@@ -37,7 +39,7 @@ func (s SocketChecker) Check(ctx context.Context, kind format.Kind, file []byte)
 	if len(file) > format.PackageLimit+1 {
 		return format.Result{}, ErrCheckFailed
 	}
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	ctx, cancel := s.Clock.WithTimeout(ctx, Timeout)
 	defer cancel()
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", s.Path)

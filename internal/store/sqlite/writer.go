@@ -32,11 +32,6 @@ func (s *Store) write(ctx context.Context, rows int, fn func(*wtx) error) error 
 	return s.submit(ctx, &wreq{rows: max(rows, 1), fn: fn, done: make(chan error, 1)})
 }
 
-// writeRaw runs fn on the writer connection outside any transaction (maintenance only).
-func (s *Store) writeRaw(ctx context.Context, fn func(*wtx) error) error {
-	return s.submit(ctx, &wreq{rows: 1, raw: true, fn: fn, done: make(chan error, 1)})
-}
-
 func (s *Store) submit(ctx context.Context, r *wreq) error {
 	if s.readOnly {
 		return store.Refused("readonly", nil)

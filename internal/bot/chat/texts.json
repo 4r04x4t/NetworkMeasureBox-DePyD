@@ -1,6 +1,6 @@
 {
   "en": {
-    "help": "{name}: commands\n/status – line state and the last test\n/ping – the probe targets' last minute\n/results – the last result of each speed engine\n/outages – the last outages\n/test [engine] – start a speed test now (engine: one of the box's, or all)\n/report [24h|7d|31d] – the SLA report of the period as an HTML file\n/sla – what the report's verdict means\n/vpn – the VPN server; /vpn add NAME adds a device\n/wifi, /adblock, /dyndns, /drivers – the state of Wi-Fi, the ad blocker, DynDNS, the drivers\n/tasks (/top, /ps) – the NMB services' state, memory and CPU time\n/kill [SERVICE] – restart an NMB service\n/backup – the stored settings backups; store one now\n/purge N – delete measured data older than N days\n/mode [auto|standalone|router] – the network mode; change it\n/heal, /audit, /repair NAME – self-heal: the state, a new check, restart a service or restore a settings file\n/lang – the language of this chat\n/help – this list\nTimes are UTC.",
+    "help": "{name}: commands\n/status – line state and the last test\n/ping – the probe targets' last minute\n/results – the last result of each speed engine\n/outages – the last outages\n/test [engine] – start a speed test now (engine: one of the box's, or all)\n/report [24h|7d|31d] – the SLA report of the period as an HTML file\n/sla – what the report's verdict means\n/diag (/ai, /llm) – the diagnostics as a Markdown file, masked\n/vpn – the VPN server; /vpn add NAME adds a device\n/wifi, /adblock, /dyndns, /drivers – the state of Wi-Fi, the ad blocker, DynDNS, the drivers\n/tasks (/top, /ps) – the NMB services' state, memory and CPU time\n/kill [SERVICE] – restart an NMB service\n/backup – the stored settings backups; store one now\n/purge N – delete measured data older than N days\n/mode [auto|standalone|router] – the network mode; change it\n/heal, /audit, /repair NAME – self-heal: the state, a new check, restart a service or restore a settings file\n/lang – the language of this chat\n/help – this list\nTimes are UTC.",
     "status_head": "{name}: status",
     "line_up": "Line: up",
     "line_down": "Line: down since {time}",
@@ -95,7 +95,6 @@
     "donate_text": "NetworkMeasureBox is free and open source. If it helps you, a donation keeps the work going. Send only the coin of the network shown, and check the address after pasting. The buttons below copy an address.",
     "donate_copy": "Copy",
     "sla_explain": "NMB's own evaluation\nThis evaluation is NMB's own, made from its measurements; it is not the decision of an authority.\n\n• The line fell below the set limits in this period.\n  availability under 99 %, packet loss over 2.5 %, or under 60 % of the speed tests reached the required speed\n• The line was degraded in this period.\n  availability under 99.8 %, packet loss over 0.5 %, or a throttled or blocked port\n• The line met the set limits in this period.\n  none of the above\n• There are not enough measurements in this period for an evaluation.\n\nThese thresholds are fixed in NMB and may differ from your contract. /report sends the report.",
-    "not_yet": "/{cmd} is not in this version of the box yet. /help lists what it can do.",
     "st.on": "on",
     "st.off": "off",
     "st.ok": "working",
@@ -191,10 +190,12 @@
     "why.no_cable": "no cable on the WAN port",
     "why.no_router": "no router and no internet on the WAN port",
     "why.pppoe_answers": "a PPPoE server answers and a login is saved",
-    "why.still_no_router": "still no router on the WAN port"
+    "why.still_no_router": "still no router on the WAN port",
+    "diag_caption": "{name}: diagnostics as Markdown (secrets, MAC addresses and personal values masked). Hand it to a person or an AI helper.",
+    "diag_failed": "The diagnostics could not be made or sent. Try again later, or open them on the web page."
   },
   "hu": {
-    "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/sla – mit jelent a jelentés értékelése\n/vpn – a VPN-szerver; /vpn add NÉV eszközt ad hozzá\n/wifi, /adblock, /dyndns, /drivers – a Wi-Fi, a reklámszűrő, a DynDNS és az illesztőprogramok állapota\n/tasks (/top, /ps) – az NMB-szolgáltatások állapota, memóriája és CPU-ideje\n/kill [SZOLGÁLTATÁS] – egy NMB-szolgáltatás újraindítása\n/backup – a tárolt beállításmentések; mentés most\n/purge N – az N napnál régebbi mérési adatok törlése\n/mode [auto|standalone|router] – a hálózati mód; módosítás\n/heal, /audit, /repair NÉV – önjavítás: állapot, új ellenőrzés, szolgáltatás újraindítása vagy beállításfájl visszaállítása\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
+    "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/sla – mit jelent a jelentés értékelése\n/diag (/ai, /llm) – a diagnosztika Markdown-fájlként, kitakarva\n/vpn – a VPN-szerver; /vpn add NÉV eszközt ad hozzá\n/wifi, /adblock, /dyndns, /drivers – a Wi-Fi, a reklámszűrő, a DynDNS és az illesztőprogramok állapota\n/tasks (/top, /ps) – az NMB-szolgáltatások állapota, memóriája és CPU-ideje\n/kill [SZOLGÁLTATÁS] – egy NMB-szolgáltatás újraindítása\n/backup – a tárolt beállításmentések; mentés most\n/purge N – az N napnál régebbi mérési adatok törlése\n/mode [auto|standalone|router] – a hálózati mód; módosítás\n/heal, /audit, /repair NÉV – önjavítás: állapot, új ellenőrzés, szolgáltatás újraindítása vagy beállításfájl visszaállítása\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
     "status_head": "{name}: állapot",
     "line_up": "Vonal: működik",
     "line_down": "Vonal: nem működik {time} óta",
@@ -289,7 +290,6 @@
     "donate_text": "A NetworkMeasureBox ingyenes és nyílt forráskódú. Ha hasznos neked, egy adomány segít folytatni a munkát. Csak az adott hálózat érméjét küldd, és beillesztés után ellenőrizd a címet. Az alábbi gombok kimásolják a címet.",
     "donate_copy": "Másolás",
     "sla_explain": "Az NMB saját értékelése\nEz az értékelés az NMB saját, a méréseiből készült értékelése; nem egy hatóság döntése.\n\n• A vonal ebben az időszakban a beállított határértékek alá esett.\n  99 % alatti rendelkezésre állás, 2,5 % feletti csomagvesztés, vagy a sebességmérések kevesebb mint 60 %-a érte el az elvárt sebességet\n• A vonal ebben az időszakban romlott minőségű volt.\n  99,8 % alatti rendelkezésre állás, 0,5 % feletti csomagvesztés, vagy lassított vagy blokkolt port\n• A vonal ebben az időszakban teljesítette a beállított határértékeket.\n  egyik sem áll fenn\n• Ebben az időszakban nincs elég mérés az értékeléshez.\n\nEzek a küszöbök az NMB-ben rögzítettek, és eltérhetnek a szerződésedtől. A /report elküldi a jelentést.",
-    "not_yet": "A /{cmd} parancs még nincs meg a doboz ezen változatában. A /help felsorolja, mit tud.",
     "st.on": "be",
     "st.off": "ki",
     "st.ok": "működik",
@@ -385,10 +385,12 @@
     "why.no_cable": "nincs kábel a WAN-porton",
     "why.no_router": "nincs router és nincs internet a WAN-porton",
     "why.pppoe_answers": "egy PPPoE-szerver válaszol, és van mentett belépés",
-    "why.still_no_router": "még mindig nincs router a WAN-porton"
+    "why.still_no_router": "még mindig nincs router a WAN-porton",
+    "diag_caption": "{name}: diagnosztika Markdown-fájlban (titkok, MAC-címek és személyes adatok kitakarva). Átadható egy szakembernek vagy MI-segédnek.",
+    "diag_failed": "A diagnosztikát nem sikerült elkészíteni vagy elküldeni. Próbáld újra később, vagy nyisd meg a weboldalon."
   },
   "de": {
-    "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/sla – was die Bewertung im Bericht bedeutet\n/vpn – der VPN-Server; /vpn add NAME fügt ein Gerät hinzu\n/wifi, /adblock, /dyndns, /drivers – Zustand von WLAN, Werbeblocker, DynDNS und Treibern\n/tasks (/top, /ps) – Zustand, Speicher und CPU-Zeit der NMB-Dienste\n/kill [DIENST] – einen NMB-Dienst neu starten\n/backup – die gespeicherten Einstellungs-Sicherungen; jetzt eine speichern\n/purge N – Messdaten älter als N Tage löschen\n/mode [auto|standalone|router] – der Netzwerkmodus; ändern\n/heal, /audit, /repair NAME – Selbstheilung: Zustand, neue Prüfung, Dienst neu starten oder Einstellungsdatei wiederherstellen\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
+    "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/sla – was die Bewertung im Bericht bedeutet\n/diag (/ai, /llm) – die Diagnose als Markdown-Datei, maskiert\n/vpn – der VPN-Server; /vpn add NAME fügt ein Gerät hinzu\n/wifi, /adblock, /dyndns, /drivers – Zustand von WLAN, Werbeblocker, DynDNS und Treibern\n/tasks (/top, /ps) – Zustand, Speicher und CPU-Zeit der NMB-Dienste\n/kill [DIENST] – einen NMB-Dienst neu starten\n/backup – die gespeicherten Einstellungs-Sicherungen; jetzt eine speichern\n/purge N – Messdaten älter als N Tage löschen\n/mode [auto|standalone|router] – der Netzwerkmodus; ändern\n/heal, /audit, /repair NAME – Selbstheilung: Zustand, neue Prüfung, Dienst neu starten oder Einstellungsdatei wiederherstellen\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
     "status_head": "{name}: Status",
     "line_up": "Leitung: verfügbar",
     "line_down": "Leitung: ausgefallen seit {time}",
@@ -483,7 +485,6 @@
     "donate_text": "NetworkMeasureBox ist kostenlos und quelloffen. Wenn es Ihnen hilft, hält eine Spende die Arbeit am Laufen. Senden Sie nur die Münze des angegebenen Netzwerks und prüfen Sie die Adresse nach dem Einfügen. Die Tasten unten kopieren eine Adresse.",
     "donate_copy": "Kopieren",
     "sla_explain": "Eigene Bewertung von NMB\nDiese Bewertung ist die eigene Bewertung von NMB auf Grundlage ihrer Messungen; sie ist keine Entscheidung einer Behörde.\n\n• Die Leitung lag in diesem Zeitraum unter den festgelegten Grenzwerten.\n  Verfügbarkeit unter 99 %, Paketverlust über 2,5 % oder weniger als 60 % der Tests erreichten die geforderte Geschwindigkeit\n• Die Leitung war in diesem Zeitraum beeinträchtigt.\n  Verfügbarkeit unter 99,8 %, Paketverlust über 0,5 % oder ein gedrosselter oder blockierter Port\n• Die Leitung hat in diesem Zeitraum die festgelegten Grenzwerte eingehalten.\n  nichts davon trifft zu\n• In diesem Zeitraum gibt es nicht genug Messungen für eine Bewertung.\n\nDiese Schwellenwerte sind in NMB festgelegt und können von Ihrem Vertrag abweichen. /report sendet den Bericht.",
-    "not_yet": "/{cmd} gibt es in dieser Version der Box noch nicht. /help zeigt, was sie kann.",
     "st.on": "an",
     "st.off": "aus",
     "st.ok": "funktioniert",
@@ -579,10 +580,12 @@
     "why.no_cable": "kein Kabel am WAN-Port",
     "why.no_router": "kein Router und kein Internet am WAN-Port",
     "why.pppoe_answers": "ein PPPoE-Server antwortet und ein Login ist gespeichert",
-    "why.still_no_router": "weiterhin kein Router am WAN-Port"
+    "why.still_no_router": "weiterhin kein Router am WAN-Port",
+    "diag_caption": "{name}: Diagnose als Markdown (Geheimnisse, MAC-Adressen und persönliche Werte maskiert). Für eine Fachperson oder einen KI-Helfer.",
+    "diag_failed": "Die Diagnose konnte nicht erstellt oder gesendet werden. Später erneut versuchen oder auf der Webseite öffnen."
   },
   "fr": {
-    "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/sla – ce que signifie l'évaluation du rapport\n/vpn – le serveur VPN ; /vpn add NOM ajoute un appareil\n/wifi, /adblock, /dyndns, /drivers – l'état du Wi-Fi, du bloqueur de publicités, de DynDNS et des pilotes\n/tasks (/top, /ps) – état, mémoire et temps CPU des services NMB\n/kill [SERVICE] – redémarrer un service NMB\n/backup – les sauvegardes des réglages stockées ; en stocker une maintenant\n/purge N – supprimer les mesures de plus de N jours\n/mode [auto|standalone|router] – le mode réseau ; le changer\n/heal, /audit, /repair NOM – auto-réparation : l'état, une nouvelle vérification, redémarrer un service ou restaurer un fichier de réglages\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
+    "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/sla – ce que signifie l'évaluation du rapport\n/diag (/ai, /llm) – le diagnostic en fichier Markdown, masqué\n/vpn – le serveur VPN ; /vpn add NOM ajoute un appareil\n/wifi, /adblock, /dyndns, /drivers – l'état du Wi-Fi, du bloqueur de publicités, de DynDNS et des pilotes\n/tasks (/top, /ps) – état, mémoire et temps CPU des services NMB\n/kill [SERVICE] – redémarrer un service NMB\n/backup – les sauvegardes des réglages stockées ; en stocker une maintenant\n/purge N – supprimer les mesures de plus de N jours\n/mode [auto|standalone|router] – le mode réseau ; le changer\n/heal, /audit, /repair NOM – auto-réparation : l'état, une nouvelle vérification, redémarrer un service ou restaurer un fichier de réglages\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
     "status_head": "{name} : état",
     "line_up": "Ligne : active",
     "line_down": "Ligne : coupée depuis {time}",
@@ -677,7 +680,6 @@
     "donate_text": "NetworkMeasureBox est gratuit et open source. S'il vous est utile, un don permet de poursuivre le travail. N'envoyez que la monnaie du réseau indiqué et vérifiez l'adresse après l'avoir collée. Les boutons ci-dessous copient une adresse.",
     "donate_copy": "Copier",
     "sla_explain": "Évaluation propre de NMB\nCette évaluation est celle de NMB, établie à partir de ses mesures ; ce n’est pas la décision d’une autorité.\n\n• La ligne est passée sous les limites définies pendant cette période.\n  disponibilité inférieure à 99 %, perte de paquets supérieure à 2,5 % ou moins de 60 % des tests ont atteint le débit requis\n• La ligne a été dégradée pendant cette période.\n  disponibilité inférieure à 99,8 %, perte de paquets supérieure à 0,5 % ou port bridé ou bloqué\n• La ligne a respecté les limites définies pendant cette période.\n  aucun de ces cas\n• Il n’y a pas assez de mesures pendant cette période pour une évaluation.\n\nCes seuils sont fixés dans NMB et peuvent différer de votre contrat. /report envoie le rapport.",
-    "not_yet": "/{cmd} n'existe pas encore dans cette version du boîtier. /help liste ce qu'il sait faire.",
     "st.on": "activé",
     "st.off": "désactivé",
     "st.ok": "fonctionne",
@@ -773,10 +775,12 @@
     "why.no_cable": "aucun câble sur le port WAN",
     "why.no_router": "ni routeur ni internet sur le port WAN",
     "why.pppoe_answers": "un serveur PPPoE répond et un identifiant est enregistré",
-    "why.still_no_router": "toujours aucun routeur sur le port WAN"
+    "why.still_no_router": "toujours aucun routeur sur le port WAN",
+    "diag_caption": "{name} : diagnostic en Markdown (secrets, adresses MAC et valeurs personnelles masqués). À remettre à une personne ou à un assistant IA.",
+    "diag_failed": "Le diagnostic n'a pas pu être créé ou envoyé. Réessayez plus tard ou ouvrez-le sur la page web."
   },
   "uk": {
-    "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/sla – що означає оцінка у звіті\n/vpn – сервер VPN; /vpn add ІМ'Я додає пристрій\n/wifi, /adblock, /dyndns, /drivers – стан Wi-Fi, блокувальника реклами, DynDNS і драйверів\n/tasks (/top, /ps) – стан, пам'ять і час CPU служб NMB\n/kill [СЛУЖБА] – перезапустити службу NMB\n/backup – збережені резервні копії налаштувань; зберегти зараз\n/purge N – видалити дані вимірювань, старші за N днів\n/mode [auto|standalone|router] – режим мережі; змінити\n/heal, /audit, /repair НАЗВА – самовідновлення: стан, нова перевірка, перезапуск служби або відновлення файлу налаштувань\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
+    "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/sla – що означає оцінка у звіті\n/diag (/ai, /llm) – діагностика як файл Markdown, з прихованими даними\n/vpn – сервер VPN; /vpn add ІМ'Я додає пристрій\n/wifi, /adblock, /dyndns, /drivers – стан Wi-Fi, блокувальника реклами, DynDNS і драйверів\n/tasks (/top, /ps) – стан, пам'ять і час CPU служб NMB\n/kill [СЛУЖБА] – перезапустити службу NMB\n/backup – збережені резервні копії налаштувань; зберегти зараз\n/purge N – видалити дані вимірювань, старші за N днів\n/mode [auto|standalone|router] – режим мережі; змінити\n/heal, /audit, /repair НАЗВА – самовідновлення: стан, нова перевірка, перезапуск служби або відновлення файлу налаштувань\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
     "status_head": "{name}: стан",
     "line_up": "Лінія: працює",
     "line_down": "Лінія: не працює з {time}",
@@ -871,7 +875,6 @@
     "donate_text": "NetworkMeasureBox безкоштовний і з відкритим кодом. Якщо він вам корисний, пожертва допоможе продовжувати роботу. Надсилайте лише монету вказаної мережі та перевірте адресу після вставлення. Кнопки нижче копіюють адресу.",
     "donate_copy": "Копіювати",
     "sla_explain": "Власна оцінка NMB\nЦя оцінка є власною оцінкою NMB на основі її вимірювань; це не рішення органу влади.\n\n• У цьому періоді лінія опускалася нижче встановлених меж.\n  доступність нижче 99 %, втрата пакетів понад 2,5 % або менше 60 % тестів досягли потрібної швидкості\n• У цьому періоді якість лінії була погіршена.\n  доступність нижче 99,8 %, втрата пакетів понад 0,5 % або обмежений чи заблокований порт\n• У цьому періоді лінія дотримувалася встановлених меж.\n  нічого з переліченого\n• У цьому періоді недостатньо вимірювань для оцінки.\n\nЦі пороги зафіксовані в NMB і можуть відрізнятися від вашого договору. /report надсилає звіт.",
-    "not_yet": "/{cmd} ще немає в цій версії пристрою. /help показує, що він уміє.",
     "st.on": "увімкнено",
     "st.off": "вимкнено",
     "st.ok": "працює",
@@ -967,10 +970,12 @@
     "why.no_cable": "немає кабелю в порту WAN",
     "why.no_router": "немає роутера та інтернету на порту WAN",
     "why.pppoe_answers": "відповідає PPPoE-сервер, і логін збережено",
-    "why.still_no_router": "досі немає роутера на порту WAN"
+    "why.still_no_router": "досі немає роутера на порту WAN",
+    "diag_caption": "{name}: діагностика у Markdown (секрети, MAC-адреси та особисті дані приховано). Передайте її фахівцеві або ШІ-помічнику.",
+    "diag_failed": "Не вдалося створити або надіслати діагностику. Спробуйте пізніше або відкрийте її на вебсторінці."
   },
   "es": {
-    "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/sla – qué significa la evaluación del informe\n/vpn – el servidor VPN; /vpn add NOMBRE añade un dispositivo\n/wifi, /adblock, /dyndns, /drivers – el estado del Wi-Fi, el bloqueador de anuncios, DynDNS y los controladores\n/tasks (/top, /ps) – estado, memoria y tiempo de CPU de los servicios NMB\n/kill [SERVICIO] – reiniciar un servicio NMB\n/backup – las copias de la configuración guardadas; guardar una ahora\n/purge N – borrar las mediciones de más de N días\n/mode [auto|standalone|router] – el modo de red; cambiarlo\n/heal, /audit, /repair NOMBRE – autorreparación: el estado, una nueva comprobación, reiniciar un servicio o restaurar un archivo de ajustes\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
+    "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/sla – qué significa la evaluación del informe\n/diag (/ai, /llm) – el diagnóstico como archivo Markdown, oculto\n/vpn – el servidor VPN; /vpn add NOMBRE añade un dispositivo\n/wifi, /adblock, /dyndns, /drivers – el estado del Wi-Fi, el bloqueador de anuncios, DynDNS y los controladores\n/tasks (/top, /ps) – estado, memoria y tiempo de CPU de los servicios NMB\n/kill [SERVICIO] – reiniciar un servicio NMB\n/backup – las copias de la configuración guardadas; guardar una ahora\n/purge N – borrar las mediciones de más de N días\n/mode [auto|standalone|router] – el modo de red; cambiarlo\n/heal, /audit, /repair NOMBRE – autorreparación: el estado, una nueva comprobación, reiniciar un servicio o restaurar un archivo de ajustes\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
     "status_head": "{name}: estado",
     "line_up": "Línea: activa",
     "line_down": "Línea: caída desde {time}",
@@ -1065,7 +1070,6 @@
     "donate_text": "NetworkMeasureBox es gratuito y de código abierto. Si le resulta útil, una donación ayuda a continuar el trabajo. Envíe solo la moneda de la red indicada y compruebe la dirección después de pegarla. Los botones de abajo copian una dirección.",
     "donate_copy": "Copiar",
     "sla_explain": "Evaluación propia de NMB\nEsta evaluación es propia de NMB, basada en sus mediciones; no es la decisión de una autoridad.\n\n• La línea quedó por debajo de los límites establecidos en este período.\n  disponibilidad inferior al 99 %, pérdida de paquetes superior al 2,5 % o menos del 60 % de las pruebas alcanzó la velocidad exigida\n• La línea estuvo degradada en este período.\n  disponibilidad inferior al 99,8 %, pérdida de paquetes superior al 0,5 % o un puerto limitado o bloqueado\n• La línea cumplió los límites establecidos en este período.\n  nada de lo anterior\n• No hay suficientes mediciones en este período para una evaluación.\n\nEstos umbrales están fijados en NMB y pueden diferir de su contrato. /report envía el informe.",
-    "not_yet": "/{cmd} aún no está en esta versión del equipo. /help muestra lo que puede hacer.",
     "st.on": "activado",
     "st.off": "desactivado",
     "st.ok": "funciona",
@@ -1161,10 +1165,12 @@
     "why.no_cable": "no hay cable en el puerto WAN",
     "why.no_router": "no hay router ni internet en el puerto WAN",
     "why.pppoe_answers": "un servidor PPPoE responde y hay un acceso guardado",
-    "why.still_no_router": "sigue sin haber router en el puerto WAN"
+    "why.still_no_router": "sigue sin haber router en el puerto WAN",
+    "diag_caption": "{name}: diagnóstico en Markdown (secretos, direcciones MAC y datos personales ocultos). Para una persona o un asistente de IA.",
+    "diag_failed": "No se pudo crear ni enviar el diagnóstico. Inténtalo más tarde o ábrelo en la página web."
   },
   "it": {
-    "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/sla – cosa significa la valutazione del report\n/vpn – il server VPN; /vpn add NOME aggiunge un dispositivo\n/wifi, /adblock, /dyndns, /drivers – lo stato di Wi-Fi, blocco pubblicità, DynDNS e driver\n/tasks (/top, /ps) – stato, memoria e tempo CPU dei servizi NMB\n/kill [SERVIZIO] – riavviare un servizio NMB\n/backup – i backup delle impostazioni salvati; salvarne uno ora\n/purge N – eliminare le misure più vecchie di N giorni\n/mode [auto|standalone|router] – la modalità di rete; cambiarla\n/heal, /audit, /repair NOME – autoriparazione: lo stato, un nuovo controllo, riavviare un servizio o ripristinare un file di impostazioni\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
+    "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/sla – cosa significa la valutazione del report\n/diag (/ai, /llm) – la diagnostica come file Markdown, oscurata\n/vpn – il server VPN; /vpn add NOME aggiunge un dispositivo\n/wifi, /adblock, /dyndns, /drivers – lo stato di Wi-Fi, blocco pubblicità, DynDNS e driver\n/tasks (/top, /ps) – stato, memoria e tempo CPU dei servizi NMB\n/kill [SERVIZIO] – riavviare un servizio NMB\n/backup – i backup delle impostazioni salvati; salvarne uno ora\n/purge N – eliminare le misure più vecchie di N giorni\n/mode [auto|standalone|router] – la modalità di rete; cambiarla\n/heal, /audit, /repair NOME – autoriparazione: lo stato, un nuovo controllo, riavviare un servizio o ripristinare un file di impostazioni\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
     "status_head": "{name}: stato",
     "line_up": "Linea: attiva",
     "line_down": "Linea: interrotta dalle {time}",
@@ -1259,7 +1265,6 @@
     "donate_text": "NetworkMeasureBox è gratuito e open source. Se ti è utile, una donazione aiuta a portare avanti il lavoro. Invia solo la moneta della rete indicata e controlla l'indirizzo dopo averlo incollato. I pulsanti qui sotto copiano un indirizzo.",
     "donate_copy": "Copia",
     "sla_explain": "Valutazione propria di NMB\nQuesta valutazione è propria di NMB, basata sulle sue misurazioni; non è la decisione di un'autorità.\n\n• Nel periodo la linea è scesa sotto i limiti impostati.\n  disponibilità sotto il 99 %, perdita di pacchetti oltre il 2,5 % o meno del 60 % dei test ha raggiunto la velocità richiesta\n• Nel periodo la linea è stata degradata.\n  disponibilità sotto il 99,8 %, perdita di pacchetti oltre lo 0,5 % o una porta rallentata o bloccata\n• Nel periodo la linea ha rispettato i limiti impostati.\n  nessuno dei casi precedenti\n• Non ci sono abbastanza misurazioni in questo periodo per una valutazione.\n\nQueste soglie sono fisse in NMB e possono differire dal tuo contratto. /report invia il report.",
-    "not_yet": "/{cmd} non c'è ancora in questa versione del box. /help elenca cosa sa fare.",
     "st.on": "attivo",
     "st.off": "spento",
     "st.ok": "funziona",
@@ -1355,10 +1360,12 @@
     "why.no_cable": "nessun cavo sulla porta WAN",
     "why.no_router": "nessun router e nessun internet sulla porta WAN",
     "why.pppoe_answers": "un server PPPoE risponde e un login è salvato",
-    "why.still_no_router": "ancora nessun router sulla porta WAN"
+    "why.still_no_router": "ancora nessun router sulla porta WAN",
+    "diag_caption": "{name}: diagnostica in Markdown (segreti, indirizzi MAC e dati personali oscurati). Da dare a una persona o a un assistente IA.",
+    "diag_failed": "Non è stato possibile creare o inviare la diagnostica. Riprova più tardi o aprila nella pagina web."
   },
   "pt": {
-    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/sla – o que significa a avaliação do relatório\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/wifi, /adblock, /dyndns, /drivers – o estado do Wi-Fi, do bloqueador de anúncios, do DynDNS e dos controladores\n/tasks (/top, /ps) – estado, memória e tempo de CPU dos serviços NMB\n/kill [SERVIÇO] – reiniciar um serviço NMB\n/backup – as cópias de segurança das definições guardadas; guardar uma agora\n/purge N – apagar as medições com mais de N dias\n/mode [auto|standalone|router] – o modo de rede; alterá-lo\n/heal, /audit, /repair NOME – autorreparação: o estado, uma nova verificação, reiniciar um serviço ou repor um ficheiro de definições\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
+    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/sla – o que significa a avaliação do relatório\n/diag (/ai, /llm) – o diagnóstico em ficheiro Markdown, ocultado\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/wifi, /adblock, /dyndns, /drivers – o estado do Wi-Fi, do bloqueador de anúncios, do DynDNS e dos controladores\n/tasks (/top, /ps) – estado, memória e tempo de CPU dos serviços NMB\n/kill [SERVIÇO] – reiniciar um serviço NMB\n/backup – as cópias de segurança das definições guardadas; guardar uma agora\n/purge N – apagar as medições com mais de N dias\n/mode [auto|standalone|router] – o modo de rede; alterá-lo\n/heal, /audit, /repair NOME – autorreparação: o estado, uma nova verificação, reiniciar um serviço ou repor um ficheiro de definições\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
     "status_head": "{name}: estado",
     "line_up": "Linha: ativa",
     "line_down": "Linha: em falha desde {time}",
@@ -1453,7 +1460,6 @@
     "donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se lhe for útil, um donativo ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e verifique o endereço depois de o colar. Os botões abaixo copiam um endereço.",
     "donate_copy": "Copiar",
     "sla_explain": "Avaliação própria do NMB\nEsta avaliação é própria do NMB, feita a partir das suas medições; não é a decisão de uma autoridade.\n\n• A linha ficou abaixo dos limites definidos neste período.\n  disponibilidade abaixo de 99 %, perda de pacotes acima de 2,5 % ou menos de 60 % dos testes atingiu a velocidade exigida\n• A linha esteve degradada neste período.\n  disponibilidade abaixo de 99,8 %, perda de pacotes acima de 0,5 % ou uma porta limitada ou bloqueada\n• A linha cumpriu os limites definidos neste período.\n  nenhuma das situações acima\n• Não há medições suficientes neste período para uma avaliação.\n\nEstes limiares estão fixados no NMB e podem ser diferentes do seu contrato. /report envia o relatório.",
-    "not_yet": "/{cmd} ainda não existe nesta versão da caixa. /help indica o que ela faz.",
     "st.on": "ligado",
     "st.off": "desligado",
     "st.ok": "a funcionar",
@@ -1549,10 +1555,12 @@
     "why.no_cable": "sem cabo na porta WAN",
     "why.no_router": "sem router e sem internet na porta WAN",
     "why.pppoe_answers": "um servidor PPPoE responde e há um login guardado",
-    "why.still_no_router": "continua sem router na porta WAN"
+    "why.still_no_router": "continua sem router na porta WAN",
+    "diag_caption": "{name}: diagnóstico em Markdown (segredos, endereços MAC e dados pessoais ocultados). Para uma pessoa ou um assistente de IA.",
+    "diag_failed": "Não foi possível criar ou enviar o diagnóstico. Tente mais tarde ou abra-o na página web."
   },
   "pt_br": {
-    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/sla – o que significa a avaliação do relatório\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/wifi, /adblock, /dyndns, /drivers – o estado do Wi-Fi, do bloqueador de anúncios, do DynDNS e dos drivers\n/tasks (/top, /ps) – estado, memória e tempo de CPU dos serviços NMB\n/kill [SERVIÇO] – reiniciar um serviço NMB\n/backup – os backups das configurações salvos; salvar um agora\n/purge N – apagar as medições com mais de N dias\n/mode [auto|standalone|router] – o modo de rede; alterá-lo\n/heal, /audit, /repair NOME – autorreparo: o estado, uma nova verificação, reiniciar um serviço ou restaurar um arquivo de configurações\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
+    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/sla – o que significa a avaliação do relatório\n/diag (/ai, /llm) – o diagnóstico em arquivo Markdown, ocultado\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/wifi, /adblock, /dyndns, /drivers – o estado do Wi-Fi, do bloqueador de anúncios, do DynDNS e dos drivers\n/tasks (/top, /ps) – estado, memória e tempo de CPU dos serviços NMB\n/kill [SERVIÇO] – reiniciar um serviço NMB\n/backup – os backups das configurações salvos; salvar um agora\n/purge N – apagar as medições com mais de N dias\n/mode [auto|standalone|router] – o modo de rede; alterá-lo\n/heal, /audit, /repair NOME – autorreparo: o estado, uma nova verificação, reiniciar um serviço ou restaurar um arquivo de configurações\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
     "status_head": "{name}: status",
     "line_up": "Linha: ativa",
     "line_down": "Linha: fora do ar desde {time}",
@@ -1647,7 +1655,6 @@
     "donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se ele for útil para você, uma doação ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e confira o endereço depois de colar. Os botões abaixo copiam um endereço.",
     "donate_copy": "Copiar",
     "sla_explain": "Avaliação própria do NMB\nEsta avaliação é própria do NMB, feita a partir de suas medições; não é a decisão de uma autoridade.\n\n• A linha ficou abaixo dos limites definidos neste período.\n  disponibilidade abaixo de 99 %, perda de pacotes acima de 2,5 % ou menos de 60 % dos testes atingiu a velocidade exigida\n• A linha esteve degradada neste período.\n  disponibilidade abaixo de 99,8 %, perda de pacotes acima de 0,5 % ou uma porta limitada ou bloqueada\n• A linha cumpriu os limites definidos neste período.\n  nenhuma das situações acima\n• Não há medições suficientes neste período para uma avaliação.\n\nEsses limites são fixos no NMB e podem ser diferentes do seu contrato. /report envia o relatório.",
-    "not_yet": "/{cmd} ainda não existe nesta versão do aparelho. /help mostra o que ele faz.",
     "st.on": "ligado",
     "st.off": "desligado",
     "st.ok": "funcionando",
@@ -1743,10 +1750,12 @@
     "why.no_cable": "sem cabo na porta WAN",
     "why.no_router": "sem roteador e sem internet na porta WAN",
     "why.pppoe_answers": "um servidor PPPoE responde e há um login salvo",
-    "why.still_no_router": "continua sem roteador na porta WAN"
+    "why.still_no_router": "continua sem roteador na porta WAN",
+    "diag_caption": "{name}: diagnóstico em Markdown (segredos, endereços MAC e dados pessoais ocultados). Para uma pessoa ou um assistente de IA.",
+    "diag_failed": "Não foi possível criar ou enviar o diagnóstico. Tente mais tarde ou abra-o na página da web."
   },
   "ro": {
-    "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/sla – ce înseamnă evaluarea din raport\n/vpn – serverul VPN; /vpn add NUME adaugă un dispozitiv\n/wifi, /adblock, /dyndns, /drivers – starea Wi-Fi, a blocării reclamelor, DynDNS și a driverelor\n/tasks (/top, /ps) – starea, memoria și timpul CPU ale serviciilor NMB\n/kill [SERVICIU] – repornește un serviciu NMB\n/backup – copiile de siguranță ale setărilor stocate; stochează una acum\n/purge N – șterge datele măsurate mai vechi de N zile\n/mode [auto|standalone|router] – modul de rețea; schimbă-l\n/heal, /audit, /repair NUME – autoreparare: starea, o nouă verificare, repornirea unui serviciu sau restaurarea unui fișier de setări\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
+    "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/sla – ce înseamnă evaluarea din raport\n/diag (/ai, /llm) – diagnoza ca fișier Markdown, mascată\n/vpn – serverul VPN; /vpn add NUME adaugă un dispozitiv\n/wifi, /adblock, /dyndns, /drivers – starea Wi-Fi, a blocării reclamelor, DynDNS și a driverelor\n/tasks (/top, /ps) – starea, memoria și timpul CPU ale serviciilor NMB\n/kill [SERVICIU] – repornește un serviciu NMB\n/backup – copiile de siguranță ale setărilor stocate; stochează una acum\n/purge N – șterge datele măsurate mai vechi de N zile\n/mode [auto|standalone|router] – modul de rețea; schimbă-l\n/heal, /audit, /repair NUME – autoreparare: starea, o nouă verificare, repornirea unui serviciu sau restaurarea unui fișier de setări\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
     "status_head": "{name}: stare",
     "line_up": "Linie: funcțională",
     "line_down": "Linie: căzută din {time}",
@@ -1841,7 +1850,6 @@
     "donate_text": "NetworkMeasureBox este gratuit și open source. Dacă îți este util, o donație ajută la continuarea muncii. Trimite doar moneda rețelei afișate și verifică adresa după lipire. Butoanele de mai jos copiază o adresă.",
     "donate_copy": "Copiază",
     "sla_explain": "Evaluarea proprie a NMB\nAceastă evaluare este a NMB, realizată din măsurătorile sale; nu este decizia unei autorități.\n\n• Linia a coborât sub limitele setate în această perioadă.\n  disponibilitate sub 99 %, pierdere de pachete peste 2,5 % sau sub 60 % din teste au atins viteza cerută\n• Linia a fost degradată în această perioadă.\n  disponibilitate sub 99,8 %, pierdere de pachete peste 0,5 % sau un port limitat ori blocat\n• Linia a respectat limitele setate în această perioadă.\n  niciuna dintre situațiile de mai sus\n• Nu există suficiente măsurători în această perioadă pentru o evaluare.\n\nAceste praguri sunt fixe în NMB și pot diferi de contractul tău. /report trimite raportul.",
-    "not_yet": "/{cmd} nu există încă în această versiune a dispozitivului. /help arată ce poate face.",
     "st.on": "pornit",
     "st.off": "oprit",
     "st.ok": "funcționează",
@@ -1937,10 +1945,12 @@
     "why.no_cable": "niciun cablu în portul WAN",
     "why.no_router": "niciun router și niciun internet pe portul WAN",
     "why.pppoe_answers": "un server PPPoE răspunde și un login este salvat",
-    "why.still_no_router": "tot niciun router pe portul WAN"
+    "why.still_no_router": "tot niciun router pe portul WAN",
+    "diag_caption": "{name}: diagnoza în Markdown (secretele, adresele MAC și datele personale sunt mascate). Pentru o persoană sau un asistent IA.",
+    "diag_failed": "Diagnoza nu a putut fi creată sau trimisă. Încercați mai târziu sau deschideți-o pe pagina web."
   },
   "zh": {
-    "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/sla – 报告中评估的含义\n/vpn – VPN 服务器；/vpn add 名称 添加设备\n/wifi、/adblock、/dyndns、/drivers – Wi-Fi、广告拦截、DynDNS 和驱动的状态\n/tasks（/top、/ps）– NMB 服务的状态、内存和 CPU 时间\n/kill [服务] – 重启一个 NMB 服务\n/backup – 已存储的设置备份；立即存储一份\n/purge N – 删除超过 N 天的测量数据\n/mode [auto|standalone|router] – 网络模式；更改\n/heal、/audit、/repair 名称 – 自我修复：状态、重新检查、重启服务或恢复设置文件\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
+    "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/sla – 报告中评估的含义\n/diag (/ai, /llm) – 诊断信息的 Markdown 文件（已遮盖）\n/vpn – VPN 服务器；/vpn add 名称 添加设备\n/wifi、/adblock、/dyndns、/drivers – Wi-Fi、广告拦截、DynDNS 和驱动的状态\n/tasks（/top、/ps）– NMB 服务的状态、内存和 CPU 时间\n/kill [服务] – 重启一个 NMB 服务\n/backup – 已存储的设置备份；立即存储一份\n/purge N – 删除超过 N 天的测量数据\n/mode [auto|standalone|router] – 网络模式；更改\n/heal、/audit、/repair 名称 – 自我修复：状态、重新检查、重启服务或恢复设置文件\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
     "status_head": "{name}：状态",
     "line_up": "线路：正常",
     "line_down": "线路：自 {time} 起中断",
@@ -2035,7 +2045,6 @@
     "donate_text": "NetworkMeasureBox 免费且开源。如果它对您有帮助，捐赠可以让工作继续下去。请只发送所示网络的币种，并在粘贴后核对地址。点按下方按钮即可复制地址。",
     "donate_copy": "复制",
     "sla_explain": "NMB 自己的评估\n此评估是 NMB 根据自身测量作出的，并非主管机构的决定。\n\n• 该期间线路低于设定的限值。\n  可用性低于 99 %、丢包高于 2.5 %，或达到要求速度的测速不足 60 %\n• 该期间线路质量下降。\n  可用性低于 99.8 %、丢包高于 0.5 %，或有端口被限速或封锁\n• 该期间线路满足设定的限值。\n  以上情况都没有\n• 该期间测量数据不足，无法评估。\n\n这些阈值在 NMB 中是固定的，可能与您的合同不同。/report 发送报告。",
-    "not_yet": "此版本的设备尚无 /{cmd}。/help 列出它能做的事。",
     "st.on": "开启",
     "st.off": "关闭",
     "st.ok": "正常",
@@ -2131,6 +2140,8 @@
     "why.no_cable": "WAN 口未接网线",
     "why.no_router": "WAN 口既无路由器也无互联网",
     "why.pppoe_answers": "PPPoE 服务器有应答且已保存登录信息",
-    "why.still_no_router": "WAN 口仍无路由器"
+    "why.still_no_router": "WAN 口仍无路由器",
+    "diag_caption": "{name}：Markdown 格式的诊断信息（已遮盖密钥、MAC 地址和个人信息），可交给技术人员或 AI 助手。",
+    "diag_failed": "无法生成或发送诊断信息。请稍后再试，或在网页上打开。"
   }
 }

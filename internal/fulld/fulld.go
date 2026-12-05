@@ -16,13 +16,14 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"nmb/internal/obs/log"
-	"nmb/internal/obs/svclog"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
+
+	"nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/schema"
@@ -35,6 +36,7 @@ import (
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/upnpwan"
 	"nmb/internal/web/gui"
 	"nmb/internal/web/lite"
 	"nmb/internal/web/login"
@@ -99,6 +101,8 @@ type Places struct {
 	log *svclog.Svc
 	fo  *ooklaFO    // the Ookla failover state (OOKLA-FAILOVER); nil: none
 	dyn *dyndnsLive // the running DynDNS updater, for the bot's dyndns.status (BOTP); nil: none
+	md  *diagLive   // the diagnostics Markdown of the web area, for the bot's /diag (GAPS-4)
+	rl  *remoteLive // the remote log sink and maintenance mode (AUDIT-2); nil: none; nil: none
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
@@ -204,6 +208,8 @@ func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 	}
 	p.fo = newFailover(p.stateOpener(), lg) // the Ookla failover (OOKLA-FAILOVER), shared by the runner and the page
 	p.dyn = &dyndnsLive{}                   // shared by the DynDNS area and the bot's summary (BOTP)
+	p.md = &diagLive{}                      // shared by the diagnostics area and the bot's /diag (GAPS-4)
+	p.rl = &remoteLive{}                    // started by the collector area, used by the maintenance area (AUDIT-2)
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
 		Folder:          p.Folder(),
@@ -305,9 +311,11 @@ func (p Places) Speed() routerd.SpeedDeps {
 	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}, p.fo)
 	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
 	run.General.Uplink, run.General.PinDial = p.newUplinkConf().choose, pinDial                      // package G5c
-	if best := p.bestPicker(); best != nil {
+	if best := p.bestPicker(clock.New(nil, nil)); best != nil {                                      // the composition root's real clock, as Web's
 		run.General.Best = best // package MISCGAPS a
 	}
+	wan := &upnpwan.Reader{Clock: clock.New(nil, nil), Route: readProcRoute} // package GAPS-4: the gateway's WAN counters
+	run.General.WAN = wan.Bytes
 	return routerd.SpeedDeps{
 		Enabled: true,
 		// root's file with the web page's override over it (S-02d's settings area, S-02w)
@@ -411,7 +419,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	}
 	d.Login = gl
 	g := p.newGeneralWeb(gl)
-	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk), p.maintArea(clk), p.storageArea(clk), p.componentsArea(clk)) // packages P-02, BOXINFO, P-09s, G6, COMP
+	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk), p.maintArea(clk), p.storageArea(clk), p.componentsArea(clk), p.driversArea()) // packages P-02, BOXINFO, P-09s, G6, COMP, GAPS-4
 	if links != nil {
 		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), landevArea(netdDial, clk), adblockArea(clk), iperfArea(clk), p.iperfPublicArea(), wgArea(clk), ovpnArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), floodArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk), p.botWebArea(clk), p.termsArea(clk), captureArea(clk), p.ooniArea(clk), p.crashArea(clk))
 	}

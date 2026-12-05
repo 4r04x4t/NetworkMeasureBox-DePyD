@@ -117,7 +117,7 @@ C
 	if [ "$role" = ap ]; then test='^TestHarnessAP$' apside=$sta sta=""; fi
 	systemd-run --quiet --wait --pipe --collect --unit=nmb-wifi-harness-sta \
 		-p NetworkNamespacePath="/run/netns/$NS_STA" "${p[@]}" \
-		--setenv=NMB_WIFI_HARNESS="$sta" --setenv=NMB_WIFI_HARNESS_AP="$apside" --setenv=NMB_WIFI_BIN="$bin" --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
+		--setenv=NMB_TESTBED_TIERS=harness --setenv=NMB_WIFI_HARNESS="$sta" --setenv=NMB_WIFI_HARNESS_AP="$apside" --setenv=NMB_WIFI_BIN="$bin" --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
 		"$RUN/wifi.test" -test.run "$test" -test.v -test.count=1 || rc=$?
 	echo "--- other side's log (tail)"
 	tail -5 "$RUN/ap.log"

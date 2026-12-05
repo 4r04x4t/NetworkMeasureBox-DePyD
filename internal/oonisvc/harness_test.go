@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/testbed/tier"
+
 	"nmb/internal/clock"
 	"nmb/internal/ooni"
 )
@@ -20,9 +22,8 @@ import (
 // the open file (no upload: -n) and its report is read by nmbd's strict parser. Skipped outside
 // the harness (it reaches the network).
 func TestHarnessUnit(t *testing.T) {
-	if os.Getenv("NMB_UNIT_HARNESS") == "" {
-		t.Skip("only under tools/unit-harness.sh")
-	}
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_UNIT_HARNESS") // tools/unit-harness.sh
 	a, ok := ooni.AssetFor(runtime.GOARCH, goarm())
 	if !ok {
 		t.Fatalf("no program for %s", runtime.GOARCH)

@@ -164,7 +164,7 @@ func labelOK(l string) bool {
 func (t Target) Address() string { return net.JoinHostPort(t.Host, strconv.Itoa(t.Port)) }
 
 // Encrypted reports whether the transport protects the lines (status encrypted; F-04c 3.8.3).
-func (t Target) Encrypted() bool { return t.Kind == KindTLS }
+func (t Target) Encrypted() bool { return t.Kind == KindTLS || t.Kind == KindCollector }
 
 // Plain reports whether the transport is plain syslog (no confidentiality, RFC 5426, RFC 6587).
 func (t Target) Plain() bool { return t.Kind == KindUDP || t.Kind == KindTCP }

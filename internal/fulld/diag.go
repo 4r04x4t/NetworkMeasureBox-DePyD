@@ -6,6 +6,7 @@ import (
 	"context"
 	"slices"
 
+	"nmb/internal/clock"
 	"nmb/internal/config/ini"
 	"nmb/internal/config/schema"
 	"nmb/internal/redact"
@@ -69,8 +70,8 @@ func settingsValues(text string, keys *schema.Table) diagSettings {
 }
 
 // servicesDiag is each service's state, as the "This box" card checks it.
-func (p Places) servicesDiag() func(context.Context) any {
-	checks := p.productServices()
+func (p Places) servicesDiag(clk clock.Clock) func(context.Context) any {
+	checks := p.productServices(clk)
 	return func(ctx context.Context) any {
 		out := make(map[string]string, len(checks))
 		for _, c := range checks {

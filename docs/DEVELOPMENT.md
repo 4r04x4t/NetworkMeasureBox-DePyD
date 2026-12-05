@@ -85,10 +85,11 @@ note (`tools/lib.sh`, `nmb_testbed_knobs`), so a profile line cannot change what
 
 | Variable | Set by | Meaning |
 | :--- | :--- | :--- |
-| `NMB_TESTBED_TIERS` | the gate: `unit` for runs A-G and fuzzing, `netns` for runs N-box, N and N-arm | the tiers a test may run in (`tier.Need`); a comma list of `unit`, `netns`, `guest`; unset means `unit`, a bad value fails the test |
+| `NMB_TESTBED_TIERS` | the gate: `unit` for runs A-G and fuzzing, `netns` for runs N-box, N and N-arm; the root harness scripts (`tools/*-harness.sh`) `harness` | the tiers a test may run in (`tier.Need`); a comma list of `unit`, `netns`, `guest`, `harness`; unset means `unit`, a bad value fails the test. A `tier.Harness` test reads the script's values with `tier.Require(t, "NMB_...")`, which fails the test outside a harness run or when the value is unset; a test run by hand (`NMB_WIFI_LIVE`, `NMB_NL80211_LIVE`, `NMB_WRITE_TSV`) sets `NMB_TESTBED_TIERS=harness` too |
 | `NMB_TESTBED_ON_BOX` | P-02's sandboxed test run on the box; the PC gate's run N-box | `1` or unset: box mode, only tests marked `tier.Feature("box")` run, and no link kind is made whose kernel module is not loaded; together with `NMB_TESTBED_ALLOW_MODULE_LOAD=1` the bed refuses to start |
 | `NMB_TESTBED_ALLOW_MODULE_LOAD` | the PC gate's runs N and N-arm only | `1` or unset: the namespace tier may make link kinds whose modules the kernel then loads (see the side effect below) |
 | `NMB_TESTBED_ARM_PROBES` | the PC gate's run N-arm only | a comma list of absolute paths of the ARM builds of `internal/testbed/netns/armprobe` (arm64, arm v7) that `TestArmBinaryInHostMadeNamespace` starts inside a node; unset, that test is not run (`knob-unset`) |
+| `NMB_GATE_HOST_RUN` | the developer, for `tools/test.sh` on a host that must stay unchanged | `1` or unset: run N and N-box also accept `host-tool-missing` (no `/usr/bin/iperf3`, no `/dev/ppp` node, `NMB_OPENVPN_BIN` unset); every accepted not-run is printed as `ACCEPTED NOT-RUN` and counted. Unset (the full gate), `host-tool-missing` is a finding |
 | `NMB_TESTBED_NETNS`, `NMB_TESTBED_NETNS_ROLE`, `NMB_TESTBED_ROLE`, `NMB_TESTBED_POINTS` | the test bed itself, for the processes it starts | markers between a test and its re-executed children; never set by hand (the bed's own checks refuse a marker without the namespaces it claims) |
 
 The gate refuses to run as root (fault KF-0001), and refuses `GOSUMDB=off`, `GONOSUMDB`, `GONOSUMCHECK`,
@@ -126,7 +127,8 @@ fails it on leftovers too.
   5.10 point 1); the list of each package is what `tools/hermeticcheck -list-tier netns` finds in the source. The
   stream goes through `tools/tierreport check`, which fails the run when a test ran without its `NMB-TIER netns`
   line, a listed test has no result, or a test did not run for a reason the run does not accept (`-allow-notrun`:
-  run N accepts only `knob-unset`, run N-box only `not-a-box-test` and `module-not-loaded`, run N-arm none; on
+  run N accepts only `knob-unset`, run N-box only `not-a-box-test` and `module-not-loaded`, run N-arm none, and
+  runs N and N-box also `host-tool-missing` with `NMB_GATE_HOST_RUN=1`; accepted ones are listed and counted; on
   this PC the tier has what it needs, so any other not-run is a fault of the code), and writes `testbed.tsv`. A
   test passes only when its bed printed that it ran the test's function, and a subtest that ended not run makes
   its test not run. `tools/tierreport` stands in for

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"nmb/internal/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ const (
 	WantName   = "want"
 	TokenName  = "token"
 	StateDir   = "/var/lib/nmb-botact" // the helper's StateDirectory (0755): results 0644
-	secretPath = "/etc/nmb/bot-secret"
+	secretPath = "/etc/nmb/bot-secret" // #nosec G101 -- the secret file's path, not the secret
 	botProg    = "/usr/bin/nmb-bot"
 	systemctl  = "/usr/bin/systemctl"
 	journalctl = "/usr/bin/journalctl"
@@ -51,17 +52,19 @@ type Machine struct {
 	Exec func(stdin []byte, prog string, args ...string) ([]byte, error)
 	// Dir is nmbd's request folder; "" is WantDir.
 	Dir string
+	// Clock bounds each real program run.
+	Clock clock.Clock
 }
 
 func (m Machine) exec(stdin []byte, prog string, args ...string) ([]byte, error) {
 	if m.Exec != nil {
 		return m.Exec(stdin, prog, args...)
 	}
-	return run(stdin, prog, args...)
+	return m.run(stdin, prog, args...)
 }
 
-func run(stdin []byte, prog string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+func (m Machine) run(stdin []byte, prog string, args ...string) ([]byte, error) {
+	ctx, cancel := m.Clock.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed absolute programs, fixed arguments
 	cmd.Env, cmd.Dir = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}, "/"
@@ -102,9 +105,13 @@ func (m Machine) show(prop string) string {
 	return clean(strings.TrimSpace(string(b)), 32)
 }
 
-// Start, Stop and Restart act on nmb-bot.service only.
-func (m Machine) Start() error   { return m.ctl("start") }
-func (m Machine) Stop() error    { return m.ctl("stop") }
+// Start starts nmb-bot.service (and nothing else).
+func (m Machine) Start() error { return m.ctl("start") }
+
+// Stop stops nmb-bot.service (and nothing else).
+func (m Machine) Stop() error { return m.ctl("stop") }
+
+// Restart restarts nmb-bot.service (and nothing else).
 func (m Machine) Restart() error { return m.ctl("restart") }
 
 func (m Machine) ctl(verb string) error {

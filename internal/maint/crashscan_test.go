@@ -112,3 +112,20 @@ func FuzzLastCrash(f *testing.F) {
 		}
 	})
 }
+
+// GAPS-LAST: a scan that cannot take the lock reads no journal (the other scan holds the
+// cursors); with the lock it reads and gives the lock back.
+func TestCrashScanLock(t *testing.T) {
+	f := &fakeCrash{logs: map[string]string{"nmb-netd.service": netdPanic}, written: map[string][]byte{}}
+	c := &CrashScanner{Sys: f, Scrub: func(b []byte) []byte { return b }, Lock: func() (func(), error) { return nil, errors.New("busy") }}
+	c.Run()
+	if len(f.asked) != 0 || len(f.written) != 0 {
+		t.Fatalf("read without the lock: %v", f.asked)
+	}
+	held := false
+	c.Lock = func() (func(), error) { held = true; return func() { held = false }, nil }
+	c.Run()
+	if len(f.written) != 1 || held {
+		t.Fatalf("written %d, lock held after the run %v", len(f.written), held)
+	}
+}

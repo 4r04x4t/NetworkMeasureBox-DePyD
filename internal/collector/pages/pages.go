@@ -1,8 +1,9 @@
 //go:build !router
 
 // Package pages is the collector owner's web view (brief S-13 4.6, 5.6, slice 2): the box list
-// with search, one box's speed tests with filters and a chart, and the CSV export. Read only:
-// nothing here changes the database, so there is no form post. Every page is behind the owner's
+// with search, one box's speed tests with filters and a chart, and the CSV export; since
+// GAPS-LAST also the figure cards, the diagnostics reports and the command page, whose form
+// (same-origin only, boxmore.go) is the one post that changes the database. Every page is behind the owner's
 // login (HTTP Basic, user admin, as the Python pages), in 11 languages, with no script at all
 // (Content-Security-Policy default-src 'none'), the chart an inline SVG.
 package pages
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"nmb/internal/collector/auth"
+	"nmb/internal/collector/logstore"
 	"nmb/internal/collector/settings"
 	"nmb/internal/collector/store"
 	"nmb/internal/collector/wire"
@@ -32,10 +34,18 @@ const (
 // Options are what the pages are made with.
 type Options struct {
 	Store    *store.Store
+	Logs     *logstore.Store // the box log lines; nil: the page answers 404
 	Settings *settings.Holder
 	Gate     *auth.Gate
 	// Peer gives the request's address key for the login limit.
 	Peer func(*http.Request) string
+	// Now is the wall clock of the figure cards and of a queued command (required).
+	Now func() time.Time
+}
+
+// nowMs is the pages' wall time in Unix milliseconds.
+func (h *Handler) nowMs() int64 {
+	return h.o.Now().UnixMilli()
 }
 
 // Handler serves the pages.
@@ -59,7 +69,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	post := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, cmdSuffix)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && !post {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -89,12 +100,35 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request, l lang) {
 		}
 		h.notFound(w, l)
 	default:
-		if uid, ok := boxUID(p); ok {
-			h.box(w, r, l, uid)
-			return
-		}
-		h.notFound(w, l)
+		h.boxRoute(w, r, l, p)
 	}
+}
+
+// boxRoute serves /box/<uid>, its diagnostics and its command page (GET, and POST there only).
+func (h *Handler) boxRoute(w http.ResponseWriter, r *http.Request, l lang, p string) {
+	if uid, ok := suffixed(p, diagSuffix); ok && r.Method != http.MethodPost {
+		h.diagnostics(w, r, l, uid)
+		return
+	}
+	if uid, ok := suffixed(p, logsSuffix); ok && r.Method != http.MethodPost {
+		h.logsPage(w, r, l, uid)
+		return
+	}
+	if uid, ok := suffixed(p, cmdSuffix); ok {
+		if _, found, err := h.o.Store.Box(uid); err != nil || !found {
+			h.notFound(w, l)
+		} else if r.Method == http.MethodPost {
+			h.commandPost(w, r, l, uid)
+		} else {
+			h.commandPage(w, l, uid, http.StatusOK, numKeys)
+		}
+		return
+	}
+	if uid, ok := boxUID(p); ok && r.Method != http.MethodPost {
+		h.box(w, r, l, uid)
+		return
+	}
+	h.notFound(w, l)
 }
 
 // boxUID takes "/box/<uid>" with an id that passes the strict rule (a stored foreign id is

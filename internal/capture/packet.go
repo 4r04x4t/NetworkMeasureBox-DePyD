@@ -79,7 +79,7 @@ func Parse(ether uint16, b []byte) Packet {
 	return p
 }
 
-// Match: the packet passes every member of the filter that is set.
+// Match reports whether the packet passes every member of the filter that is set.
 func (f Filter) Match(p Packet) bool {
 	if f.Empty() {
 		return true

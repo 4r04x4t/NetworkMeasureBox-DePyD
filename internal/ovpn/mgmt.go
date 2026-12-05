@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"nmb/internal/clock"
 	"strconv"
 	"strings"
 	"time"
@@ -124,18 +125,19 @@ func ParseKill(line string) (bool, error) {
 
 // Mgmt talks to OpenVPN's management socket (unix, only this user may connect).
 type Mgmt struct {
-	Path string
+	Path  string
+	Clock clock.Clock // the dial and socket deadline
 }
 
 func (m Mgmt) dial(ctx context.Context) (net.Conn, *bufio.Reader, error) {
-	ctx, cancel := context.WithTimeout(ctx, MgmtTimeout)
+	ctx, cancel := m.Clock.WithTimeout(ctx, MgmtTimeout)
 	defer cancel()
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", m.Path)
 	if err != nil {
 		return nil, nil, err
 	}
-	_ = c.SetDeadline(time.Now().Add(MgmtTimeout)) // #nosec -- a socket deadline is wall time
+	_ = c.SetDeadline(m.Clock.Wall().Add(MgmtTimeout))
 	return c, bufio.NewReaderSize(c, 4096), nil
 }
 

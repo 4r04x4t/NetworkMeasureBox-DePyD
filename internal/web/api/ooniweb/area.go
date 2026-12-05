@@ -8,6 +8,7 @@
 package ooniweb
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"sync"
@@ -38,6 +39,7 @@ type Deps struct {
 	Next    func() (time.Time, bool)    // the next weekly run
 	Ask     func(req oonisvc.Request) (oonisvc.Response, error)
 	Reports Reports
+	Stored  Stored          // the history store's measurements; nil: none (the reports are read)
 	Started func(id string) // nmbd follows the run to write its event
 	Audit   func(event string, names []string)
 }
@@ -46,6 +48,13 @@ type Deps struct {
 type Reports interface {
 	Runs(max int) ([]ooni.Run, error)
 	Measurements(r ooni.Run) ([]ooni.Measurement, error)
+}
+
+// Stored is the history store's OONI table (kept 90 days, package GAPS-LAST): a run's
+// measurements once read from its reports. ok false: the run is not stored.
+type Stored interface {
+	Measurements(ctx context.Context, run string) (ms []ooni.Measurement, ok bool, err error)
+	Fill(ctx context.Context, run ooni.Run, ms []ooni.Measurement) error
 }
 
 // Registrar is where the area puts its routes.
@@ -180,7 +189,7 @@ func (a *Area) summary(run ooni.Run) (ooni.Summary, bool) {
 	if ok {
 		return s, true
 	}
-	ms, err := a.d.Reports.Measurements(run)
+	ms, err := a.measurements(context.Background(), run)
 	if err != nil {
 		return ooni.Summary{}, false
 	}
@@ -194,6 +203,21 @@ func (a *Area) summary(run ooni.Run) (ooni.Summary, bool) {
 	return s, true
 }
 
+// measurements are the run's stored rows; a run not stored yet is read from its reports once
+// and stored (the store refuses a run past its 90 days).
+func (a *Area) measurements(ctx context.Context, run ooni.Run) ([]ooni.Measurement, error) {
+	if a.d.Stored != nil {
+		if ms, ok, err := a.d.Stored.Measurements(ctx, run.ID); err == nil && ok {
+			return ms, nil
+		}
+	}
+	ms, err := a.d.Reports.Measurements(run)
+	if err == nil && a.d.Stored != nil {
+		_ = a.d.Stored.Fill(ctx, run, ms) // not stored: read again next time
+	}
+	return ms, err
+}
+
 func (a *Area) serveMeasurement(r *server.Request) server.Answer {
 	id := r.Query.Str("run")
 	runs, _ := a.d.Reports.Runs(resultsMax * 10)
@@ -201,7 +225,7 @@ func (a *Area) serveMeasurement(r *server.Request) server.Answer {
 		if run.ID != id {
 			continue
 		}
-		ms, err := a.d.Reports.Measurements(run)
+		ms, err := a.measurements(context.Background(), run)
 		if err != nil {
 			return refuse(server.CodeUnavailable, "the run's reports cannot be read")
 		}

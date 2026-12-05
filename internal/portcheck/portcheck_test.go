@@ -133,7 +133,12 @@ func TestRunComparesWithTheBaseline(t *testing.T) {
 	if v.State != StateDone || len(v.Results) != 4 || v.Results[0].Port != 443 || v.Results[1].Port != 80 || v.Results[3].Port != 22 {
 		t.Fatalf("%+v", v)
 	}
-	m := byPort(v)
+	checkBaselineVerdicts(t, byPort(v))
+}
+
+// checkBaselineVerdicts: 443 is its own baseline, 80 throttled, 53 fine, 22 blocked.
+func checkBaselineVerdicts(t *testing.T, m map[int]Result) {
+	t.Helper()
 	if r := m[443]; r.Verdict != VerdictOK || *r.Ratio != 1 || *r.BaselineBPS != *r.BPS {
 		t.Errorf("baseline: %+v", r)
 	}

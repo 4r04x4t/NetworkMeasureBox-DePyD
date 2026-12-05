@@ -32,7 +32,7 @@ func newApplyBed(t *testing.T, edit func(*Manifest)) (*applyBed, release) {
 		t.Fatal(err)
 	}
 	b := &applyBed{bin: filepath.Join(t.TempDir(), "nmbd"), old: []byte("#!made-up old nmbd\n"), healthy: true}
-	if err := os.WriteFile(b.bin, b.old, 0o755); err != nil {
+	if err := os.WriteFile(b.bin, b.old, 0o755); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	b.a = &Applier{StageDir: s.Dir, Bin: b.bin, Keys: []ed25519.PublicKey{pub}, Arch: "amd64",
@@ -108,9 +108,9 @@ func TestApplyRefusals(t *testing.T) {
 		"wrong key": func(_ *testing.T, b *applyBed) { k, _ := testKey(9); b.a.Keys = []ed25519.PublicKey{k} },
 		"damaged binary": func(t *testing.T, b *applyBed) {
 			p := filepath.Join(b.a.StageDir, BinaryName)
-			d, _ := os.ReadFile(p)
+			d, _ := os.ReadFile(p) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 			d[0] ^= 1
-			if err := os.WriteFile(p, d, 0o600); err != nil {
+			if err := os.WriteFile(p, d, 0o600); err != nil { // #nosec G703 -- a path inside the test's temp folder
 				t.Fatal(err)
 			}
 		},
@@ -127,7 +127,7 @@ func TestApplyRefusals(t *testing.T) {
 			}
 		},
 		"open folder": func(t *testing.T, b *applyBed) {
-			if err := os.Chmod(b.a.StageDir, 0o755); err != nil {
+			if err := os.Chmod(b.a.StageDir, 0o755); err != nil { // #nosec G302 -- the mode the code under test expects of a fixture
 				t.Fatal(err)
 			}
 		},

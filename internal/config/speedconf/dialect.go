@@ -263,12 +263,13 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 	p.cont, p.indent = true, indent
 	if p.section == "" {
 		p.lose("", n, CodeIgnoredLine) // an option before the first header belongs to no section
+		return                         // and is not kept (its continuations neither)
 	}
 	// of [web], enabled and actions are kept; of [telegram], enabled (speedconf.go). The web
 	// page's own file (strict) has neither section.
 	alone := aloneSection(p.section) && !p.strict
-	if p.section == "" || (!p.want[p.section] && !alone) {
-		return // text before the first header, or a section not kept (its continuations too)
+	if !p.want[p.section] && !alone {
+		return // a section not kept (its continuations too)
 	}
 	key := strings.ToLower(string(bytes.TrimSpace(trimmed[:at])))
 	if alone && !keptAlone(p.section, key) {

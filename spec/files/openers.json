@@ -1,9 +1,9 @@
 {
   "$schema": "meta/file-openers.schema.json",
-  "desc": "T-30's allow-list (F-04a 6.3, O-F04-198, O-F04-199): the only packages that may name nmb.conf, its lock, its temporary files or a path table entry of the file. entries: every entry of the path table that names the file (the native CONFIG entries and the Python entries python.conf and python.conf.lock of the migrating box, F-04d 4.9.6, F-06 internal/testbed/host.DefaultPython); names: the file names and the temporary prefix. One row per opener and entry {package, entry, mode, reading_rules, reason, owner}: a package names only the entries of its rows; only C-01's store writes; a file of a read-only opener that names the file holds no write. pending:<package> holds the place of a package not built yet; it allows no Go package until its owner replaces it with the package path through review. P-03 never opens the file.",
+  "desc": "T-30's allow-list (F-04a 6.3, O-F04-198, O-F04-199): the only packages that may name nmb.conf, its lock, its temporary files or a path table entry of the file. entries: every entry of the path table that names the file (the native CONFIG entries and the Python entries python.conf and python.conf.lock of the migrating box, F-04d 4.9.6, F-06 internal/testbed/host.DefaultPython); names: the file names and the temporary prefix, and Python's drive file nmb.ini (read and retired only through config.BootFiles, package GAPS-LAST). One row per opener and entry {package, entry, mode, reading_rules, reason, owner}: a package names only the entries of its rows; only C-01's store writes; a file of a read-only opener that names the file holds no write. pending:<package> holds the place of a package not built yet; it allows no Go package until its owner replaces it with the package path through review. P-03 never opens the file.",
   "entries": ["CONFIG/nmb.conf", "CONFIG/nmb.conf.lock", "python.conf", "python.conf.lock"],
   "format": 1,
-  "names": ["nmb.conf", "nmb.conf.lock", ".nmb.conf."],
+  "names": ["nmb.conf", "nmb.conf.lock", ".nmb.conf.", "nmb.ini"],
   "openers": [
     {
       "entry": "CONFIG/nmb.conf",

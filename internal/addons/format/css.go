@@ -295,7 +295,7 @@ func CanonCSS(b []byte) (string, Issue, bool) {
 		return "", Issue{Code: CodeTooLarge, At: CSSLimit}, false
 	}
 	if f := cssBytes(b); f != nil {
-		return "", Issue{Code: uint16(f.code), At: uint16(f.at)}, false
+		return "", newIssue(f.code, f.at), false
 	}
 	r := &cssReader{b: b}
 	r.tokens()
@@ -303,7 +303,7 @@ func CanonCSS(b []byte) (string, Issue, bool) {
 		r.structure()
 	}
 	if r.fault != nil {
-		return "", Issue{Code: uint16(r.fault.code), At: uint16(r.fault.at)}, false
+		return "", newIssue(r.fault.code, r.fault.at), false
 	}
 	out := r.write()
 	if len(out) > CSSLimit {

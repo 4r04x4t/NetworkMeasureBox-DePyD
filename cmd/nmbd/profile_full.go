@@ -181,6 +181,46 @@ func ooklaCommand(state sandbox.Outcome, args []string, stdout, stderr io.Writer
 // configEntry runs a settings or mode command when args name one (ok true), behind the same Require and
 // refusal as every other command.
 func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
+	if code, ok := toolEntry(state, args, stdout, stderr); ok {
+		return code, true
+	}
+	if namesMode(args) {
+		return modeEntry(state, args, stdout, stderr), true
+	}
+	if namesWifi(args) {
+		return wifiEntry(state, args, stdout, stderr), true
+	}
+	if namesUpdate(args) {
+		return updateEntry(state, args, os.Stdin, stdout, stderr), true
+	}
+	if len(args) > 0 && args[0] == "--tailscale-key-login" { // TS-INSTALL: root, alone
+		return tailscaleKeyEntry(state, args, stdout, stderr), true
+	}
+	if !namesConfig(args) {
+		return 0, false
+	}
+	op, arg, err := parseConfig(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "nmbd: %v\n\n%s", err, usage)
+		return exitUsage, true
+	}
+	return startConfig(state, op, arg, stdout, stderr), true
+}
+
+// tailscaleKeyEntry is --tailscale-key-login, alone and behind the same Require.
+func tailscaleKeyEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		return usageError(stderr, errors.New("--tailscale-key-login takes no other option"))
+	}
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.TailscaleKeySystem(stdout, stderr)
+}
+
+// toolEntry runs the one-off tools (donation, Python import, add-on check, self-test, report check)
+// when args name one (ok true).
+func toolEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
 	if code, ok := donateEntry(args, stdout, stderr); ok {
 		return code, true
 	}
@@ -196,33 +236,7 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if len(args) > 0 && args[0] == "--verify-report" { // brief R-03 B4: no privilege, files only
 		return fulld.VerifyReport(args[1:], stdout, stderr), true
 	}
-	if namesMode(args) {
-		return modeEntry(state, args, stdout, stderr), true
-	}
-	if namesWifi(args) {
-		return wifiEntry(state, args, stdout, stderr), true
-	}
-	if namesUpdate(args) {
-		return updateEntry(state, args, os.Stdin, stdout, stderr), true
-	}
-	if len(args) > 0 && args[0] == "--tailscale-key-login" { // TS-INSTALL: root, alone
-		if len(args) != 1 {
-			return usageError(stderr, errors.New("--tailscale-key-login takes no other option")), true
-		}
-		if _, err := sandbox.Require(state); err != nil {
-			return routerd.RefuseStart(clock.New(nil, nil), stderr, err), true
-		}
-		return fulld.TailscaleKeySystem(stdout, stderr), true
-	}
-	if !namesConfig(args) {
-		return 0, false
-	}
-	op, arg, err := parseConfig(args)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "nmbd: %v\n\n%s", err, usage)
-		return exitUsage, true
-	}
-	return startConfig(state, op, arg, stdout, stderr), true
+	return 0, false
 }
 
 // importPython is --import-python <file> (package C-02c): the one-time import of a Python NMB

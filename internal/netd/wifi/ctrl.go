@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,18 +36,19 @@ type Ctrl struct {
 	mu    sync.Mutex
 	c     *net.UnixConn
 	local string
+	clk   clock.Clock // the socket deadline's time
 }
 
 // Dial connects to the control socket at path; the client's own socket is made in dir (both in
 // netd's runtime folder, mode 0700).
-func Dial(path, dir string) (*Ctrl, error) {
+func Dial(path, dir string, clk clock.Clock) (*Ctrl, error) {
 	local := filepath.Join(dir, fmt.Sprintf("c-%d-%d", os.Getpid(), ctrlSeq.Add(1)))
 	_ = os.Remove(local)
 	c, err := net.DialUnix("unixgram", &net.UnixAddr{Name: local, Net: "unixgram"}, &net.UnixAddr{Name: path, Net: "unixgram"})
 	if err != nil {
 		return nil, err
 	}
-	return &Ctrl{c: c, local: local}, nil
+	return &Ctrl{c: c, local: local, clk: clk}, nil
 }
 
 // Close closes the socket and removes the client's own name.
@@ -61,7 +63,7 @@ func (c *Ctrl) Close() error {
 func (c *Ctrl) Request(ctx context.Context, cmd string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	dl := time.Now().Add(ctrlBound)
+	dl := c.clk.Wall().Add(ctrlBound)
 	if d, ok := ctx.Deadline(); ok && d.Before(dl) {
 		dl = d
 	}

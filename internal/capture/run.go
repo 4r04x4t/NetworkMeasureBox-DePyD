@@ -150,7 +150,7 @@ func (d Deps) loop(src Source, pw *PcapWriter, f Filter, st *Status, deadline ti
 		} else if err != nil {
 			return "", ReasonWrite
 		}
-		st.add(p.Class, uint64(max(m.Orig, n)))
+		st.add(p.Class, uint64(max(m.Orig, n, 0)))
 		st.Size = pw.Size()
 	}
 }

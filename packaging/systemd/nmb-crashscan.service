@@ -1,0 +1,42 @@
+# The crash scan alone (package GAPS-LAST): nmb-maint-apply --crashes reads the journal of the
+# fixed list of NMB units (maint.CrashUnits) from its cursor files in nmb-maint's state folder
+# and hands the masked trace of a crash (exit 70 or 2) to nmbd in /var/lib/nmbd/crash-<unit>.trace.
+# nmb-crashscan.timer starts it every 30 s, so a crash is on /api/crashes within a minute also
+# where OnFailure= of a restarting unit does not fire (systemd before 254). No new privilege: a
+# subset of nmb-maint.service's (no network, no /etc, no /boot, two capabilities for the file it
+# hands over in nmbd's folder, owned as that folder).
+[Unit]
+Description=NetworkMeasureBox crash scan (root helper)
+After=nmbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nmbd/nmb-maint-apply --crashes
+TimeoutStartSec=1min
+UMask=0022
+StateDirectory=nmb-maint
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nmbd
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+AmbientCapabilities=

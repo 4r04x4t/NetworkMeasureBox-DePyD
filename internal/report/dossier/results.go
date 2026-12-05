@@ -3,7 +3,6 @@ package dossier
 import (
 	"bytes"
 	_ "embed"
-	"html/template"
 
 	"nmb/internal/donate"
 )
@@ -16,7 +15,7 @@ import (
 //go:embed results.html.tmpl
 var resultsText string
 
-var resultsPage = template.Must(template.New("results").Parse(resultsText))
+var resultsPage = &lazyPage{name: "results", text: func() string { return resultsText }}
 
 // ResultLinks are the page's addresses.
 type ResultLinks struct{ Report, Speed, Ping, Outages string }
@@ -41,7 +40,7 @@ func ResultsPage(c Catalogue, lang string, l ResultLinks) ([]byte, error) {
 			{l.Ping, r.t("results.ping")}, {l.Outages, r.t("results.outages")}},
 		DonateTitle: r.t("results.donate_title"), DonateText: r.t("results.donate_text"), Donate: donate.Addresses()}
 	var b bytes.Buffer
-	if err := resultsPage.Execute(&b, v); err != nil {
+	if err := resultsPage.get().Execute(&b, v); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil

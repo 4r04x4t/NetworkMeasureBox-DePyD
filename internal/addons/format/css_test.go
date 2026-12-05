@@ -8,7 +8,7 @@ import (
 )
 
 // png1 is the 8-byte PNG signature and four bytes: enough for the magic-number check.
-var png1 = base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\nabcd"))
+const png1 = "iVBORw0KGgphYmNk" // base64 of "\x89PNG\r\n\x1a\nabcd"
 
 func TestCanonCSSRefuses(t *testing.T) {
 	cases := []struct{ in, code string }{

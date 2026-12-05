@@ -22,7 +22,8 @@ const (
 	StateNotConfigured    = "not_configured"
 	StateNoBoxID          = "no_box_id"
 	StateUnreachable      = "unreachable"
-	StateCertRefused      = "certificate_refused" // the pinned fingerprint did not match
+	StateCertRefused      = "certificate_refused"   // the pinned fingerprint did not match
+	StateCertUntrusted    = "certificate_untrusted" // no pin, and the roots did not vouch for the certificate
 	StateTokenRefused     = "token_refused"
 	StateBoundOther       = "bound_to_other_token"
 	StateRefused          = "refused"
@@ -67,7 +68,8 @@ type Deps struct {
 	Rows     Source
 	Cursors  Cursors
 	Post     Poster
-	Scrub    func(string) string // nil: none
+	Scrub    func(string) string      // nil: none
+	Log      func(state, line string) // one line when the state changes; nil: none
 }
 
 // Status is the last round's outcome; a member not known is absent.
@@ -97,6 +99,9 @@ func New(d Deps) (*Worker, error) {
 	}
 	if d.BoxName == nil {
 		d.BoxName = func() string { return "" }
+	}
+	if d.Log == nil {
+		d.Log = func(string, string) {}
 	}
 	return &Worker{d: d, wake: make(chan struct{}, 1), st: Status{State: StateOff}}, nil
 }
@@ -234,6 +239,9 @@ func (w *Worker) post(ctx context.Context, s Settings, body []byte) (string, Ans
 	if errors.Is(err, ErrPin) {
 		return StateCertRefused, ans
 	}
+	if errors.Is(err, ErrUntrusted) {
+		return StateCertUntrusted, ans
+	}
 	if err != nil && ans.Status == 0 {
 		return StateUnreachable, ans
 	}
@@ -287,9 +295,24 @@ func (w *Worker) held(key string) bool {
 	return w.d.Clock.Mono().Before(w.hold)
 }
 
+// stateLines are the log lines of the states an owner must act on; they never name the address.
+var stateLines = map[string]string{
+	StateCertRefused:   "collector upload: the collector's certificate does not match the pinned fingerprint; nothing was sent",
+	StateCertUntrusted: "collector upload: the collector's certificate is not trusted (set its fingerprint to pin a self-signed one); nothing was sent",
+	StateTokenRefused:  "collector upload: the collector refused the token; sending waits for new settings",
+	StateBoundOther:    "collector upload: the collector knows this box with another token",
+}
+
 func (w *Worker) set(state string, sent int64) Status {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if state != w.st.State {
+		if line, ok := stateLines[state]; ok {
+			w.d.Log(state, line)
+		} else if w.st.State != "" {
+			w.d.Log(state, "collector upload: state "+state)
+		}
+	}
 	w.st.State, w.st.Sent = state, sent
 	if c, err := w.d.Cursors.Load(); err == nil {
 		w.st.Cursor = c.SpeedID

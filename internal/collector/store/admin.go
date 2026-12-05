@@ -16,14 +16,16 @@ import (
 const (
 	sqlRebind = "UPDATE box SET token_name = ? WHERE box_uid = ?"
 
-	sqlUploadsOf   = "SELECT id FROM upload_log WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
-	sqlUploadMark  = "UPDATE upload_log SET refusal = 'removed' WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
-	sqlUploadCount = "SELECT count(*) FROM %s WHERE box_uid = ? AND upload_id IN (SELECT value FROM json_each(?))"
-	sqlUploadDrop  = "DELETE FROM %s WHERE box_uid = ? AND upload_id IN (SELECT value FROM json_each(?))"
+	sqlUploadsOf = "SELECT id FROM upload_log WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
+	sqlUploadsBy = "SELECT id FROM upload_log WHERE box_uid = ? AND (? = '' OR source_ip = ?) AND received >= ? AND received < ? " +
+		"AND (refusal IS NULL OR refusal != 'removed') ORDER BY id LIMIT 1001"
+	sqlUploadMark = "UPDATE upload_log SET refusal = 'removed' WHERE box_uid = ? AND id IN (SELECT value FROM json_each(?))"
+	sqlUploadDrop = "DELETE FROM %s WHERE box_uid = ? AND upload_id IN (SELECT value FROM json_each(?))"
 )
 
 // boxTables are every table that holds rows of one box, by box_uid (fixed names only).
-var boxTables = []string{"speedtest", "ping_hour", "event", "diagnostics", "command", "box_case", "upload_log", "box"}
+var boxTables = []string{"speedtest", "ping_hour", "event", "diagnostics", "command", "box_case", "upload_log", "row_conflict",
+	"audit", "audit_chain", "audit_conflict", "box"}
 
 // uploadTables are the tables whose rows carry the upload that brought them.
 var uploadTables = []string{"speedtest", "ping_hour", "event", "diagnostics"}
@@ -51,15 +53,20 @@ func (s *Store) Rebind(uid, token string, maxBoxes int64) error {
 	})
 }
 
-// Removed counts the rows of the chosen uploads, per table in the order of uploadTables.
+// Removed counts the rows of the chosen uploads, per table in the order of uploadTables, the
+// conflicts they brought, and the waiting rows put into place.
 type Removed struct {
-	Uploads []int64
-	Rows    [4]int64
+	Uploads   []int64
+	Rows      [4]int64
+	Conflicts int64
+	Restored  int64
 }
 
-// RemoveUploads deletes what the chosen uploads of one box stored (brief 5.3) and marks the
-// uploads removed; with dry it only counts. Corrections an upload made to earlier rows are not
-// undone (this slice keeps no copy of the replaced values).
+// RemoveUploads deletes what the chosen uploads of one box stored (brief 5.3) and their
+// conflicts, puts into place the rows that waited in row_conflict for the ids they held (and a
+// ping hour's version before them), and marks the uploads removed; with dry it does the same in
+// a transaction it rolls back, so the counts are exact. Corrections an upload made to earlier
+// rows are not undone (this slice keeps no copy of the replaced values).
 func (s *Store) RemoveUploads(uid string, ids []int64, dry bool) (Removed, error) {
 	var r Removed
 	list := idList(ids)
@@ -72,10 +79,16 @@ func (s *Store) RemoveUploads(uid string, ids []int64, dry bool) (Removed, error
 			return ErrNoUploads
 		}
 		r.Uploads = found
+		if r.Conflicts, err = s.exec(sqlConflictOfUp, uid, list); err != nil {
+			return err
+		}
 		for i, t := range uploadTables {
-			if r.Rows[i], err = s.uploadRows(t, uid, list, dry); err != nil {
+			if r.Rows[i], err = s.exec(strings.Replace(sqlUploadDrop, "%s", t, 1), uid, list); err != nil {
 				return err
 			}
+		}
+		if r.Restored, err = s.restoreFree(uid); err != nil {
+			return err
 		}
 		if dry {
 			return errDryRun
@@ -89,12 +102,37 @@ func (s *Store) RemoveUploads(uid string, ids []int64, dry bool) (Removed, error
 	return r, err
 }
 
-func (s *Store) uploadRows(table, uid, list string, dry bool) (int64, error) {
-	if dry {
-		n, _, err := s.one(strings.Replace(sqlUploadCount, "%s", table, 1), uid, list)
-		return n, err
+// UploadSelect chooses uploads of a box by where they came from and when they were received
+// (brief S-13 9.4: --from-address, --since/--until): Address "" any, the times in Unix
+// milliseconds, Since inclusive, Until exclusive.
+type UploadSelect struct {
+	Address      string
+	Since, Until int64
+}
+
+// MaxSelected is the most uploads one selection may name (as --upload).
+const MaxSelected = 1000
+
+// ErrTooMany means the selection names more than MaxSelected uploads; narrow it.
+var ErrTooMany = errors.New("more than 1000 uploads match: narrow the selection")
+
+// UploadsMatching gives the ids of the uploads of uid that sel names, not yet removed.
+func (s *Store) UploadsMatching(uid string, sel UploadSelect) ([]int64, error) {
+	var ids []int64
+	err := s.write(func() error {
+		var err error
+		ids, err = s.ints(sqlUploadsBy, uid, sel.Address, sel.Address, sel.Since, sel.Until)
+		return err
+	})
+	switch {
+	case err != nil:
+		return nil, err
+	case len(ids) == 0:
+		return nil, ErrNoUploads
+	case len(ids) > MaxSelected:
+		return nil, ErrTooMany
 	}
-	return s.exec(strings.Replace(sqlUploadDrop, "%s", table, 1), uid, list)
+	return ids, nil
 }
 
 // idList is the ids as a JSON array for json_each (a bound value, never SQL text).

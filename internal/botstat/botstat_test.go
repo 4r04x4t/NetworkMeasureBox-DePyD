@@ -33,3 +33,20 @@ func TestCheck(t *testing.T) {
 		t.Fatal(Verbs())
 	}
 }
+
+// GAPS-4 item 6: the interfaces under /drivers are plain names and ids only.
+func TestDriverIfacesChecked(t *testing.T) {
+	ok := Drivers{Known: true, Ifaces: []DriverIface{{Name: "enp1s0", Bus: "pci", IDs: "10ec:8168", Driver: "r8169"}, {Name: "wlan0"}}}
+	if !ok.Check() {
+		t.Fatal("good interfaces refused")
+	}
+	for _, bad := range []DriverIface{{Name: ""}, {Name: "<b>"}, {Name: "eth0", Driver: "a b"}, {Name: "eth0", IDs: "10ec:8168:1"},
+		{Name: "eth0", Bus: "x\n"}, {Name: "averyveryverylongname"}} {
+		if (Drivers{Ifaces: []DriverIface{bad}}).Check() {
+			t.Errorf("%+v taken", bad)
+		}
+	}
+	if (Drivers{Ifaces: make([]DriverIface, MaxIfaces+1)}).Check() {
+		t.Error("too many taken")
+	}
+}

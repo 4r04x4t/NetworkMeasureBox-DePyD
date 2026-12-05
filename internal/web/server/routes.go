@@ -138,21 +138,31 @@ func (s *Server) Register(rt Route) error {
 func refusedRow(rt Route) string {
 	post := rt.Method == http.MethodPost
 	needsSession := rt.Role == RoleOwner || rt.Role == RoleFirstStart
+	if why := refusedShape(rt); why != "" {
+		return why
+	}
 	switch {
-	case !strings.HasPrefix(rt.Pattern, apiPrefix) || rt.Pattern != cleanPath(rt.Pattern):
-		return "the address must be a clean path under /api/"
-	case rt.Method != http.MethodGet && !post:
-		return "only GET and POST are routed"
-	case !strings.Contains(string(RoleAnyone+RolePublic+RoleFirstStart+RoleOwner), string(rt.Role)) || len(rt.Role) != 1:
-		return "role not built"
-	case !strings.Contains(RateRead+RateAction+RatePublic, rt.Rate) || len(rt.Rate) != 1:
-		return "rate class not built"
 	case post && !needsSession:
 		return "a POST needs a session"
 	case rt.MaxBody < 0 || (!post && len(rt.Body) > 0):
 		return "body declared wrongly"
 	case slices.ContainsFunc(rt.Query, func(f Field) bool { return f.Kind == KindStrList || f.Kind == KindText }):
 		return "a list or a scalar text is a body member only"
+	}
+	return ""
+}
+
+// refusedShape is why a row's address, method, role or rate class is not taken ("" when it is).
+func refusedShape(rt Route) string {
+	switch {
+	case !strings.HasPrefix(rt.Pattern, apiPrefix) || rt.Pattern != cleanPath(rt.Pattern):
+		return "the address must be a clean path under /api/"
+	case rt.Method != http.MethodGet && rt.Method != http.MethodPost:
+		return "only GET and POST are routed"
+	case !strings.Contains(string(RoleAnyone+RolePublic+RoleFirstStart+RoleOwner), string(rt.Role)) || len(rt.Role) != 1:
+		return "role not built"
+	case !strings.Contains(RateRead+RateAction+RatePublic, rt.Rate) || len(rt.Rate) != 1:
+		return "rate class not built"
 	}
 	return ""
 }

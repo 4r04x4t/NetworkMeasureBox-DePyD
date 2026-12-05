@@ -85,7 +85,7 @@ func TestTrustedInterfacesFile(t *testing.T) {
 
 func TestTrustedInterfacesWrongOwnerRefused(t *testing.T) {
 	src := confDir(t, "[web]\ntrusted_interfaces = eth0\n")
-	if got, code := TrustedInterfaces(Source{Folder: src.Folder, Owner: src.Owner + 1}); got != nil || code != TrustedUnreadable { // #nosec G115
+	if got, code := TrustedInterfaces(Source{Folder: src.Folder, Owner: src.Owner + 1}); got != nil || code != TrustedUnreadable {
 		t.Fatalf("a file of another owner: %v %q, want unreadable", got, code)
 	}
 }

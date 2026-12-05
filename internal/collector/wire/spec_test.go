@@ -324,7 +324,7 @@ func TestRefusalsMatchSpec(t *testing.T) {
 		if r.Code() != e.Code || r.Status() != e.Status || r.Text() != e.Text {
 			t.Errorf("refusal %d: code has %s %d %q, spec %s %d %q", k+1, r.Code(), r.Status(), r.Text(), e.Code, e.Status, e.Text)
 		}
-		if byDecoder := r <= RefBoxUID; byDecoder != (e.By == "decoder") {
+		if byDecoder := r <= RefBoxUID || r == RefNotShared || r == RefBadLine; byDecoder != (e.By == "decoder") {
 			t.Errorf("refusal %s: by %q in the spec", e.Code, e.By)
 		}
 	}

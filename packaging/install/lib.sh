@@ -47,6 +47,7 @@ paths_init() {
 		BINDIR=/usr/bin LIBDIR=/usr/lib/nmbd
 	fi
 	KIT=$LIBDIR/kit
+	COMPLETION=/usr/share/bash-completion/completions/nmb-cli
 	# Every path the install may create or change. The pre-install state of each is recorded
 	# in the manifest, and the uninstall proves each is back to it.
 	TOUCHED=(
@@ -57,6 +58,7 @@ paths_init() {
 		/etc/nmb
 		/etc/nmb/nmb.conf
 		/etc/nmb/web-login
+		"$COMPLETION"
 		"$UNIT_DIR/$UNIT"
 		"$WANTS_DIR/$UNIT"
 		"$UNIT_DIR/$COMP_PATH_UNIT"

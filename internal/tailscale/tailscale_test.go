@@ -5,6 +5,7 @@ package tailscale
 import (
 	"context"
 	"errors"
+	nmbclock "nmb/internal/clock"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,22 +16,14 @@ var now = time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 
 func TestReadRunning(t *testing.T) {
 	f := newFake(t, statusRunning, prefsPlain)
-	st, err := New(f.path).Read(context.Background(), now, true)
+	st, err := New(f.path, nmbclock.New(nil, nil)).Read(context.Background(), now, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if st.State != StateRunning || st.Online == nil || !*st.Online {
 		t.Fatalf("state %q online %v", st.State, st.Online)
 	}
-	if *st.IPv4 != "100.101.102.103" || *st.IPv6 != "fd7a:115c:a1e0::1" || *st.DNSName != "nmb.tail1234.ts.net" {
-		t.Fatalf("addresses %v %v %v", *st.IPv4, *st.IPv6, *st.DNSName)
-	}
-	if *st.PeersCount != 2 || *st.PeersOnline != 1 || len(st.Peers) != 2 {
-		t.Fatalf("peers %d/%d %d", *st.PeersCount, *st.PeersOnline, len(st.Peers))
-	}
-	if len(st.ExitOptions) != 1 || st.ExitOptions[0].ID != "nEXIT1CNTRL" || *st.ExitOptions[0].Name != "exit?b?" {
-		t.Fatalf("exit options %+v (markup must be replaced)", st.ExitOptions)
-	}
+	checkRunningValues(t, st)
 	if st.Prefs == nil || st.Prefs.AdvertiseRoutes[0] != "192.168.8.0/24" || st.Prefs.AdvertiseExitNode {
 		t.Fatalf("prefs %+v", st.Prefs)
 	}
@@ -44,9 +37,23 @@ func TestReadRunning(t *testing.T) {
 	}
 }
 
+// checkRunningValues compares the running status with the fake's values.
+func checkRunningValues(t *testing.T, st Status) {
+	t.Helper()
+	if *st.IPv4 != "100.101.102.103" || *st.IPv6 != "fd7a:115c:a1e0::1" || *st.DNSName != "nmb.tail1234.ts.net" {
+		t.Fatalf("addresses %v %v %v", *st.IPv4, *st.IPv6, *st.DNSName)
+	}
+	if *st.PeersCount != 2 || *st.PeersOnline != 1 || len(st.Peers) != 2 {
+		t.Fatalf("peers %d/%d %d", *st.PeersCount, *st.PeersOnline, len(st.Peers))
+	}
+	if len(st.ExitOptions) != 1 || st.ExitOptions[0].ID != "nEXIT1CNTRL" || *st.ExitOptions[0].Name != "exit?b?" {
+		t.Fatalf("exit options %+v (markup must be replaced)", st.ExitOptions)
+	}
+}
+
 // TestNotRunning: no socket is the state not_running, never values (N15-R7).
 func TestNotRunning(t *testing.T) {
-	_, err := New(filepath.Join(t.TempDir(), "none")).Read(context.Background(), now, false)
+	_, err := New(filepath.Join(t.TempDir(), "none"), nmbclock.New(nil, nil)).Read(context.Background(), now, false)
 	if !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("err %v, want ErrNotRunning", err)
 	}
@@ -111,7 +118,7 @@ func TestParseRoutes(t *testing.T) {
 
 func TestApplyExitNodeAndRoutes(t *testing.T) {
 	f := newFake(t, statusRunning, prefsPlain)
-	c := New(f.path)
+	c := New(f.path, nmbclock.New(nil, nil))
 	id := "nEXIT1CNTRL"
 	if err := c.Apply(context.Background(), Change{ExitNode: &id}, now); err != nil {
 		t.Fatal(err)
@@ -133,12 +140,19 @@ func TestApplyExitNodeAndRoutes(t *testing.T) {
 	if m["AdvertiseRoutesSet"] != true || len(routes) != 3 || routes[0] != "192.168.8.0/24" || routes[1] != "0.0.0.0/0" {
 		t.Fatalf("exit node advertised: kept routes expected: %v", m)
 	}
+	checkSetRoutes(t, f, c)
+}
+
+// checkSetRoutes: a route change sends only the route masks.
+func checkSetRoutes(t *testing.T, f *fakeAPI, c *Client) {
+	t.Helper()
+	on := true
 	r, _ := ParseRoutes([]string{"10.1.0.0/16"})
 	if err := c.Apply(context.Background(), Change{SetRoutes: true, AdvertiseRoutes: r, AcceptRoutes: &on}, now); err != nil {
 		t.Fatal(err)
 	}
-	m = f.lastPatch()
-	if routes, _ = m["AdvertiseRoutes"].([]any); len(routes) != 1 || m["RouteAll"] != true || m["RouteAllSet"] != true {
+	m := f.lastPatch()
+	if routes, _ := m["AdvertiseRoutes"].([]any); len(routes) != 1 || m["RouteAll"] != true || m["RouteAllSet"] != true {
 		t.Fatalf("patch %v", m)
 	}
 	for k := range m {
@@ -152,7 +166,7 @@ func TestApplyExitNodeAndRoutes(t *testing.T) {
 
 func TestRunningAndLogin(t *testing.T) {
 	f := newFake(t, `{"BackendState":"NeedsLogin"}`, prefsPlain)
-	c := New(f.path)
+	c := New(f.path, nmbclock.New(nil, nil))
 	if err := c.SetRunning(context.Background(), true, now); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +191,7 @@ func TestRunningAndLogin(t *testing.T) {
 func TestReadOnly(t *testing.T) {
 	f := newFake(t, statusRunning, prefsPlain)
 	f.readOnly = true
-	if err := New(f.path).SetRunning(context.Background(), false, now); !errors.Is(err, ErrForbidden) {
+	if err := New(f.path, nmbclock.New(nil, nil)).SetRunning(context.Background(), false, now); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -185,7 +199,7 @@ func TestReadOnly(t *testing.T) {
 // TestBoundedRead: an answer over the bound is refused, not read whole.
 func TestBoundedRead(t *testing.T) {
 	f := newFake(t, `{"Version":"`+strings.Repeat("x", maxStatus)+`"}`, prefsPlain)
-	if _, err := New(f.path).RawStatus(context.Background()); !errors.Is(err, ErrTooLarge) {
+	if _, err := New(f.path, nmbclock.New(nil, nil)).RawStatus(context.Background()); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("err %v", err)
 	}
 }

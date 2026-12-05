@@ -6,8 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 
 	"nmb/internal/collector/settings"
 	"nmb/internal/collector/store"
@@ -97,9 +99,15 @@ func runUploadRemove(e env, args []string) int {
 	yes := fs.Bool("yes", false, "do it")
 	dry := fs.Bool("dry-run", false, "only count what would go")
 	list := fs.String("upload", "", "upload ids, comma-separated (see the upload record)")
+	from := fs.String("from-address", "", "the uploads sent from this address")
+	since := fs.String("since", "", "the uploads received at or after this time (RFC 3339 or Unix seconds)")
+	until := fs.String("until", "", "the uploads received before this time (default: now)")
 	names, ok := positional(fs, args, 1)
-	ids, idsOK := parseIDs(*list)
-	if !ok || !idsOK || !wire.BoxUIDValid([]byte(names[0])) {
+	if !ok || !wire.BoxUIDValid([]byte(names[0])) {
+		return usage(e.stderr)
+	}
+	pick, pickOK := uploadPick(*list, *from, *since, *until, e.now())
+	if !pickOK {
 		return usage(e.stderr)
 	}
 	if !*yes && !*dry {
@@ -110,6 +118,12 @@ func runUploadRemove(e env, args []string) int {
 		return fail(e, "%v", err)
 	}
 	defer func() { _ = st.Close() }()
+	ids := pick.ids
+	if ids == nil {
+		if ids, err = st.UploadsMatching(names[0], pick.sel); err != nil {
+			return fail(e, "%v", err)
+		}
+	}
 	r, err := st.RemoveUploads(names[0], ids, *dry)
 	if err != nil {
 		return fail(e, "%v", err)
@@ -118,9 +132,91 @@ func runUploadRemove(e env, args []string) int {
 	if *dry {
 		verb = "would remove"
 	}
-	_, _ = fmt.Fprintf(e.stdout, "uploads %v: %s %d speed tests, %d ping hours, %d events, %d reports\n",
-		r.Uploads, verb, r.Rows[0], r.Rows[1], r.Rows[2], r.Rows[3])
+	_, _ = fmt.Fprintf(e.stdout, "uploads %v: %s %d speed tests, %d ping hours, %d events, %d reports, %d conflicting rows; %d waiting rows put into place\n",
+		r.Uploads, verb, r.Rows[0], r.Rows[1], r.Rows[2], r.Rows[3], r.Conflicts, r.Restored)
 	return exitOK
+}
+
+// runRowSwap exchanges a stored speed row or event with the oldest row that arrived under its
+// id with other content (brief S-13 5.3, 9.4).
+func runRowSwap(e env, args []string) int {
+	fs := newFlags(e)
+	yes := fs.Bool("yes", false, "do it")
+	names, ok := positional(fs, args, 3)
+	if !ok || !wire.BoxUIDValid([]byte(names[0])) || (names[1] != store.KindSpeedtest && names[1] != store.KindEvent) {
+		return usage(e.stderr)
+	}
+	id, err := strconv.ParseInt(names[2], 10, 64)
+	if err != nil || id < 0 {
+		return usage(e.stderr)
+	}
+	if !*yes {
+		return fail(e, "%v", errYes)
+	}
+	st, err := openAdmin(e)
+	if err != nil {
+		return fail(e, "%v", err)
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.SwapRow(names[0], names[1], id); err != nil {
+		return fail(e, "%v", err)
+	}
+	_, _ = fmt.Fprintln(e.stdout, "swapped; the row stored before waits as a conflict")
+	return exitOK
+}
+
+// pick is upload-remove's choice: listed ids, or a selection by address and receipt time.
+type pick struct {
+	ids []int64
+	sel store.UploadSelect
+}
+
+// uploadPick reads either --upload or --from-address and/or --since [--until]; never both
+// kinds, never neither.
+func uploadPick(list, from, since, until string, now time.Time) (pick, bool) {
+	bySel := from != "" || since != "" || until != ""
+	if (list != "") == bySel {
+		return pick{}, false
+	}
+	if list != "" {
+		ids, ok := parseIDs(list)
+		return pick{ids: ids}, ok
+	}
+	sel := store.UploadSelect{Until: now.UnixMilli() + 1}
+	if from != "" {
+		a, err := netip.ParseAddr(from)
+		if err != nil || a.Zone() != "" {
+			return pick{}, false
+		}
+		sel.Address = a.Unmap().String()
+	}
+	var ok bool
+	if since != "" {
+		if sel.Since, ok = parseWhen(since); !ok {
+			return pick{}, false
+		}
+	}
+	if until != "" {
+		if since == "" {
+			return pick{}, false
+		}
+		if sel.Until, ok = parseWhen(until); !ok {
+			return pick{}, false
+		}
+	}
+	return pick{sel: sel}, sel.Since < sel.Until
+}
+
+// parseWhen reads RFC 3339 or Unix seconds (after 2000, before 2200) as Unix milliseconds.
+func parseWhen(s string) (int64, bool) {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		s = strconv.FormatInt(t.Unix(), 10)
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 946684800 || n > 7258118400 {
+		return 0, false
+	}
+	return n * 1000, true
 }
 
 // parseIDs reads 1 to 1000 positive ids, comma-separated.
@@ -172,6 +268,9 @@ func deleteBox(e env, st *store.Store, names []string, row int64, noVacuum bool)
 	n, err := st.DeleteBox(uid)
 	if err != nil {
 		return fail(e, "%v", err)
+	}
+	if err := deleteBoxLogs(e, uid); err != nil {
+		return fail(e, "rows deleted, but the box's log lines were not: %v", err)
 	}
 	_, _ = fmt.Fprintf(e.stdout, "%d rows deleted\n", n)
 	if noVacuum {

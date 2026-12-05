@@ -36,8 +36,8 @@ func fakeMiniooni(args []string) int {
 	if out == "" || exp == "" {
 		return 2
 	}
-	_ = os.WriteFile(out+".args", []byte(strings.Join(args, " ")), 0o600)
-	if err := os.WriteFile(out, []byte(strings.Replace(fakeLine, "%s", exp, 1)), 0o600); err != nil {
+	_ = os.WriteFile(out+".args", []byte(strings.Join(args, " ")), 0o600)                             // #nosec G703 -- a path inside the test's temp folder
+	if err := os.WriteFile(out, []byte(strings.Replace(fakeLine, "%s", exp, 1)), 0o600); err != nil { // #nosec G703 -- a path inside the test's temp folder
 		return 2
 	}
 	if exp == "signal" {

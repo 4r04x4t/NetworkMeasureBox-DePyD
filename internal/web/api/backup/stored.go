@@ -85,12 +85,12 @@ func (a *Area) stored() ([]StoredEntry, error) {
 	return out, nil
 }
 
-func (ar Archive) parts() []string {
+func (a Archive) parts() []string {
 	out := []string{}
 	for _, p := range []struct {
 		name string
 		have bool
-	}{{partConfig, ar.Config != nil}, {partOverrides, ar.Overrides != nil}, {partAdblock, ar.Adblock != nil}, {partWG, ar.WG != nil}} {
+	}{{partConfig, a.Config != nil}, {partOverrides, a.Overrides != nil}, {partAdblock, a.Adblock != nil}, {partWG, a.WG != nil}} {
 		if p.have {
 			out = append(out, p.name)
 		}

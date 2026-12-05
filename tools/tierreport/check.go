@@ -132,14 +132,19 @@ func report(a checkArgs, sum tier.Summary, declared []declaredTest, w io.Writer)
 // subordinate range, user namespaces), so a Users bed that ends "not run" there is a fault of the
 // code, not of the environment, and must not leave the run green (brief F-06 5.7.3).
 func notRunFindings(a checkArgs, rows []tier.Row, w io.Writer) int {
-	n := 0
+	n, accepted := 0, 0
 	for _, r := range rows {
-		if r.Result != "not-run" || slices.Contains(a.allowNotRun, r.Reason) {
-			continue
+		switch {
+		case r.Result != "not-run":
+		case slices.Contains(a.allowNotRun, r.Reason):
+			fmt.Fprintf(w, "ACCEPTED NOT-RUN: %s %s (%s: %s)\n", r.Package, r.Test, r.Reason, r.Detail)
+			accepted++
+		default:
+			fmt.Fprintf(w, "FINDING: %s %s did not run (%s: %s); run %s accepts %s\n", r.Package, r.Test, r.Reason, r.Detail, a.mode, acceptedText(a.allowNotRun))
+			n++
 		}
-		fmt.Fprintf(w, "FINDING: %s %s did not run (%s: %s); run %s accepts %s\n", r.Package, r.Test, r.Reason, r.Detail, a.mode, acceptedText(a.allowNotRun))
-		n++
 	}
+	fmt.Fprintf(w, "run %s: %d tests not run for an accepted reason (%s)\n", a.mode, accepted, acceptedText(a.allowNotRun))
 	return n
 }
 

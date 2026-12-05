@@ -72,6 +72,12 @@ func TestS02d_ConfigGetSpeedKeys(t *testing.T) {
 		m["iperf_direction"] != "both" || m["web_settings"] != "none" {
 		t.Fatalf("values: %v", m)
 	}
+	checkSpeedKeyMeta(t, m)
+}
+
+// checkSpeedKeyMeta: source, lock, range and allowed values of the iperf keys.
+func checkSpeedKeyMeta(t *testing.T, m map[string]any) {
+	t.Helper()
 	d := meta(t, m, "iperf_duration")
 	if d["source"] != "file" || d["locked"] != false || d["min"] != 3.0 || d["max"] != 60.0 {
 		t.Fatalf("duration meta %v", d)

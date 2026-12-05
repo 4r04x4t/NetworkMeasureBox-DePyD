@@ -83,6 +83,9 @@ type ModeCtl struct {
 	shareLast clock.Mono
 	// shareTicked: shareLast is set.
 	shareTicked bool
+	// shareLAN: router mode is being built or runs for the share (its own LAN address).
+	shareLAN bool
+	basePlan func() (lan.Config, error) // the [network] LAN plan (WithLAN)
 }
 
 type modeCall struct {
@@ -120,7 +123,10 @@ func (m *ModeCtl) Call(ctx context.Context, r ModeRequest) ModeReply {
 
 // WithLAN gives router mode its LAN plan (the address; nil: the LAN is left as it is).
 func (m *ModeCtl) WithLAN(plan func() (lan.Config, error)) *ModeCtl {
-	m.ap.plan = plan
+	m.basePlan, m.ap.plan = plan, nil
+	if plan != nil {
+		m.ap.plan = m.lanPlan // the Wi-Fi share's own address while router mode is its (share.go)
+	}
 	return m
 }
 
@@ -145,6 +151,22 @@ func (m *ModeCtl) start(ctx context.Context) {
 	if mode.Valid(undone) { // a change of network.mode nobody confirmed: its mode is undone too
 		sv.Mode = undone
 	}
+	m.restoreSaved(sv)
+	running := link.ModeStandalone
+	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
+		running = link.ModeRouter
+	} else {
+		_ = m.ap.Apply(ctx, link.ModeStandalone)
+	}
+	m.sw.Start(ctx, running)
+	if code := m.applyChoice(ctx); code != "" {
+		m.net.logf("netd mode: network.mode not applied at start: %s", code)
+	}
+	m.save()
+}
+
+// restoreSaved takes back the saved router links, addresses and Wi-Fi share that hold their form.
+func (m *ModeCtl) restoreSaved(sv saved) {
 	if sv.Router != nil && sv.Router.Valid() { // also kept outside router mode, for a revert to it
 		m.ap.last = sv.Router
 	}
@@ -158,19 +180,11 @@ func (m *ModeCtl) start(ctx context.Context) {
 		m.ap.apAddr = sv.AP
 	}
 	if sv.Share {
-		m.share.State = ShareActive // the next look keeps or ends it
+		m.share.State, m.shareLAN = ShareActive, true // the next look keeps or ends it
+		if sv.Router != nil {
+			m.share.WiFi = sv.Router.WAN
+		}
 	}
-	running := link.ModeStandalone
-	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
-		running = link.ModeRouter
-	} else {
-		_ = m.ap.Apply(ctx, link.ModeStandalone)
-	}
-	m.sw.Start(ctx, running)
-	if code := m.applyChoice(ctx); code != "" {
-		m.net.logf("netd mode: network.mode not applied at start: %s", code)
-	}
-	m.save()
 }
 
 func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeReply {
@@ -219,6 +233,7 @@ func (m *ModeCtl) do(ctx context.Context, r ModeRequest, now clock.Mono) ModeRep
 			return ModeReply{Code: mode.CodeInvalid}
 		}
 		m.ap.next = &rl
+		m.shareLAN = false // the owner's router mode, not the share's
 		defer func() { m.ap.next = nil }()
 	} else if r.LAN != "" || r.WAN != "" || r.DMZ != "" {
 		return ModeReply{Code: mode.CodeInvalid}

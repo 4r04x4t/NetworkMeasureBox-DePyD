@@ -28,7 +28,7 @@ const (
 // ResetParts is the closed list of parts.
 func ResetParts() []string { return []string{PartLogin, PartBot, PartVPN} }
 
-// ClearOK: every part known and named once (an empty list is a reset of nmbd's files only).
+// ClearOK checks the form: every part known and named once (an empty list is a reset of nmbd's files only).
 func ClearOK(parts []string) bool {
 	if len(parts) > len(ResetParts()) {
 		return false
@@ -66,7 +66,7 @@ func resetUnits(part string) []string {
 	return nil
 }
 
-// ResetUnitAllowed: u is restarted by a factory reset (nmbd or a part's service).
+// ResetUnitAllowed reports whether u is restarted by a factory reset (nmbd or a part's service).
 func ResetUnitAllowed(u string) bool {
 	if u == DaemonUnit {
 		return true
@@ -79,7 +79,7 @@ func ResetUnitAllowed(u string) bool {
 	return false
 }
 
-// ResetFileAllowed: path is a file of a part.
+// ResetFileAllowed reports whether path is a file of a part.
 func ResetFileAllowed(path string) bool {
 	for _, p := range ResetParts() {
 		if slices.Contains(ResetFiles(p), path) {

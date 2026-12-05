@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/clock"
 	tclock "nmb/internal/testbed/clock"
 	"nmb/internal/web/api/boxinfo"
 )
@@ -24,11 +25,11 @@ func TestBoxServiceStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if got := socketState(sock)(ctx); got != stateRunning {
+	if got := socketState(clock.New(nil, nil), sock)(ctx); got != stateRunning {
 		t.Errorf("listening socket: %s", got)
 	}
 	_ = ln.Close()
-	if got := socketState(filepath.Join(dir, "none.sock"))(ctx); got != stateStopped {
+	if got := socketState(clock.New(nil, nil), filepath.Join(dir, "none.sock"))(ctx); got != stateStopped {
 		t.Errorf("missing socket: %s", got)
 	}
 	if got := dirState(dir)(ctx); got != stateRunning {
@@ -38,7 +39,7 @@ func TestBoxServiceStates(t *testing.T) {
 		t.Errorf("run folder gone: %s", got)
 	}
 	names := []string{}
-	for _, s := range (Places{StateRoot: dir}).productServices() {
+	for _, s := range (Places{StateRoot: dir}).productServices(clock.New(nil, nil)) {
 		names = append(names, s.name)
 	}
 	if strings.Join(names, ",") != "nmbd,netd,adblock,wg,bot,ookla,update" {
@@ -50,10 +51,10 @@ func TestBoxGather(t *testing.T) {
 	root := t.TempDir()
 	put := func(rel, text string) {
 		p := filepath.Join(root, rel)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 			t.Fatal(err)
 		}
 	}
@@ -73,15 +74,7 @@ func TestBoxGather(t *testing.T) {
 		}}
 	clk.Advance(90 * time.Second)
 	in := g.Gather(context.Background())
-	if in.Name != "pc-box" || in.Hostname != "pc-box" {
-		t.Errorf("name %q hostname %q: the hostname is the name without one set", in.Name, in.Hostname)
-	}
-	if in.NmbdUptimeS != 90 || in.Commit != "fedcba987654" || in.Version != "" || in.CommitTS == nil || *in.CommitTS != 1_796_119_200 {
-		t.Errorf("build or uptime: %+v", in)
-	}
-	if in.Disk == nil || len(in.Services) != 1 || in.Services[0].State != "stopped" {
-		t.Errorf("disk or services: %+v", in)
-	}
+	checkGatherFacts(t, in)
 	got := []string{}
 	for _, a := range in.Addresses {
 		got = append(got, a.Role+" "+a.Link+" "+a.Addr)
@@ -92,6 +85,20 @@ func TestBoxGather(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(got, " "), "aa:bb") {
 		t.Error("a MAC address is shown")
+	}
+}
+
+// checkGatherFacts: the name, the build, the uptime, the disk and the services.
+func checkGatherFacts(t *testing.T, in boxinfo.Info) {
+	t.Helper()
+	if in.Name != "pc-box" || in.Hostname != "pc-box" {
+		t.Errorf("name %q hostname %q: the hostname is the name without one set", in.Name, in.Hostname)
+	}
+	if in.NmbdUptimeS != 90 || in.Commit != "fedcba987654" || in.Version != "" || in.CommitTS == nil || *in.CommitTS != 1_796_119_200 {
+		t.Errorf("build or uptime: %+v", in)
+	}
+	if in.Disk == nil || len(in.Services) != 1 || in.Services[0].State != "stopped" {
+		t.Errorf("disk or services: %+v", in)
 	}
 }
 

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"nmb/internal/testbed/tier"
 )
 
 // TestHarnessUnderHelperSandbox is run as root by systemd-run with nmb-maint.service's sandbox
@@ -15,8 +17,10 @@ import (
 // unit's bounding set), and tier 3 swaps a root-owned nmbd.previous back. Only folders of the
 // unit's private /tmp are used. Skipped elsewhere.
 func TestHarnessUnderHelperSandbox(t *testing.T) {
-	if os.Getenv("NMB_MAINT_HARNESS") != "1" || os.Geteuid() != 0 {
-		t.Skip("only as root under the helper's sandbox (NMB_MAINT_HARNESS=1)")
+	tier.Need(t, tier.Harness)
+	tier.Require(t, "NMB_MAINT_HARNESS")
+	if os.Geteuid() != 0 {
+		t.Fatal("the helper's sandbox harness runs as root")
 	}
 	base := t.TempDir()
 	set := filepath.Join(base, "nmbd")
@@ -37,20 +41,26 @@ func TestHarnessUnderHelperSandbox(t *testing.T) {
 	if st := fi.Sys().(*syscall.Stat_t); st.Uid != nobody || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("owner %d mode %v", st.Uid, fi.Mode())
 	}
+	harnessTier3(t, base)
+}
+
+// harnessTier3: a root-owned nmbd.previous is swapped back once; a second swap has none.
+func harnessTier3(t *testing.T, base string) {
+	t.Helper()
 	bin := filepath.Join(base, "bin")
-	if err := os.Mkdir(bin, 0o755); err != nil {
+	if err := os.Mkdir(bin, 0o755); err != nil { // #nosec G301 -- the mode the code under test expects of a fixture
 		t.Fatal(err)
 	}
 	for name, body := range map[string]string{binName: "crashing", prevName: "previous"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil { // #nosec G306 -- the mode the code under test expects of a fixture
 			t.Fatal(err)
 		}
 	}
 	if err := swapPrevious(bin); err != nil {
 		t.Fatalf("tier 3 under the sandbox: %v", err)
 	}
-	now, _ := os.ReadFile(filepath.Join(bin, binName))
-	kept, _ := os.ReadFile(filepath.Join(bin, failedName))
+	now, _ := os.ReadFile(filepath.Join(bin, binName))     // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
+	kept, _ := os.ReadFile(filepath.Join(bin, failedName)) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 	if string(now) != "previous" || string(kept) != "crashing" {
 		t.Fatalf("after the swap: %q %q", now, kept)
 	}

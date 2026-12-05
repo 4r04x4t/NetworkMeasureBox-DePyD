@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/store"
 )
 
@@ -22,21 +23,29 @@ type maintainer struct {
 func (s *Store) startMaint(synced func() bool) {
 	m := &maintainer{stop: make(chan struct{}), done: make(chan struct{}), synced: synced}
 	s.maint = m
-	go s.maintLoop(m)
+	// The timers start here, at open, not in the goroutine: a goroutine that started late took
+	// its times from a later Mono (a fake clock advanced in between was never seen).
+	t := maintTimers{roll: s.clk.NewTicker(RollupEvery), prune: s.clk.NewTicker(PruneEvery)}
+	if s.pdir != nil && s.mode == ModeLive {
+		st := s.clk.NewTimer(SnapshotEvery)
+		t.snap, t.snapT = st.C(), st
+	}
+	go s.maintLoop(m, t)
 }
 
-func (s *Store) maintLoop(m *maintainer) {
+// maintTimers are the maintenance loop's tickers and its snapshot timer (nil without one).
+type maintTimers struct {
+	roll, prune clock.Ticker
+	snap        <-chan time.Time
+	snapT       interface{ Stop() bool }
+}
+
+func (s *Store) maintLoop(m *maintainer, t maintTimers) {
 	defer close(m.done)
-	roll := s.clk.NewTicker(RollupEvery)
+	roll, prune := t.roll, t.prune
 	defer roll.Stop()
-	prune := s.clk.NewTicker(PruneEvery)
 	defer prune.Stop()
-	var snap <-chan time.Time
-	var snapT interface{ Stop() bool }
-	if s.pdir != nil && s.mode == ModeLive {
-		t := s.clk.NewTimer(SnapshotEvery)
-		snap, snapT = t.C(), t
-	}
+	snap, snapT := t.snap, t.snapT
 	defer func() {
 		if snapT != nil {
 			snapT.Stop()
@@ -57,8 +66,8 @@ func (s *Store) maintLoop(m *maintainer) {
 			if s.snapshot(ctx) != nil {
 				next = SnapshotRetry
 			}
-			t := s.clk.NewTimer(next)
-			snap, snapT = t.C(), t
+			nt := s.clk.NewTimer(next)
+			snap, snapT = nt.C(), nt
 		}
 	}
 }

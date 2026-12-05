@@ -37,6 +37,17 @@ func TestFloodModel(t *testing.T) {
 	if tb == nil || tb.Name != TableFlood || len(tb.Chains) != 2 || tb.Chains[0].Priority >= nft.PrioFilter-5 {
 		t.Fatalf("router table %+v", tb)
 	}
+	checkRouterFloodText(t, tb)
+	if FloodModel([]Link{{Name: "lan0", Role: RoleLAN}}, DefaultFlood(), true) != nil {
+		t.Error("a flood table without an uplink")
+	}
+	checkHostFilter(t, links)
+}
+
+// checkRouterFloodText: the router table's rules on the uplinks, none on the LAN, every one
+// dropping and counting.
+func checkRouterFloodText(t *testing.T, tb *nft.Table) {
+	t.Helper()
 	text := nft.Text(*tb)
 	for _, want := range []string{`iifname "wan0" ct state 0x1 counter comment "invalid" drop`,
 		`iifname "ppp0" icmp type 8 limit rate over 3/second burst 6 packets counter comment "echo" drop`,
@@ -57,10 +68,12 @@ func TestFloodModel(t *testing.T) {
 			t.Errorf("rule %s: every flood rule drops and counts", nft.RuleText(r))
 		}
 	}
-	if FloodModel([]Link{{Name: "lan0", Role: RoleLAN}}, DefaultFlood(), true) != nil {
-		t.Error("a flood table without an uplink")
-	}
-	cfg = FloodConfig{HostFilter: true, WGPort: 51820}
+}
+
+// checkHostFilter: standalone guards only the box's own services, the same at every step.
+func checkHostFilter(t *testing.T, links []Link) {
+	t.Helper()
+	cfg := FloodConfig{HostFilter: true, WGPort: 51820}
 	h := FloodModel(links, cfg, false)
 	if h == nil || h.Chains[0].Priority <= nft.PrioFilter || len(h.Chains) != 1 {
 		t.Fatalf("host filter %+v", h)

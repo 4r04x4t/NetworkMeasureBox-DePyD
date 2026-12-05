@@ -12,7 +12,8 @@ import (
 	"nmb/internal/testbed/reserved"
 )
 
-// T-C03-89 (O-F04-158, O-F04-366): targets, default ports, encrypted only for TLS.
+// T-C03-89 (O-F04-158, O-F04-366): targets, default ports, encrypted only for TLS and the
+// collector (HTTPS only, S-12d).
 func TestTargets(t *testing.T) {
 	ok := []struct {
 		in   string
@@ -35,7 +36,7 @@ func TestTargets(t *testing.T) {
 		if err != nil || got.Kind != c.kind || got.Host != c.host || got.Port != c.port {
 			t.Errorf("%q: %+v %v", c.in, got, err)
 		}
-		if got.Encrypted() != (c.kind == KindTLS) {
+		if got.Encrypted() != (c.kind == KindTLS || c.kind == KindCollector) {
 			t.Errorf("%q: encrypted %v", c.in, got.Encrypted())
 		}
 	}
