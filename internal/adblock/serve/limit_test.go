@@ -14,31 +14,37 @@ import (
 	"nmb/internal/adblock/upstream"
 )
 
-// SEC-FLOOD: the bucket takes its burst, then the rate; clients are apart; the table is bounded.
-func TestClientLimit(t *testing.T) {
-	l := NewClientLimit(100)
-	a, b := netip.MustParseAddr("192.168.1.10"), netip.MustParseAddr("192.168.1.11")
+// countAllowed counts the tries of a at the times at(i) for i below n that the limit allows.
+func countAllowed(l *ClientLimit, a netip.Addr, n int, at func(int) time.Duration) int {
 	ok := 0
-	for range 500 {
-		if l.Allow(a, 0) {
+	for i := range n {
+		if l.Allow(a, at(i)) {
 			ok++
 		}
 	}
-	if ok != 200 {
+	return ok
+}
+
+// checkBurstThenRate: a client gets its burst at once, then the rate; another client is apart.
+func checkBurstThenRate(t *testing.T, l *ClientLimit, a, b netip.Addr) {
+	t.Helper()
+	if ok := countAllowed(l, a, 500, func(int) time.Duration { return 0 }); ok != 200 {
 		t.Fatalf("burst: %d, want 200", ok)
 	}
 	if !l.Allow(b, 0) {
 		t.Fatal("another client was limited")
 	}
-	ok = 0
-	for i := range 1000 { // one second at 1000 tries
-		if l.Allow(a, time.Duration(i+1)*time.Millisecond) {
-			ok++
-		}
-	}
-	if ok < 95 || ok > 105 {
+	// one second at 1000 tries
+	if ok := countAllowed(l, a, 1000, func(i int) time.Duration { return time.Duration(i+1) * time.Millisecond }); ok < 95 || ok > 105 {
 		t.Fatalf("rate: %d in a second, want about 100", ok)
 	}
+}
+
+// SEC-FLOOD: the bucket takes its burst, then the rate; clients are apart; the table is bounded.
+func TestClientLimit(t *testing.T) {
+	l := NewClientLimit(100)
+	a, b := netip.MustParseAddr("192.168.1.10"), netip.MustParseAddr("192.168.1.11")
+	checkBurstThenRate(t, l, a, b)
 	if !l.Allow(netip.MustParseAddr("::ffff:192.168.1.11"), time.Second) {
 		t.Fatal("a mapped address is not the same client")
 	}

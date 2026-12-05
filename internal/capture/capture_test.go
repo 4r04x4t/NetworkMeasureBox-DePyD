@@ -129,6 +129,19 @@ func TestPcapHeaderAndRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := buf.Bytes()
+	checkPcapHeaders(t, b)
+	if int64(len(b)) != w.Size() {
+		t.Fatal("size")
+	}
+	if err := w.Write(time.Unix(7, 0), m, make([]byte, 1000)); !errors.Is(err, ErrFull) || int64(buf.Len()) != w.Size() {
+		t.Fatal("over the limit must write nothing")
+	}
+}
+
+// checkPcapHeaders: the file header (magic, SLL link, the record's time and lengths) and the
+// SLL header of the first record.
+func checkPcapHeaders(t *testing.T, b []byte) {
+	t.Helper()
 	le := binary.LittleEndian
 	if le.Uint32(b) != pcapMagic || le.Uint32(b[20:]) != linkSLL || le.Uint32(b[24:]) != 7 || le.Uint32(b[28:]) != 8 ||
 		le.Uint32(b[32:]) != 18 || le.Uint32(b[36:]) != 116 {
@@ -138,12 +151,6 @@ func TestPcapHeaderAndRecord(t *testing.T) {
 	if binary.BigEndian.Uint16(s) != 4 || binary.BigEndian.Uint16(s[2:]) != 1 || binary.BigEndian.Uint16(s[4:]) != 6 ||
 		binary.BigEndian.Uint16(s[14:]) != etherIPv4 {
 		t.Fatalf("sll % x", s)
-	}
-	if int64(len(b)) != w.Size() {
-		t.Fatal("size")
-	}
-	if err := w.Write(time.Unix(7, 0), m, make([]byte, 1000)); !errors.Is(err, ErrFull) || int64(buf.Len()) != w.Size() {
-		t.Fatal("over the limit must write nothing")
 	}
 }
 

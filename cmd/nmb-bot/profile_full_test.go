@@ -33,17 +33,27 @@ func TestGeneralProfile(t *testing.T) {
 		!strings.Contains(out.String(), `"reason":"missing"`) {
 		t.Errorf("--daemon without the credential: exit %d, %q %q", code, out.String(), errOut.String())
 	}
-	for _, option := range []string{"--set-secret", "--clear-secret"} {
-		var out, errOut bytes.Buffer
-		if code := entry(machine(), []string{option}, &out, &errOut); code != exitFailure || errOut.String() != "nmb-bot: refused: not_root\n" {
-			t.Errorf("%s as a user: exit %d, %q", option, code, errOut.String())
-		}
-	}
+	checkSecretVerbsNeedRoot(t)
 	if leak := bottest.Leak(out.String() + errOut.String()); leak != "" {
 		t.Errorf("output holds %q", leak)
 	}
 	var help bytes.Buffer
 	if code := entry(machine(), []string{"--help"}, &help, &errOut); code != exitOK || !strings.Contains(help.String(), "general build") {
 		t.Errorf("--help: exit %d", code)
+	}
+}
+
+// checkSecretVerbsNeedRoot: --set-secret and --clear-secret are refused for a user, with no
+// secret in the output.
+func checkSecretVerbsNeedRoot(t *testing.T) {
+	t.Helper()
+	for _, option := range []string{"--set-secret", "--clear-secret"} {
+		var out, errOut bytes.Buffer
+		if code := entry(machine(), []string{option}, &out, &errOut); code != exitFailure || errOut.String() != "nmb-bot: refused: not_root\n" {
+			t.Errorf("%s as a user: exit %d, %q", option, code, errOut.String())
+		}
+		if leak := bottest.Leak(out.String() + errOut.String()); leak != "" {
+			t.Errorf("output holds %q", leak)
+		}
 	}
 }

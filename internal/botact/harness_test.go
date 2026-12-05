@@ -25,19 +25,7 @@ func TestHarnessUnit(t *testing.T) {
 			t.Fatalf("capabilities: %s (want CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH only)", l)
 		}
 	}
-	if fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0); err != nil {
-		t.Fatalf("AF_INET refused: %v (--pair needs Telegram)", err)
-	} else {
-		_ = syscall.Close(fd)
-	}
-	if fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_RAW, 0); err == nil {
-		_ = syscall.Close(fd)
-		t.Fatal("an AF_PACKET socket must be refused")
-	}
-	if err := os.WriteFile("/usr/nmb-botact-harness", nil, 0o600); err == nil {
-		_ = os.Remove("/usr/nmb-botact-harness")
-		t.Fatal("/usr is writable")
-	}
+	harnessSandboxLimits(t)
 	// Mode 0000 on the folder and the file: even root reads and deletes them only with the two
 	// DAC capabilities, as it must for nmbd's 0700 folder and 0600 token file.
 	dir := filepath.Join(t.TempDir(), "botact")
@@ -58,5 +46,24 @@ func TestHarnessUnit(t *testing.T) {
 	fs := FileStore{Dir: t.TempDir()}
 	if fs.Save(Result{ID: "0123456789abcdef", Action: ActStatus, Outcome: OutOK}) != nil || fs.SaveStatus(Status{Done: 1}) != nil {
 		t.Fatal("the helper cannot publish")
+	}
+}
+
+// harnessSandboxLimits: AF_INET is open (--pair needs Telegram), AF_PACKET is refused and /usr is
+// read-only.
+func harnessSandboxLimits(t *testing.T) {
+	t.Helper()
+	if fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0); err != nil {
+		t.Fatalf("AF_INET refused: %v (--pair needs Telegram)", err)
+	} else {
+		_ = syscall.Close(fd)
+	}
+	if fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_RAW, 0); err == nil {
+		_ = syscall.Close(fd)
+		t.Fatal("an AF_PACKET socket must be refused")
+	}
+	if err := os.WriteFile("/usr/nmb-botact-harness", nil, 0o600); err == nil {
+		_ = os.Remove("/usr/nmb-botact-harness")
+		t.Fatal("/usr is writable")
 	}
 }

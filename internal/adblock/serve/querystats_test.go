@@ -26,16 +26,7 @@ func TestQueryStats(t *testing.T) {
 	note(t, h, "ads.example.com.", a)
 	note(t, h, "ADS.example.com.", a)
 	note(t, h, "ok.example.", netip.Addr{})
-	r := h.Query.Report(clk.Wall())
-	if fmt.Sprint(r.TopBlocked) != "[{ads.example.com 2}]" || fmt.Sprint(r.TopAsked) != "[{ads.example.com 2} {ok.example 1}]" {
-		t.Fatalf("tops: %+v", r)
-	}
-	if len(r.Hours) != 1 || r.Hours[0].Queries != 3 || r.Hours[0].Blocked != 2 || *r.Hours[0].Share < 0.66 || r.Hours[0].Start%3600 != 0 {
-		t.Fatalf("hours: %+v", r.Hours)
-	}
-	if len(r.TopClients) != 1 || r.TopClients[0].Count != 2 || strings.Contains(r.TopClients[0].Key, "192") || len(r.TopClients[0].Key) != 2*hashBytes {
-		t.Fatalf("clients: %+v", r.TopClients)
-	}
+	checkQueryReport(t, h.Query.Report(clk.Wall()))
 	if NewQueryStats().clientHash(a) == h.Query.clientHash(a) {
 		t.Fatal("the hash key is not fresh per start")
 	}
@@ -46,6 +37,20 @@ func TestQueryStats(t *testing.T) {
 	h.Query.Reset()
 	if r := h.Query.Report(clk.Wall()); len(r.TopAsked)+len(r.TopClients) != 0 || r.Estimated {
 		t.Fatal("reset")
+	}
+}
+
+// checkQueryReport: the tops, the hour's counts and the client kept only as a hash.
+func checkQueryReport(t *testing.T, r Report) {
+	t.Helper()
+	if fmt.Sprint(r.TopBlocked) != "[{ads.example.com 2}]" || fmt.Sprint(r.TopAsked) != "[{ads.example.com 2} {ok.example 1}]" {
+		t.Fatalf("tops: %+v", r)
+	}
+	if len(r.Hours) != 1 || r.Hours[0].Queries != 3 || r.Hours[0].Blocked != 2 || *r.Hours[0].Share < 0.66 || r.Hours[0].Start%3600 != 0 {
+		t.Fatalf("hours: %+v", r.Hours)
+	}
+	if len(r.TopClients) != 1 || r.TopClients[0].Count != 2 || strings.Contains(r.TopClients[0].Key, "192") || len(r.TopClients[0].Key) != 2*hashBytes {
+		t.Fatalf("clients: %+v", r.TopClients)
 	}
 }
 
