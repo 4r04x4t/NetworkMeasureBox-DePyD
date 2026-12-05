@@ -17,7 +17,7 @@ const layout = `{{define "head"}}<!DOCTYPE html><html lang="{{.Lang}}"><head><me
 	`<a href="{{.Href}}" hreflang="{{.Code}}">{{.Name}}</a> {{end}}{{end}}</nav>{{end}}` +
 	`{{define "foot"}}</main></body></html>{{end}}` +
 	`{{define "msg"}}{{template "head" .}}<h1>{{call .T "title"}}</h1><p>{{.Msg}}</p>{{template "foot"}}{{end}}` +
-	listPage + boxPage + diagPage + cmdPage
+	listPage + boxPage + diagPage + cmdPage + logsPage
 
 const listPage = `{{define "list"}}{{template "head" .}}<h1>{{call .T "title"}}</h1>` +
 	`<form method="get" action="/"><input type="hidden" name="lang" value="{{.Lang}}">` +

@@ -83,7 +83,7 @@ func TestUsage(t *testing.T) {
 func TestNmbdHasNoCollectorServer(t *testing.T) {
 	for _, c := range []struct{ tags, pkg string }{{"", "nmb/cmd/nmbd"}, {"router", "nmb/cmd/nmbd"}, {"router", "nmb/cmd/nmb-bot"}} {
 		deps := goDeps(t, c.tags, c.pkg)
-		for _, bad := range []string{"nmb/internal/collector/server", "nmb/internal/collector/store", "nmb/internal/collector/settings"} {
+		for _, bad := range []string{"nmb/internal/collector/server", "nmb/internal/collector/store", "nmb/internal/collector/settings", "nmb/internal/collector/logstore"} {
 			if strings.Contains(deps, bad+"\n") {
 				t.Errorf("%s (tags %q) links %s", c.pkg, c.tags, bad)
 			}

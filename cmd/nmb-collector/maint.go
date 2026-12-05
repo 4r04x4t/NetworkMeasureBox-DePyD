@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/collector/logstore"
 	"nmb/internal/collector/store"
 	"nmb/internal/collector/wire"
 	obslog "nmb/internal/obs/log"
@@ -18,6 +19,7 @@ const (
 	maintEvery   = time.Hour
 	pruneEvery   = 24 * time.Hour
 	evPruned     = "collector_pruned"
+	evLogsPruned = "collector_logs_pruned"
 	evWithdrawn  = "collector_withdrawn_deleted"
 	evQuiet      = "collector_box_quiet"
 	evMaintError = "collector_upkeep_failed"
@@ -31,7 +33,11 @@ type upkeep struct {
 	keepDays  int64
 	quietFor  time.Duration
 	lastPrune clock.Mono
-	warned    map[string]bool // quiet boxes already named, until they upload again
+	// logs and logKeepDays: the box log lines, pruned once a day (nil or 0: not pruned here).
+	logs        *logstore.Store
+	logKeepDays int
+	lastLogs    clock.Mono
+	warned      map[string]bool // quiet boxes already named, until they upload again
 }
 
 func newUpkeep(st *store.Store, clk clock.Clock, log *obslog.Logger, keepDays int64, quietHours int64) *upkeep {
@@ -62,6 +68,7 @@ func (u *upkeep) pass() {
 			obslog.Int("reports", p.Reports), obslog.Int("events", p.Events))
 	}
 	u.prune(now)
+	u.pruneLogs()
 	u.quiet(now)
 }
 
@@ -79,6 +86,21 @@ func (u *upkeep) prune(now int64) {
 	u.log.Info(evPruned, "measurements older than the kept days deleted", obslog.Int("speedtests", p.Speedtests),
 		obslog.Int("ping_hours", p.PingHours), obslog.Int("events", p.Events), obslog.Int("commands", p.Commands),
 		obslog.Int("conflicts", p.Conflicts))
+}
+
+// pruneLogs deletes the box log day files older than logKeepDays, once a day.
+func (u *upkeep) pruneLogs() {
+	mono := u.clk.Mono()
+	if u.logs == nil || u.logKeepDays <= 0 || (!u.lastLogs.IsZero() && mono.Sub(u.lastLogs) < pruneEvery) {
+		return
+	}
+	u.lastLogs = mono
+	n, err := u.logs.Prune(u.clk.Wall(), u.logKeepDays)
+	if err != nil {
+		u.log.Error(evMaintError, "log retention failed", err)
+		return
+	}
+	u.log.Info(evLogsPruned, "box log day files older than the kept days deleted", obslog.Int("files", int64(n)))
 }
 
 // quiet names each box that has not uploaded for quietFor, once until it uploads again.

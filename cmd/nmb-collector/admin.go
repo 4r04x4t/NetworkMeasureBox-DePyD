@@ -269,6 +269,9 @@ func deleteBox(e env, st *store.Store, names []string, row int64, noVacuum bool)
 	if err != nil {
 		return fail(e, "%v", err)
 	}
+	if err := deleteBoxLogs(e, uid); err != nil {
+		return fail(e, "rows deleted, but the box's log lines were not: %v", err)
+	}
 	_, _ = fmt.Fprintf(e.stdout, "%d rows deleted\n", n)
 	if noVacuum {
 		_, _ = fmt.Fprintln(e.stdout, "freed pages are overwritten; the file keeps its size (--no-vacuum)")

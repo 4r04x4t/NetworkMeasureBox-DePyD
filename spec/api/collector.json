@@ -2,7 +2,7 @@
   "$schema": "meta/api-collector.schema.json",
   "format": 1,
   "compat": "nmb-collector-protocol-1",
-  "desc": "Protocol 1 of the collector: what a box (the Python version or the native build) sends to POST /api/ingest and POST /api/poll, and how the native collector reads it. The Python wire is unchanged; the reading rules are the native server's. Members marked python false in errors are answers the Python server never sends. Texts of answers are fixed. The log and audit route is not part of this file until its contract is accepted. The meta-schema checks only the form of this file. What it cannot express is checked by the Go tests of internal/collector/wire (spec_test.go, specform_test.go) and must be re-implemented for a second code base: no code of errors, name of limits, codes, objects, members of one object or id of rules twice; every text member with max_bytes and every int member with min and max; every of, rows, codes, body and max_body naming an entry; no error text that needs a JSON escape; no member the meta-schema does not have; and that tables, limits, texts, paths, on_fail, the python flags and the rules' texts equal the code.",
+  "desc": "Protocol 1 of the collector: what a box (the Python version or the native build) sends to POST /api/ingest and POST /api/poll, and how the native collector reads it. The Python wire is unchanged; the reading rules are the native server's. Members marked python false in errors are answers the Python server never sends. Texts of answers are fixed. The log and audit route of native boxes (POST /api/logs, B-1 accepted 2026-12-05) is described in collector-logs.json; its errors are listed here, so every error text has one place. The meta-schema checks only the form of this file. What it cannot express is checked by the Go tests of internal/collector/wire (spec_test.go, specform_test.go) and must be re-implemented for a second code base: no code of errors, name of limits, codes, objects, members of one object or id of rules twice; every text member with max_bytes and every int member with min and max; every of, rows, codes, body and max_body naming an entry; no error text that needs a JSON escape; no member the meta-schema does not have; and that tables, limits, texts, paths, on_fail, the python flags and the rules' texts equal the code.",
   "contract": [
     "F-04e 4.20 (the collector protocol) as read on pkg/F-04@4ce2ae9",
     "docs/briefs/S-13.md sections 4, 5.1, 5.2, 5.5, 5.8",
@@ -964,6 +964,70 @@
       "status": 503,
       "text": "settings unavailable",
       "when": "the settings file could not be read for longer than its bound"
+    },
+    {
+      "by": "decoder",
+      "code": "not_shared",
+      "python": false,
+      "status": 400,
+      "text": "not shared",
+      "when": "a logs body without share_diagnostics true"
+    },
+    {
+      "by": "decoder",
+      "code": "invalid_line",
+      "python": false,
+      "status": 400,
+      "text": "invalid line",
+      "when": "a logs line that is empty, longer than log_line, not one JSON object on one line, or an audit record whose seq, prev or hash is missing or out of place"
+    },
+    {
+      "by": "server",
+      "code": "sequence_gap",
+      "python": false,
+      "status": 400,
+      "text": "sequence gap",
+      "when": "an audit body whose first new record does not follow the stored stream of its chain; the answer carries acked"
+    },
+    {
+      "by": "server",
+      "code": "audit_conflict",
+      "python": false,
+      "status": 409,
+      "text": "audit conflict",
+      "when": "an audit record that does not link to the stored record before it, a repeat that is not byte for byte the stored record, a closed chain, or a chain in conflict until audit-rotate; the answer carries acked"
+    },
+    {
+      "by": "server",
+      "code": "audit_chain_limit",
+      "python": false,
+      "status": 507,
+      "text": "audit chain limit",
+      "when": "a new audit chain past audit_chains of the box"
+    },
+    {
+      "by": "server",
+      "code": "audit_conflict_limit",
+      "python": false,
+      "status": 507,
+      "text": "audit conflict limit",
+      "when": "conflicting audit records past audit_conflicts of the box; counted, never dropped silently"
+    },
+    {
+      "by": "server",
+      "code": "audit_full",
+      "python": false,
+      "status": 507,
+      "text": "audit full",
+      "when": "audit records past audit_records of the box; nothing is dropped"
+    },
+    {
+      "by": "server",
+      "code": "log_storage_full",
+      "python": false,
+      "status": 507,
+      "text": "log storage full",
+      "when": "the log lines of all boxes are at the server's cap and no older day file is left to delete"
     },
     {
       "by": "server",

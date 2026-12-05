@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"nmb/internal/collector/auth"
+	"nmb/internal/collector/logstore"
 	"nmb/internal/collector/settings"
 	"nmb/internal/collector/store"
 	"nmb/internal/collector/wire"
@@ -33,6 +34,7 @@ const (
 // Options are what the pages are made with.
 type Options struct {
 	Store    *store.Store
+	Logs     *logstore.Store // the box log lines; nil: the page answers 404
 	Settings *settings.Holder
 	Gate     *auth.Gate
 	// Peer gives the request's address key for the login limit.
@@ -106,6 +108,10 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request, l lang) {
 func (h *Handler) boxRoute(w http.ResponseWriter, r *http.Request, l lang, p string) {
 	if uid, ok := suffixed(p, diagSuffix); ok && r.Method != http.MethodPost {
 		h.diagnostics(w, r, l, uid)
+		return
+	}
+	if uid, ok := suffixed(p, logsSuffix); ok && r.Method != http.MethodPost {
+		h.logsPage(w, r, l, uid)
 		return
 	}
 	if uid, ok := suffixed(p, cmdSuffix); ok {

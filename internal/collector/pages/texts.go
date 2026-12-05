@@ -80,6 +80,25 @@ const (
 	kArrived
 	kStoredUp
 	kOnServer
+	kAudit
+	kAuditNone
+	kChain
+	kOpened
+	kSource
+	kRecords
+	kCurrent
+	kClosed
+	kRotated
+	kAuditConflict
+	kConflictHint
+	kChainHint
+	kRefusedN
+	kStoredVer
+	kOtherVer
+	kLogs
+	kLevel
+	kComponent
+	kLogsNone
 	numKeys
 )
 
@@ -144,6 +163,25 @@ var texts = [numKeys][len(langs)]string{
 	kArrived:        {"Arrived with upload", "Feltöltés, amellyel érkezett", "Gekommen mit Upload", "Arrivée avec l'envoi", "Надійшов із завантаженням", "Sosit cu încărcarea", "Arrivata con il caricamento", "Llegó con la subida", "Chegou com o envio", "Chegou com o envio", "随上传到达"},
 	kStoredUp:       {"Stored row from upload", "Tárolt sor feltöltése", "Gespeicherte Zeile aus Upload", "Ligne enregistrée de l'envoi", "Збережений рядок із завантаження", "Rând stocat din încărcarea", "Riga salvata dal caricamento", "Fila guardada de la subida", "Linha guardada do envio", "Linha salva do envio", "已存储行所属上传"},
 	kOnServer:       {"Command on the server", "Parancs a szerveren", "Befehl auf dem Server", "Commande sur le serveur", "Команда на сервері", "Comandă pe server", "Comando sul server", "Orden en el servidor", "Comando no servidor", "Comando no servidor", "服务器上的命令"},
+	kAudit:          {"Maintenance audit", "Karbantartási napló", "Wartungsprotokoll", "Journal d'audit de maintenance", "Журнал аудиту обслуговування", "Jurnal de audit al mentenanței", "Registro di audit della manutenzione", "Registro de auditoría de mantenimiento", "Registo de auditoria da manutenção", "Registro de auditoria da manutenção", "维护审计记录"},
+	kAuditNone:      {"No audit records from this box.", "Ettől a doboztól nincs auditbejegyzés.", "Keine Audit-Einträge von dieser Box.", "Aucun enregistrement d'audit de ce boîtier.", "Від цього пристрою немає записів аудиту.", "Nicio înregistrare de audit de la această cutie.", "Nessun record di audit da questo box.", "No hay registros de auditoría de esta caja.", "Sem registos de auditoria desta caixa.", "Nenhum registro de auditoria desta caixa.", "此设备没有审计记录。"},
+	kChain:          {"Chain", "Lánc", "Kette", "Chaîne", "Ланцюжок", "Lanț", "Catena", "Cadena", "Cadeia", "Cadeia", "链"},
+	kOpened:         {"Opened", "Megnyitva", "Eröffnet", "Ouverte", "Відкрито", "Deschis", "Aperta", "Abierta", "Aberta", "Aberta", "开启时间"},
+	kSource:         {"Source address", "Forráscím", "Quelladresse", "Adresse source", "Адреса джерела", "Adresă sursă", "Indirizzo di origine", "Dirección de origen", "Endereço de origem", "Endereço de origem", "来源地址"},
+	kRecords:        {"Records", "Bejegyzések", "Einträge", "Enregistrements", "Записи", "Înregistrări", "Record", "Registros", "Registos", "Registros", "记录"},
+	kCurrent:        {"current", "aktuális", "aktuell", "en cours", "поточний", "curent", "attuale", "actual", "atual", "atual", "当前"},
+	kClosed:         {"closed", "lezárt", "geschlossen", "fermée", "закритий", "închis", "chiusa", "cerrada", "fechada", "fechada", "已关闭"},
+	kRotated:        {"closed by audit-rotate", "audit-rotate zárta le", "durch audit-rotate geschlossen", "fermée par audit-rotate", "закрито через audit-rotate", "închis prin audit-rotate", "chiusa da audit-rotate", "cerrada por audit-rotate", "fechada por audit-rotate", "fechada por audit-rotate", "已由 audit-rotate 关闭"},
+	kAuditConflict:  {"audit conflict", "auditütközés", "Audit-Konflikt", "conflit d'audit", "конфлікт аудиту", "conflict de audit", "conflitto di audit", "conflicto de auditoría", "conflito de auditoria", "conflito de auditoria", "审计冲突"},
+	kConflictHint:   {"Records arrived that differ from the stored ones or do not link to them. Both versions are kept. Maintenance mode on this box stays refused until you have looked and run audit-rotate on the server.", "Olyan bejegyzések érkeztek, amelyek eltérnek a tároltaktól vagy nem kapcsolódnak hozzájuk. Mindkét változat megmarad. A doboz karbantartási módja tiltva marad, amíg át nem nézte és le nem futtatta a szerveren az audit-rotate parancsot.", "Es kamen Einträge, die von den gespeicherten abweichen oder nicht an sie anschließen. Beide Fassungen bleiben erhalten. Der Wartungsmodus dieser Box bleibt gesperrt, bis Sie sie geprüft und auf dem Server audit-rotate ausgeführt haben.", "Des enregistrements sont arrivés qui diffèrent de ceux stockés ou ne s'y enchaînent pas. Les deux versions sont conservées. Le mode maintenance de ce boîtier reste refusé tant que vous n'avez pas vérifié et lancé audit-rotate sur le serveur.", "Надійшли записи, що відрізняються від збережених або не пов'язані з ними. Обидві версії збережено. Режим обслуговування цього пристрою лишається забороненим, доки ви не перевірите їх і не виконаєте audit-rotate на сервері.", "Au sosit înregistrări care diferă de cele stocate sau nu se leagă de ele. Ambele versiuni sunt păstrate. Modul de mentenanță al acestei cutii rămâne refuzat până când verificați și rulați audit-rotate pe server.", "Sono arrivati record diversi da quelli memorizzati o non collegati a essi. Entrambe le versioni sono conservate. La modalità manutenzione di questo box resta rifiutata finché non li hai controllati ed eseguito audit-rotate sul server.", "Llegaron registros que difieren de los guardados o no se enlazan con ellos. Se conservan ambas versiones. El modo de mantenimiento de esta caja sigue rechazado hasta que los revise y ejecute audit-rotate en el servidor.", "Chegaram registos diferentes dos guardados ou que não se ligam a eles. Ambas as versões são mantidas. O modo de manutenção desta caixa continua recusado até os verificar e executar audit-rotate no servidor.", "Chegaram registros diferentes dos armazenados ou que não se ligam a eles. As duas versões são mantidas. O modo de manutenção desta caixa continua recusado até você verificar e executar audit-rotate no servidor.", "收到的记录与已存储的不同或无法与之衔接。两个版本都已保留。在您检查并在服务器上运行 audit-rotate 之前，此设备的维护模式将一直被拒绝。"},
+	kChainHint:      {"Every chain is listed: anyone holding this box's key can open one.", "Minden lánc látható: bárki megnyithat egyet, akinél ennek a doboznak a kulcsa van.", "Jede Kette wird gezeigt: Wer den Schlüssel dieser Box hat, kann eine eröffnen.", "Chaque chaîne est listée : quiconque détient la clé de ce boîtier peut en ouvrir une.", "Показано кожен ланцюжок: будь-хто з ключем цього пристрою може відкрити новий.", "Fiecare lanț este afișat: oricine deține cheia acestei cutii poate deschide unul.", "Ogni catena è elencata: chiunque abbia la chiave di questo box può aprirne una.", "Se muestra cada cadena: cualquiera con la clave de esta caja puede abrir una.", "Cada cadeia é listada: quem tiver a chave desta caixa pode abrir uma.", "Cada cadeia é listada: qualquer pessoa com a chave desta caixa pode abrir uma.", "列出每条链：持有此设备密钥的任何人都可以开启一条。"},
+	kRefusedN:       {"{n} records refused past the cap", "{n} bejegyzés elutasítva a korlát felett", "{n} Einträge über der Grenze abgewiesen", "{n} enregistrements refusés au-delà de la limite", "{n} записів відхилено понад ліміт", "{n} înregistrări refuzate peste limită", "{n} record rifiutati oltre il limite", "{n} registros rechazados por encima del límite", "{n} registos recusados acima do limite", "{n} registros recusados acima do limite", "超出上限被拒绝的记录：{n}"},
+	kStoredVer:      {"Stored version", "Tárolt változat", "Gespeicherte Fassung", "Version stockée", "Збережена версія", "Versiunea stocată", "Versione memorizzata", "Versión guardada", "Versão guardada", "Versão armazenada", "已存储版本"},
+	kOtherVer:       {"Conflicting upload", "Ütköző feltöltés", "Abweichender Upload", "Envoi en conflit", "Конфліктне надсилання", "Încărcare în conflict", "Caricamento in conflitto", "Envío en conflicto", "Envio em conflito", "Envio em conflito", "冲突的上传"},
+	kLogs:           {"Log lines", "Naplósorok", "Protokollzeilen", "Lignes de journal", "Рядки журналу", "Linii de jurnal", "Righe di log", "Líneas de registro", "Linhas de registo", "Linhas de log", "日志行"},
+	kLevel:          {"Level", "Szint", "Stufe", "Niveau", "Рівень", "Nivel", "Livello", "Nivel", "Nível", "Nível", "级别"},
+	kComponent:      {"Component", "Összetevő", "Komponente", "Composant", "Компонент", "Componentă", "Componente", "Componente", "Componente", "Componente", "组件"},
+	kLogsNone:       {"No log lines stored.", "Nincs tárolt naplósor.", "Keine Protokollzeilen gespeichert.", "Aucune ligne de journal stockée.", "Немає збережених рядків журналу.", "Nu sunt linii de jurnal stocate.", "Nessuna riga di log memorizzata.", "No hay líneas de registro guardadas.", "Sem linhas de registo guardadas.", "Nenhuma linha de log armazenada.", "没有已存储的日志行。"},
 	kDiagFrom:       {"Report from", "Jelentés ideje", "Bericht vom", "Rapport du", "Звіт від", "Raport din", "Rapporto del", "Informe del", "Relatório de", "Relatório de", "报告时间"},
 	kDiagOlder:      {"Earlier reports", "Korábbi jelentések", "Frühere Berichte", "Rapports précédents", "Попередні звіти", "Rapoarte anterioare", "Rapporti precedenti", "Informes anteriores", "Relatórios anteriores", "Relatórios anteriores", "较早的报告"},
 	kDiagNone:       {"No diagnostics received yet.", "Még nem érkezett diagnosztika.", "Noch keine Diagnose empfangen.", "Aucun diagnostic reçu pour l'instant.", "Діагностику ще не отримано.", "Nu s-a primit încă nicio diagnosticare.", "Nessuna diagnostica ancora ricevuta.", "Aún no se ha recibido ningún diagnóstico.", "Ainda não foi recebido nenhum diagnóstico.", "Nenhum diagnóstico recebido ainda.", "尚未收到诊断。"},
@@ -237,6 +275,25 @@ var keyNames = [numKeys]string{kTitle: "title", kSearch: "search", kPlaceholder:
 	kArrived:        "arrived",
 	kStoredUp:       "stored_up",
 	kOnServer:       "on_server",
+	kAudit:          "audit",
+	kAuditNone:      "audit_none",
+	kChain:          "chain",
+	kOpened:         "opened",
+	kSource:         "source",
+	kRecords:        "records",
+	kCurrent:        "current",
+	kClosed:         "closed",
+	kRotated:        "rotated",
+	kAuditConflict:  "audit_conflict",
+	kConflictHint:   "conflict_hint",
+	kChainHint:      "chain_hint",
+	kRefusedN:       "refused_n",
+	kStoredVer:      "stored_version",
+	kOtherVer:       "other_version",
+	kLogs:           "logs",
+	kLevel:          "level",
+	kComponent:      "component",
+	kLogsNone:       "logs_none",
 }
 
 // byName is the text of a template's key name in l; an unknown name is a programming error and

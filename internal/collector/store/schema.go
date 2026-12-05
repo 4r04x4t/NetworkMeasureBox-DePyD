@@ -6,7 +6,9 @@ package store
 // constant SCHEMA and the columns function connect adds), so a Python collector's database
 // opens here and this one opens in Python again. Native additions are additive only (brief
 // S-13 6.3): received and upload_id on the stored rows, the tables upload_log, row_conflict and
-// collector_meta, and an index for retention.
+// collector_meta, and an index for retention; the audit tables of native boxes (brief 7.3,
+// B-1: audit, audit_chain, audit_conflict; rotated is 0 for the current streams and numbers
+// the streams audit-rotate closed, so a rotated stream keeps its records).
 const schema = `
 CREATE TABLE IF NOT EXISTS box (
     box_uid TEXT PRIMARY KEY, box_name TEXT, case_id TEXT, isp_name TEXT, account_id TEXT,
@@ -59,6 +61,22 @@ CREATE TABLE IF NOT EXISTS row_conflict (
     received INTEGER, upload_id INTEGER, row TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_conflict_box ON row_conflict(box_uid, kind, src_id);
+CREATE TABLE IF NOT EXISTS audit (
+    box_uid TEXT NOT NULL, chain TEXT NOT NULL, rotated INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL,
+    received INTEGER NOT NULL, source_ip TEXT, line TEXT NOT NULL,
+    PRIMARY KEY (box_uid, chain, rotated, seq)
+);
+CREATE TABLE IF NOT EXISTS audit_chain (
+    box_uid TEXT NOT NULL, chain TEXT NOT NULL, rotated INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL,
+    source_ip TEXT, first_seq INTEGER NOT NULL, last_seq INTEGER NOT NULL, last_hash TEXT, closed INTEGER,
+    conflict_at INTEGER, refused INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (box_uid, chain, rotated)
+);
+CREATE TABLE IF NOT EXISTS audit_conflict (
+    id INTEGER PRIMARY KEY, box_uid TEXT NOT NULL, chain TEXT NOT NULL, seq INTEGER NOT NULL,
+    received INTEGER NOT NULL, source_ip TEXT, line TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_audit_conflict_box ON audit_conflict(box_uid, chain, seq);
 `
 
 // addedColumns are the columns added to a database that lacks them: the Python server's own
@@ -78,4 +96,6 @@ var addedColumns = []struct{ table, column, typ string }{
 	{"ping_hour", "received", "INTEGER"}, {"ping_hour", "upload_id", "INTEGER"},
 	{"diagnostics", "received", "INTEGER"}, {"diagnostics", "upload_id", "INTEGER"},
 	{"upload_log", "id_conflicts", "INTEGER"}, {"upload_log", "ping_replaced", "INTEGER"},
+	{"upload_log", "log_lines", "INTEGER"}, {"upload_log", "audit_records", "INTEGER"},
+	{"upload_log", "log_dropped", "INTEGER"},
 }

@@ -36,6 +36,15 @@ const (
 	RefStorageFull
 	RefBusy
 	RefSettings
+
+	RefNotShared
+	RefBadLine
+	RefSequenceGap
+	RefAuditConflict
+	RefChainLimit
+	RefAuditConflictLimit
+	RefAuditFull
+	RefLogsFull
 	RefInternal // the server's own fault, never a body's: also what RefNone reads as an answer
 	numRefusals
 )
@@ -112,6 +121,30 @@ func serverRefusalOf(r Refusal) refusalRow {
 		return refusalRow{"busy", 503, "busy, try later"}
 	case RefSettings:
 		return refusalRow{"settings_unavailable", 503, "settings unavailable"}
+	}
+	return logsRefusalOf(r)
+}
+
+// logsRefusalOf holds the refusals of the log and audit intake (brief S-13 7.1, 7.3); every
+// other value reads as the internal error.
+func logsRefusalOf(r Refusal) refusalRow {
+	switch r {
+	case RefNotShared:
+		return refusalRow{"not_shared", 400, "not shared"}
+	case RefBadLine:
+		return refusalRow{"invalid_line", 400, "invalid line"}
+	case RefSequenceGap:
+		return refusalRow{"sequence_gap", 400, "sequence gap"}
+	case RefAuditConflict:
+		return refusalRow{"audit_conflict", 409, "audit conflict"}
+	case RefChainLimit:
+		return refusalRow{"audit_chain_limit", 507, "audit chain limit"}
+	case RefAuditConflictLimit:
+		return refusalRow{"audit_conflict_limit", 507, "audit conflict limit"}
+	case RefAuditFull:
+		return refusalRow{"audit_full", 507, "audit full"}
+	case RefLogsFull:
+		return refusalRow{"log_storage_full", 507, "log storage full"}
 	}
 	return refusalRow{"internal_error", 500, "internal error"}
 }

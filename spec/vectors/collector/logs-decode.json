@@ -1,0 +1,183 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "The log and audit intake of native boxes at decode level (brief S-13 7.1; spec/api/collector-logs.json). Output: kind, first_seq, the number of lines and the chain id.",
+  "format": 1,
+  "op": "logs_decode",
+  "vectors": [
+    {
+      "desc": "an audit record whose seq is not first_seq",
+      "expect": {
+        "error": {
+          "code": "invalid_line"
+        }
+      },
+      "id": "collector.logs_decode.audit-bad-seq",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":true,\"kind\":\"audit\",\"first_seq\":2,\"lines\":[\"{\\\"seq\\\":1,\\\"prev\\\":\\\"0000000000000000000000000000000000000000000000000000000000000000\\\",\\\"hash\\\":\\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"}\"],\"chain\":\"00112233445566778899aabbccddeeff\"}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "an audit body without its chain id",
+      "expect": {
+        "error": {
+          "code": "wrong_shape"
+        }
+      },
+      "id": "collector.logs_decode.audit-no-chain",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":true,\"kind\":\"audit\",\"first_seq\":1,\"lines\":[\"{\\\"level\\\":\\\"info\\\",\\\"comp\\\":\\\"probe\\\"}\"]}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "an audit record in place (the hash is checked by the server, not the decoder)",
+      "expect": {
+        "output": {
+          "chain": "00112233445566778899aabbccddeeff",
+          "first_seq": 1,
+          "kind": "audit",
+          "lines": 1
+        }
+      },
+      "id": "collector.logs_decode.audit-taken",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":true,\"kind\":\"audit\",\"first_seq\":1,\"lines\":[\"{\\\"seq\\\":1,\\\"prev\\\":\\\"0000000000000000000000000000000000000000000000000000000000000000\\\",\\\"hash\\\":\\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"}\"],\"chain\":\"00112233445566778899aabbccddeeff\"}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "a line with a non-finite number",
+      "expect": {
+        "error": {
+          "code": "invalid_line"
+        }
+      },
+      "id": "collector.logs_decode.line-nan",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":true,\"kind\":\"log\",\"first_seq\":1,\"lines\":[\"{\\\"a\\\":NaN}\"]}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "a line that is a list",
+      "expect": {
+        "error": {
+          "code": "invalid_line"
+        }
+      },
+      "id": "collector.logs_decode.line-not-object",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":true,\"kind\":\"log\",\"first_seq\":1,\"lines\":[\"[1]\"]}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "a log body: lines kept as sent",
+      "expect": {
+        "output": {
+          "chain": "",
+          "first_seq": 7,
+          "kind": "log",
+          "lines": 1
+        }
+      },
+      "id": "collector.logs_decode.log-taken",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":true,\"kind\":\"log\",\"first_seq\":7,\"lines\":[\"{\\\"level\\\":\\\"info\\\",\\\"comp\\\":\\\"probe\\\"}\"]}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "without share_diagnostics true",
+      "expect": {
+        "error": {
+          "code": "not_shared"
+        }
+      },
+      "id": "collector.logs_decode.not-shared",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-0123456789abcdef\",\"share_diagnostics\":false,\"kind\":\"log\",\"first_seq\":1,\"lines\":[\"{\\\"level\\\":\\\"info\\\",\\\"comp\\\":\\\"probe\\\"}\"]}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    },
+    {
+      "desc": "a box id that names a path",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.logs_decode.uid-path",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-/../../x\",\"share_diagnostics\":true,\"kind\":\"log\",\"first_seq\":1,\"lines\":[\"{\\\"level\\\":\\\"info\\\",\\\"comp\\\":\\\"probe\\\"}\"]}"
+      },
+      "local": ["B-1"],
+      "provenance": {
+        "added": "2026-12-05",
+        "by": "S-13e",
+        "python": "not_comparable",
+        "python_note": "a Python box never sends this route",
+        "source": "written"
+      },
+      "req": ["REQ-PP-0149", "REQ-PP-0135"]
+    }
+  ]
+}

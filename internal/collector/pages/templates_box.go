@@ -26,7 +26,8 @@ const figPart = waitPart + `<h2>{{rep (call .T "days") "{days}" (n $d.Days)}}</h
 	`<h2>{{call .T "diag"}}</h2>{{if $d.Diag}}<p><a href="/box/{{$d.Box.UID}}/diagnostics?lang={{$l}}">` +
 	`{{call .T "diag_from"}} {{at (index $d.Diag 0)}}</a> · {{call .T "diag_older"}}: {{n (len (slice $d.Diag 1))}}</p>` +
 	`{{else if $d.Fig.DiagShared}}<p class="muted">{{call .T "diag_none"}}</p>{{else}}<p class="muted">{{call .T "diag_off"}}</p>{{end}}` +
-	`<h2>{{call .T "remote"}}</h2><p><a href="/box/{{$d.Box.UID}}/command?lang={{$l}}">{{call .T "commands"}}</a></p>`
+	`<h2>{{call .T "remote"}}</h2><p><a href="/box/{{$d.Box.UID}}/command?lang={{$l}}">{{call .T "commands"}}</a></p>` +
+	auditPart
 
 const diagPage = `{{define "diag"}}{{template "head" .}}{{$l := .Lang}}{{$d := .Data}}` +
 	`<p><a href="/box/{{$d.UID}}?lang={{$l}}">← {{call .T "box"}} {{$d.UID}}</a></p>` +

@@ -19,12 +19,14 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/collector/auth"
+	"nmb/internal/collector/logstore"
 	"nmb/internal/collector/pages"
 	"nmb/internal/collector/server"
 	"nmb/internal/collector/settings"
 	"nmb/internal/collector/store"
 	obslog "nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
+	"nmb/internal/redact"
 )
 
 // DefaultPort is the HTTPS port: above 1024, so the service needs no capability.
@@ -44,7 +46,14 @@ type serveFlags struct {
 	plain                         bool
 	maxBody                       int64
 	keepDays, quietHours          int64
+	logKeepDays, logsMaxBytes     int64
 }
+
+// The log line defaults (brief 7.3, Q-3): 30 days, 8 GiB in all.
+const (
+	defLogKeepDays  = 30
+	minLogsMaxBytes = 64 << 20
+)
 
 func parseServe(e env, args []string) (serveFlags, bool) {
 	var f serveFlags
@@ -59,7 +68,9 @@ func parseServe(e env, args []string) (serveFlags, bool) {
 	fs.Int64Var(&f.maxBody, "max-body", 0, "largest upload in bytes (default and most 8 MiB)")
 	fs.Int64Var(&f.keepDays, "keep-days", 0, "delete measurements older than this many days, once a day (0: keep all)")
 	fs.Int64Var(&f.quietHours, "quiet-hours", 24, "warn in the log about a box silent this long (0: off)")
-	if fs.Parse(args) != nil || fs.NArg() != 0 || f.keepDays < 0 || f.keepDays > 36500 || f.quietHours < 0 || f.quietHours > 8760 || f.port < 1 || f.port > 65535 || (f.cert == "") != (f.key == "") {
+	fs.Int64Var(&f.logKeepDays, "log-keep-days", defLogKeepDays, "delete box log lines older than this many days, once a day (0: keep until a cap)")
+	fs.Int64Var(&f.logsMaxBytes, "logs-max-bytes", logstore.DefaultCaps().Total, "box log lines of all boxes together, in bytes")
+	if fs.Parse(args) != nil || fs.NArg() != 0 || f.logKeepDays < 0 || f.logKeepDays > 36500 || f.logsMaxBytes < minLogsMaxBytes || f.keepDays < 0 || f.keepDays > 36500 || f.quietHours < 0 || f.quietHours > 8760 || f.port < 1 || f.port > 65535 || (f.cert == "") != (f.key == "") {
 		return f, false
 	}
 	return f, true
@@ -122,14 +133,15 @@ func serve(e env, f serveFlags, addr string) error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
+	logs, err := logstore.Open(e.data, f.logCaps())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = logs.Close() }()
 	var srv *server.Server
-	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody, Space: server.StatSpace(e.data)}
-	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk), Now: e.clk.Wall,
-		Peer: func(r *http.Request) string { return srv.PeerKey(r) }})
-	if f.trust != "" {
-		if o.TrustProxy, err = netip.ParseAddr(f.trust); err != nil {
-			return errors.New("--trust-proxy is not an address")
-		}
+	o, err := serveOptions(e, f, clk, hold, st, logs, log, func(r *http.Request) string { return srv.PeerKey(r) })
+	if err != nil {
+		return err
 	}
 	ln, err := listen(e, f, addr, hold)
 	if err != nil {
@@ -142,8 +154,36 @@ func serve(e env, f serveFlags, addr string) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go newUpkeep(st, clk, log, f.keepDays, f.quietHours).run(ctx)
+	u := newUpkeep(st, clk, log, f.keepDays, f.quietHours)
+	u.logs, u.logKeepDays = logs, int(f.logKeepDays)
+	go u.run(ctx)
 	return serveUntilSignal(e.clk, srv.HTTPServer(), ln, log)
+}
+
+// logCaps are the log caps with the --logs-max-bytes of the flags.
+func (f serveFlags) logCaps() logstore.Caps {
+	c := logstore.DefaultCaps()
+	c.Total = f.logsMaxBytes
+	return c
+}
+
+// serveOptions builds the server's options: the store, the log lines with the shape scrub of
+// brief 12.4, the pages.
+func serveOptions(e env, f serveFlags, clk clock.Clock, hold *settings.Holder, st *store.Store, logs *logstore.Store,
+	log *obslog.Logger, peer func(*http.Request) string) (server.Options, error) {
+	scrub, err := redact.BuildScrubber(redact.ProfileLog, nil)
+	if err != nil {
+		return server.Options{}, err
+	}
+	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody, Space: server.StatSpace(e.data),
+		Logs: logs, LogCaps: f.logCaps(), Scrub: scrub.Scrub}
+	o.Pages = pages.New(pages.Options{Store: st, Logs: logs, Settings: hold, Gate: auth.NewGate(clk), Now: e.clk.Wall, Peer: peer})
+	if f.trust != "" {
+		if o.TrustProxy, err = netip.ParseAddr(f.trust); err != nil {
+			return server.Options{}, errors.New("--trust-proxy is not an address")
+		}
+	}
+	return o, nil
 }
 
 // listen opens the listener with the connection limits, TLS unless --plain.

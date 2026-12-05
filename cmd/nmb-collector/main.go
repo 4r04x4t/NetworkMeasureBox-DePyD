@@ -62,6 +62,7 @@ func commands() []command {
 		{"box-rebind", runBoxRebind, "box-rebind UID TOKEN-NAME --yes   (binds an orphaned or other box to a current key)"},
 		{"upload-remove", runUploadRemove, "upload-remove UID (--upload ID[,ID...] | [--from-address ADDR] [--since TIME [--until TIME]]) [--dry-run] --yes"},
 		{"row-swap", runRowSwap, "row-swap UID (speedtest | event) ID --yes   (exchanges a stored row with the row that arrived under its id)"},
+		{"audit-rotate", runAuditRotate, "audit-rotate UID --yes   (closes the box's audit streams after an audit conflict; nothing is deleted)"},
 		{"box-delete", runBoxDelete, "box-delete UID --yes [--no-vacuum] | box-delete --row N --yes"},
 		{"backup", runBackup, "backup FILE   (a checked copy of collector.db; FILE must not exist)"},
 		{"check", runCheck, "check   (settings, keys, orphaned and foreign boxes, quiet boxes, free space)"},

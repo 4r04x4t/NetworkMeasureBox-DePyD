@@ -43,6 +43,11 @@ func runCheck(e env, args []string) int {
 	var out []string
 	out = append(out, settingsFindings(s)...)
 	out = append(out, boxFindings(s, boxes, e.now().Add(-checkQuiet).UnixMilli())...)
+	audit, err := auditFindings(st, e.now())
+	if err != nil {
+		return fail(e, "%v", err)
+	}
+	out = append(out, audit...)
 	out = append(out, spaceFinding(e.data)...)
 	for _, l := range out {
 		_, _ = fmt.Fprintln(e.stdout, l)

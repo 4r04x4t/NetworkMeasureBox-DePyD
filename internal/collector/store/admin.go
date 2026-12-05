@@ -24,7 +24,8 @@ const (
 )
 
 // boxTables are every table that holds rows of one box, by box_uid (fixed names only).
-var boxTables = []string{"speedtest", "ping_hour", "event", "diagnostics", "command", "box_case", "upload_log", "row_conflict", "box"}
+var boxTables = []string{"speedtest", "ping_hour", "event", "diagnostics", "command", "box_case", "upload_log", "row_conflict",
+	"audit", "audit_chain", "audit_conflict", "box"}
 
 // uploadTables are the tables whose rows carry the upload that brought them.
 var uploadTables = []string{"speedtest", "ping_hour", "event", "diagnostics"}
