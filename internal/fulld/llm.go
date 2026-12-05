@@ -226,7 +226,8 @@ func (p Places) llmDeps(clk clock.Clock, run *runner.Runner, db *sqlite.Store, d
 			over, err := overrideText(ws)
 			return llmbundle.Settings{Root: root, Override: over, Class: llmClass(keys)}, err
 		},
-		Warnings: warnings, Devices: llmDevices(dial, clk), Trace: p.llm.latestTrace, Probes: llmProbes(clk, run)}
+		Warnings: warnings, Devices: llmDevices(dial, clk), Trace: p.llm.latestTrace, Probes: llmProbes(clk, run),
+		Geo: newLLMGeo().Get, Reg: kernelReg}
 	if db != nil {
 		d.History = llmHistory(db)
 	}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nmb/internal/netd/geoip"
 	"os"
 	"slices"
 	"time"
@@ -183,7 +184,8 @@ type netCtl struct {
 	logf     func(string, ...any)
 	pending  *netPending
 	deadline clock.Mono
-	undoMode string // the running mode before the change being applied or undone
+	undoMode string       // the running mode before the change being applied or undone
+	geo      *geoip.Cache // the public address's country for wifi_country_code "auto"
 }
 
 // WithNet gives the mode part the web's network values (store paths "" : not kept).
@@ -196,7 +198,7 @@ func (m *ModeCtl) WithNet(root speedconf.Source, file, pending string) *ModeCtl 
 	if wall == nil {
 		wall = func() int64 { return 0 }
 	}
-	m.net = &netCtl{store: netStore{file: file, pending: pending}, root: root, wall: wall, logf: logf}
+	m.net = &netCtl{store: netStore{file: file, pending: pending}, root: root, wall: wall, logf: logf, geo: newGeo()}
 	m.ap.dnsPlan = m.net.dnsPlan
 	return m
 }

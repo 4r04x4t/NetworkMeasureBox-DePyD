@@ -205,7 +205,12 @@ func (n *netCtl) wifiPlan() (wifi.Plan, error) {
 	if err != nil {
 		return wifi.Plan{}, err
 	}
-	return wifi.Load(w, u, nv)
+	p, err := wifi.Load(w, u, nv)
+	if err == nil && p.AP != nil && p.Country == "" && n.geo != nil {
+		// "auto": the access point starts with the public address's country (Python geoip.py).
+		p.Country = n.geo.Peek()
+	}
+	return p, err
 }
 
 // apLink is the access point's interface while the plan has one and no other manager holds it.

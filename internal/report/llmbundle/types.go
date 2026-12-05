@@ -5,6 +5,7 @@ package llmbundle
 import (
 	"context"
 	"net/netip"
+	"nmb/internal/netd/geoip"
 	"time"
 
 	"nmb/internal/clock"
@@ -104,6 +105,10 @@ type Deps struct {
 	// Trace is the owner's latest traceroute; false: none.
 	Trace  func(ctx context.Context) (TraceRun, bool)
 	Probes Probes
+	// Geo is the public address's country and network (nil: not asked); Reg is the kernel's
+	// Wi-Fi regulatory domain (nil or an error: no iw).
+	Geo func(ctx context.Context) (geoip.Info, error)
+	Reg func(ctx context.Context) (geoip.Reg, error)
 }
 
 // Probes are the active measurements; each runs only for a fresh bundle.

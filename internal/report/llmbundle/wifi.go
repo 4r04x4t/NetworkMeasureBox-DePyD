@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"nmb/internal/netd/geoip"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,13 +72,13 @@ func newestWifi(s []WifiSample) map[string]WifiSample {
 	return out
 }
 
-func writeWifi(_ context.Context, in *input) ([]string, error) {
+func writeWifi(ctx context.Context, in *input) ([]string, error) {
 	var counters map[string]wirelessRow
 	if b, err := in.d.Files.Read(pathWireless, fileMax); err == nil {
 		counters = wirelessCounters(b)
 	}
 	newest := newestWifi(in.hist.Wifi)
-	out := []string{"- **Guest Wi-Fi isolation probe**: not applicable (the native build has no guest Wi-Fi client probe)"}
+	out := append(regLines(ctx, in), "- **Guest Wi-Fi isolation probe**: not applicable (the native build has no guest Wi-Fi client probe)")
 	if len(newest) == 0 && len(counters) == 0 {
 		return append(out, "- No Wi-Fi link was sampled in the past 24 hours and the kernel lists none."), nil
 	}
@@ -121,4 +122,38 @@ func channelOf(mhz int64) (int64, string) {
 		return ch, ""
 	}
 	return 0, ""
+}
+
+// regLines are the public address's GeoIP context and the effective regulatory domain (Python
+// section 4.1 with get_public_geoip and get_wifi_regulatory_domain).
+func regLines(ctx context.Context, in *input) []string {
+	geo := notMeasured
+	switch {
+	case in.d.Geo == nil:
+	case in.geoErr != nil:
+		geo = "lookup failed"
+	default:
+		g := in.geo
+		geo = fmt.Sprintf("Country %s, City %s, Network %s", code(g.CountryCode), code(unknownIf(g.City)), code(unknownIf(g.Org)))
+	}
+	kernel := geoip.Reg{Country: "00"}
+	kText := notMeasured
+	if in.d.Reg != nil {
+		if r, err := in.d.Reg(ctx); err == nil {
+			kernel, kText = r, code(r.Country+" "+r.Rule)
+		}
+	}
+	cc, why := geoip.Effective(in.set.value("network", "wifi_country_code"), kernel, in.geo.CountryCode)
+	return []string{
+		"- **Public address GeoIP**: " + geo,
+		"- **Kernel regulatory domain**: " + kText,
+		fmt.Sprintf("- **Effective Wi-Fi regulatory domain**: %s (%s)", code(cc), why),
+	}
+}
+
+func unknownIf(s string) string {
+	if s == "" {
+		return "--"
+	}
+	return s
 }

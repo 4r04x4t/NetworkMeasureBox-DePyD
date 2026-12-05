@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/netip"
+	"nmb/internal/netd/geoip"
 	"path"
 	"slices"
 	"testing"
@@ -202,6 +203,10 @@ func boxDeps(t testing.TB) Deps {
 		History:  func(context.Context, int64, int64) (History, error) { return boxHistory(), nil },
 		Settings: func(context.Context) (Settings, error) { return boxSettings(), nil },
 		Links:    func() ([]Link, error) { return boxLinks(), nil },
+		Geo: func(context.Context) (geoip.Info, error) {
+			return geoip.Info{IP: "198.51.100.77", CountryCode: "HU", City: "Szeged", Org: "AS64500 Example ISP"}, nil
+		},
+		Reg: func(context.Context) (geoip.Reg, error) { return geoip.Reg{Country: "00", Rule: "DFS-UNSET"}, nil },
 		Services: func(context.Context) map[string]string {
 			return map[string]string{"nmbd": "active", "nmb-netd": "active"}
 		},
