@@ -4,6 +4,7 @@ package update
 
 import (
 	"fmt"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,7 @@ func TestLogRingNoFollow(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-tier.RealDeadline(t, 5*time.Second).Done():
 		t.Fatal("blocked on a FIFO")
 	}
 }

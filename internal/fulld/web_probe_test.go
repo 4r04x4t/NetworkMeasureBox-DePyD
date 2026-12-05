@@ -39,7 +39,7 @@ type webClient struct {
 
 func (w *webClient) do(method, path, body string) (int, map[string]any) {
 	w.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithCancel(tier.RealDeadline(w.t, 30*time.Second))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, w.base+path, strings.NewReader(body))
 	if err != nil {
@@ -183,7 +183,7 @@ func checkAreas(t *testing.T, w *webClient) {
 // checkStream reads the stream until the status topic's first event.
 func checkStream(t *testing.T, w *webClient) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithCancel(tier.RealDeadline(t, 30*time.Second))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.base+"/api/stream?topics=status,speed", nil)
 	if err != nil {

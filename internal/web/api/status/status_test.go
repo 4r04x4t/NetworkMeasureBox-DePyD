@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nmb/internal/testbed/tier"
 	"slices"
 	"strings"
 	"testing"
@@ -251,7 +252,7 @@ func TestS02a_TopicIsStatusGet(t *testing.T) {
 		if string(v) != string(b.get("/api/status").body) || !strings.Contains(string(v), `"is_measuring":true`) {
 			t.Fatalf("changed value %s", v)
 		}
-	case <-time.After(5 * time.Second):
+	case <-tier.RealDeadline(t, 5*time.Second).Done():
 		t.Fatal("no value after a change")
 	}
 	cancel()
