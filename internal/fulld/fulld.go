@@ -109,6 +109,10 @@ type Places struct {
 	// AddonsRoot is the folder of the shipped add-on files (<lib>/addons; package ADDONS-FIX);
 	// "": none are offered.
 	AddonsRoot string
+	// ServiceSockets: the "This box" card and the diagnostics dial the services' control
+	// sockets (System sets it). Off in tests: a test run on an installed box would dial the
+	// real sockets as an unlisted user and be logged as a refused peer (package LOGFIX item 2).
+	ServiceSockets bool
 	// Links: the daemon watches the kernel's links, addresses and routes (N-01b; record members
 	// net_*, web area links.list) and nmbd --status adds its links section. Off in tests that
 	// must not read the machine's links.

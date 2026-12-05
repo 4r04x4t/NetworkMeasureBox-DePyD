@@ -25,11 +25,11 @@ func TestBoxServiceStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if got := socketState(clock.New(nil, nil), sock)(ctx); got != stateRunning {
+	if got := (Places{ServiceSockets: true}).socketState(clock.New(nil, nil), sock)(ctx); got != stateRunning {
 		t.Errorf("listening socket: %s", got)
 	}
 	_ = ln.Close()
-	if got := socketState(clock.New(nil, nil), filepath.Join(dir, "none.sock"))(ctx); got != stateStopped {
+	if got := (Places{ServiceSockets: true}).socketState(clock.New(nil, nil), filepath.Join(dir, "none.sock"))(ctx); got != stateStopped {
 		t.Errorf("missing socket: %s", got)
 	}
 	if got := dirState(dir)(ctx); got != stateRunning {
@@ -113,4 +113,22 @@ func fakeLinks() ([]linkAddrs, error) {
 		{name: "eth0", addrs: []net.Addr{ipn("10.0.0.5/24"), &net.IPAddr{IP: net.IP(mac)}}},
 		{name: "tailscale0", addrs: []net.Addr{ipn("100.64.1.2/32")}},
 	}, nil
+}
+
+// LOGFIX item 2: Places of a test (ServiceSockets off) never dial a service's socket. Before,
+// TestServicesDiag dialed the real /run sockets, and on an installed box (the Pi, the laptop)
+// each test run was logged by netd, adblock, wg and ookla as a refused peer.
+func TestTestPlacesDialNoServiceSocket(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "s.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	if got := (Places{}).socketState(clock.New(nil, nil), sock)(context.Background()); got != stateStopped {
+		t.Fatalf("test places dialed the socket: %s", got)
+	}
+	if !System().ServiceSockets {
+		t.Fatal("the product's places must check the services")
+	}
 }

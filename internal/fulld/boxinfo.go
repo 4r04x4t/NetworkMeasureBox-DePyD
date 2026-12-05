@@ -76,8 +76,11 @@ type serviceCheck struct {
 
 // socketState: running when the socket takes a connection; stopped when it is not there;
 // not_answering otherwise.
-func socketState(clk clock.Clock, path string) func(ctx context.Context) string {
+func (p Places) socketState(clk clock.Clock, path string) func(ctx context.Context) string {
 	return func(ctx context.Context) string {
+		if !p.ServiceSockets {
+			return stateStopped
+		}
 		ctx, cancel := clk.WithTimeout(ctx, serviceBound)
 		defer cancel()
 		var d net.Dialer
@@ -108,11 +111,11 @@ func (p Places) productServices(clk clock.Clock) []serviceCheck {
 	upd := filepath.Join(p.StateRoot, folderName, updateFolder)
 	return []serviceCheck{
 		{name: "nmbd", state: func(context.Context) string { return stateRunning }},
-		{name: "netd", state: socketState(clk, netdsvc.SocketPath)},
-		{name: "adblock", state: socketState(clk, adblockSocket)},
-		{name: "wg", state: socketState(clk, wgSocket)},
+		{name: "netd", state: p.socketState(clk, netdsvc.SocketPath)},
+		{name: "adblock", state: p.socketState(clk, adblockSocket)},
+		{name: "wg", state: p.socketState(clk, wgSocket)},
 		{name: "bot", state: dirState(botRunDir)},
-		{name: "ookla", state: socketState(clk, ooklasvc.SocketPath)},
+		{name: "ookla", state: p.socketState(clk, ooklasvc.SocketPath)},
 		{name: "update", state: func(context.Context) string {
 			if s := update.ReadStatus(upd).State; s != "" {
 				return s
