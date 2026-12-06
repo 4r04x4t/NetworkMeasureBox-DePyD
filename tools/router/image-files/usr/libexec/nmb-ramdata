@@ -99,18 +99,20 @@ do_snapshot() {
 	kept_res=$(fit_results "$keep" "$res" "$sizes")
 	dropped=$(printf '%s\n' "$res" | awk -v k="$kept_res" 'BEGIN { n = split(k, a, "\n"); for (i = 1; i <= n; i++) in_k[a[i]] = 1 }
 		$0 != "" && !($0 in in_k) { printf "%s ", $0 }')
-	while :; do
-		# shellcheck disable=SC2086 # one name per word, by the patterns above
-		set -- $keep $kept_res
-		[ $# -gt 0 ] || return 0
-		(cd "$MNT/$DATA" && as_nmb -c -f - "$@") | head -c "$((SNAP_MAX + 1))" >"$new"
-		size=$(wc -c <"$new")
-		[ "$size" -gt "$SNAP_MAX" ] || break
-		# the estimate was short: drop the oldest kept slot and try again
-		[ -n "$kept_res" ] || break
+	# shellcheck disable=SC2086 # one name per word, by the patterns above
+	set -- $keep $kept_res
+	[ $# -gt 0 ] || return 0
+	(cd "$MNT/$DATA" && as_nmb -c -f - "$@") | head -c "$((SNAP_MAX + 1))" >"$new"
+	size=$(wc -c <"$new")
+	# the estimate was short: drop the oldest kept slot and make the archive again
+	while [ "$size" -gt "$SNAP_MAX" ] && [ -n "$kept_res" ]; do
 		last=$(printf '%s\n' "$kept_res" | tail -n 1)
 		dropped="$dropped$last "
 		kept_res=$(printf '%s\n' "$kept_res" | sed '$d')
+		# shellcheck disable=SC2086 # as above
+		set -- $keep $kept_res
+		(cd "$MNT/$DATA" && as_nmb -c -f - "$@") | head -c "$((SNAP_MAX + 1))" >"$new"
+		size=$(wc -c <"$new")
 	done
 	if [ "$size" -gt "$SNAP_MAX" ] || [ "$size" -eq 0 ]; then
 		rm -f "$new"

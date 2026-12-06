@@ -15,7 +15,7 @@ echo "$1" >>"${0%/*}/calls"
 S
 chmod +x "$t/sysntpd"
 mkdir "$t/bin"; printf '#!/bin/sh\n:\n' >"$t/bin/logger"; chmod +x "$t/bin/logger"
-sed -e "s|^NMB_NTP_MARK=.*|NMB_NTP_MARK=$t/mark|; s|^NMB_NTP_LAST=.*|NMB_NTP_LAST=$t/last|; s|^NMB_NTP_INIT=.*|NMB_NTP_INIT=$t/sysntpd|" \
+sed -e "s|^NMB_NTP_MARK=.*|NMB_NTP_MARK=$t/mark|; s|^NMB_NTP_LAST=.*|NMB_NTP_LAST=$t/last|; s|/etc/init.d/sysntpd|$t/sysntpd|g" \
 	-- "$HOOK" >"$t/hook"
 sed -e "s|^marker=.*|marker=$t/mark|" -- "$NTPHOOK" >"$t/ntphook"
 if ! grep -q "$t/sysntpd" "$t/hook" || ! grep -q "marker=$t/mark" "$t/ntphook"; then echo "FAIL paths not moved"; exit 1; fi

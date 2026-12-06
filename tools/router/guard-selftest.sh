@@ -242,7 +242,8 @@ boot_text() {
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
-		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe) continue ;; esac
+		# nmb-geo: a procd service after boot (START 96, RTGAPS), its lookup and wait are its job
+		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe | usr/libexec/nmb-geo) continue ;; esac
 		grep -nHE -- "$boot" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		grep -nHE -- "$varcmd" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		case "$rel" in usr/libexec/nmb-data-worker | etc/hotplug.d/block/50-nmb-data) continue ;; esac
