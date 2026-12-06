@@ -165,7 +165,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (settings.
 		s.refuse(w, r, wire.RefSettings, true)
 		return settings.Token{}, false
 	}
-	bearer, found := bearerOf(r.Header.Values("Authorization"))
+	bearer, found := s.tokenOf(r)
 	tok, valid := settings.Token{}, false
 	if found {
 		tok, valid = snap.Lookup(bearer)
@@ -189,6 +189,23 @@ func bearerOf(vals []string) (string, bool) {
 		return "", false
 	}
 	return vals[0][len(prefix):], true
+}
+
+// tokenOf is the bearer header's value or, when the request has no Authorization header, the
+// token line at the start of the body (wire.ReadBodyToken, capped at the longest token). The
+// line's bytes leave the declared length, so the size rules and the reads after it see only
+// the JSON. The value is never logged.
+func (s *Server) tokenOf(r *http.Request) (string, bool) {
+	vals := r.Header.Values("Authorization")
+	if len(vals) > 0 {
+		return bearerOf(vals)
+	}
+	tok, used, ok := wire.ReadBodyToken(r.Body, settings.MaxTokenLen)
+	r.ContentLength -= used
+	if !ok || r.ContentLength <= 0 {
+		return "", false
+	}
+	return tok, true
 }
 
 func (s *Server) tokenRateOK(w http.ResponseWriter, r *http.Request, c *call) bool {

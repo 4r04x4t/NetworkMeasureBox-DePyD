@@ -204,3 +204,28 @@ func FuzzIngestRoute(f *testing.F) {
 		}
 	})
 }
+
+// TestBodyToken: a request without an Authorization header may carry the token as the body's
+// first line (the router's broker); a wrong or missing line is refused like a wrong header and
+// counts toward the lock-out, and a header request does not read a token from the body.
+func TestBodyToken(t *testing.T) {
+	f := newFixture(t)
+	if w := f.post("", "token="+key1+"\n"+body); w.Code != 200 {
+		t.Fatalf("body token: %d %s", w.Code, w.Body)
+	}
+	cases := []struct{ name, token, payload string }{
+		{"wrong", "", "token=nmbc_wrong\n" + body},
+		{"no line", "", body},
+		{"line only", "", "token=" + key1 + "\n"},
+		{"too long", "", "token=" + strings.Repeat("a", 300) + "\n" + body},
+	}
+	for _, c := range cases {
+		w := newFixture(t).post(c.token, c.payload)
+		if w.Code != 401 || strings.Contains(w.Body.String(), key1) {
+			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
+		}
+	}
+	if w := newFixture(t).post(key1, "token="+key1+"\n"+body); w.Code != 400 {
+		t.Errorf("header and body line: %d %s, want 400 (the line is no JSON)", w.Code, w.Body)
+	}
+}

@@ -137,7 +137,7 @@ the request and the body, and writes the status last. Tests: `tools/router/fetch
 | :--- | :--- | :--- |
 | Cloudflare speed test | can (no secret) | `speed.cloudflare.com` allowed |
 | fast.com | can (its public app token in the URL is not a person's secret) | `api.fast.com`, `*.oca.nflxvideo.net` allowed |
-| Upload to nmb-collector | cannot on router | the collector takes its token only in an `Authorization` header; `uclient-fetch` sends no own headers. Possible when the collector also takes the token in the body |
+| Upload to nmb-collector | sender ready (RTHTTPS-2), worker not wired | nmb-collector also takes the token as the body's first line `token=VALUE` when the request has no `Authorization` header (internal/collector/wire.ReadBodyToken: capped at 207 bytes before the token check, constant-time digest compare, the line never logged; a wrong line counts toward the lock-out). The router sends through the broker with internal/collector/brokerpost (token only in the 0600 body file). The collector host must be in /etc/nmb/fetch-hosts and chain to ca.pem: no fingerprint pin on the router. General clients keep the header |
 | Telegram bot | cannot on router | the bot token is part of the URL path |
 | DynDNS (DuckDNS, dynv6, deSEC, Cloudflare DNS, No-IP) | cannot on router | token in the URL, Basic auth, or an `Authorization` header |
 
