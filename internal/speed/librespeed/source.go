@@ -148,7 +148,7 @@ func (r *run) fetch(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	n, err := io.Copy(&buf, io.LimitReader(plainhttp.NewBody(c.br, h, plainhttp.DefaultLimits()), MaxListBytes+1))
+	n, err := buf.ReadFrom(io.LimitReader(plainhttp.NewBody(c.br, h, plainhttp.DefaultLimits()), MaxListBytes+1))
 	r.account(int(n), true)
 	if err != nil || n > MaxListBytes {
 		return nil, ErrList

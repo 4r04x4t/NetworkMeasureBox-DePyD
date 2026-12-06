@@ -110,7 +110,7 @@ func (r *run) getIP(ctx context.Context, ch choice) {
 		return
 	}
 	var buf bytes.Buffer
-	n, err := io.Copy(&buf, io.LimitReader(plainhttp.NewBody(c.br, h, plainhttp.DefaultLimits()), maxGetIP+1))
+	n, err := buf.ReadFrom(io.LimitReader(plainhttp.NewBody(c.br, h, plainhttp.DefaultLimits()), maxGetIP+1))
 	r.account(int(n), true)
 	if err != nil || n > maxGetIP {
 		return
