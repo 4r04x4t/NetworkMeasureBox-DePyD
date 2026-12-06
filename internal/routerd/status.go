@@ -266,6 +266,7 @@ func (dm *daemon) details() []status.Member {
 	m = append(m, dm.measureMembers()...)
 	m = append(m, dm.outageMembers()...)
 	m = append(m, dm.speedDetails()...)
+	m = append(m, dm.geoMembers()...)
 	return append(append(m, dm.webMembers()...), dm.webLoginMember()...)
 }
 

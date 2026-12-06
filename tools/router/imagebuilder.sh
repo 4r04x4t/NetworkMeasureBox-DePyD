@@ -237,7 +237,7 @@ stage_files() {
 	printf 'ssh key: %s\n' "$fp"
 	chmod 0600 -- "$f/etc/dropbear/authorized_keys" "$f/etc/shadow"
 	chmod 0755 -- "$f/usr/libexec/nmb-data-worker" "$f/usr/libexec/nmb-ssh-guard" "$f/etc/init.d/nmb-guard" \
-		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata"
+		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata" "$f/usr/libexec/nmb-geo" "$f/etc/init.d/nmb-geo"
 	chmod 0755 -- "$f/usr/sbin/nmb-wifi" "$f/usr/sbin/nmb-guest-probe"
 	chmod 0644 -- "$f/etc/hotplug.d/net/50-nmb-mob" "$f/usr/libexec/nmb-wifi-state"
 	mkdir -m 0755 -- "$f/mnt" "$f/mnt/nmb-data"
@@ -249,7 +249,7 @@ stage_files() {
 		printf "NMB_BUILD_TIME='%s'\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		printf "NMB_BASE='%s'\nNMB_BOARD='%s'\n" "$NMB_BASE" "$NMB_BOARD"
 	} >"$f/etc/nmb_release"
-	chmod 0644 -- "$f/etc/nmb_release" "$f/etc/banner" "$f/etc/banner.failsafe" "$f/etc/banner.ssh"
+	chmod 0644 -- "$f/etc/config/nmb" "$f/etc/nmb_release" "$f/etc/banner" "$f/etc/banner.failsafe" "$f/etc/banner.ssh"
 	sed -i "s/@NMB_VERSION@/$version/" -- "$f/etc/banner" "$f/etc/banner.failsafe"
 }
 

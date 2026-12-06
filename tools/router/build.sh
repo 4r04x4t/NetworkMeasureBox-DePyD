@@ -52,6 +52,7 @@
 #                   script and prerm under the rootfs's uci, what its fw4 prints for the stock and the
 #                   image's firewall, that print enforced by the PC's nft in a network namespace (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
+# NMB_STEP_TIMEOUT bounds each step (tools/lib.sh); router:hotplug takes 2.4 to 3.8 h under qemu-user, so its own default is 4.5 h.
 # The real NMB key never comes here unless the owner passes it; without --key the package is
 # built unsigned and the summary says so.
 set -euo pipefail
@@ -487,7 +488,7 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:opkg "PC, qemu-mips-static, OpenWrt 22.03.7 opkg, offline root" step_opkg
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
-	nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
+	NMB_STEP_TIMEOUT=${NMB_STEP_TIMEOUT:-16200} nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
 	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
 	nmb_run_step router:nmbd-fw "PC, user + network namespaces, chroot into a rootfs copy, OpenWrt 22.03.7 uci and utpl via binfmt qemu-mips, the PC's nft" step_nmbd_fw
 fi

@@ -1,0 +1,29 @@
+# NMB clock after a late uplink (package RTGAPS; seen on the board 2026-12-06): sysntpd started at
+# boot before the WAN had a lease, could not resolve its servers and never set the clock (it stayed
+# on the build date for minutes after the lease). On ifup/ifupdate of wan or lan, while the clock
+# is not synced (no /var/run/nmb-ntp-synced from /etc/hotplug.d/ntp/90-nmbd), sysntpd is
+# restarted, so its busybox ntpd resolves the servers again and steps the clock on its first
+# answer; its -S hook then marks the clock synced for nmbd. At most one restart per HOLD seconds.
+# Sourced by /sbin/hotplug-call iface. Writes no flash.
+# shellcheck shell=sh
+
+NMB_NTP_MARK=/var/run/nmb-ntp-synced
+NMB_NTP_LAST=/var/run/nmb-ntp-kick
+NMB_NTP_INIT=/etc/init.d/sysntpd
+NMB_NTP_HOLD=30
+
+case "$INTERFACE" in wan | lan) ;; *) exit 0 ;; esac
+case "$ACTION" in ifup | ifupdate) ;; *) exit 0 ;; esac
+
+nmb_ntp_kick() {
+	[ ! -e "$NMB_NTP_MARK" ] || return 0
+	[ -x "$NMB_NTP_INIT" ] || return 0
+	nmb_now=$(cut -d . -f 1 /proc/uptime)
+	nmb_last=$(cat "$NMB_NTP_LAST" 2>/dev/null)
+	case "$nmb_last" in '' | *[!0-9]*) nmb_last='' ;; esac
+	[ -z "$nmb_last" ] || [ $((nmb_now - nmb_last)) -ge "$NMB_NTP_HOLD" ] || return 0
+	echo "$nmb_now" >"$NMB_NTP_LAST"
+	logger -t nmb-ntp -p daemon.info "clock not synced after $INTERFACE $ACTION: restarting sysntpd"
+	"$NMB_NTP_INIT" restart >/dev/null 2>&1 </dev/null
+}
+nmb_ntp_kick

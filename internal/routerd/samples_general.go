@@ -12,6 +12,7 @@ import (
 	"nmb/internal/probe/result"
 	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
+	"nmb/internal/status"
 )
 
 // HistorySink is the general build's history database as the probe sees it (package S-02x):
@@ -182,3 +183,6 @@ func (dm *daemon) historyAny() any {
 	}
 	return dm.hist
 }
+
+// geoMembers: the general build's GeoIP context is netd's (internal/netd/geoip), not the daemon's.
+func (*daemon) geoMembers() []status.Member { return nil }

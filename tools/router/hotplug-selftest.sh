@@ -233,6 +233,10 @@ if [ "$rc" -ne 0 ]; then
 	echo 'hotplug-selftest: FAILED'
 	exit 1
 fi
+"$HERE/ntp-kick-cases.sh" || {
+	echo 'hotplug-selftest: FAILED (clock kick cases, ntp-kick-cases.sh)'
+	exit 1
+}
 firstboot || {
 	echo 'hotplug-selftest: FAILED (first-boot cases)'
 	exit 1

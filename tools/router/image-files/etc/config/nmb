@@ -1,0 +1,5 @@
+# NMB settings kept by OpenWrt's uci (package RTGAPS). wifi_country_code: auto (the Wi-Fi
+# country follows the GeoIP country of the public address, /usr/libexec/nmb-geo) or two capital
+# letters (never changed by NMB). nmb-wifi set --country CC sets the radio's country itself.
+config nmb 'network'
+	option wifi_country_code 'auto'

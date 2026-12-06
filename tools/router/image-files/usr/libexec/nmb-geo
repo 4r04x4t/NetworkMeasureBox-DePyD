@@ -1,0 +1,111 @@
+#!/bin/sh
+# NMB GeoIP country and Wi-Fi regulatory domain on the router (package RTGAPS; GAPS-6 item 3,
+# Python nmb/netd/geoip.py). The router build of nmbd has no HTTP or TLS, so the lookup is
+# OpenWrt's own uclient-fetch with libustream-wolfssl and ca-bundle (all in image-packages.lock),
+# run as user nmb, never as root: root only ever sees its answer after the check below.
+#   loop    (root, procd) a lookup a minute after start, again every RETRY seconds until one
+#           answers, then every TTL seconds
+#   once    one lookup and, with nmb.network.wifi_country_code=auto, the radio's country
+#   status  the state file's lines
+# The answer is untrusted: at most 8 bytes are read and only two capital letters are taken; any
+# other answer is "unknown" and changes nothing. The radio's country (uci wireless.RADIO.country)
+# is written only when mode is auto, the answer differs from it and the same answer came twice in
+# a row (no flapping on one odd answer), and at most once per HOLD seconds: one uci commit, so the
+# flash is written only on a real change. State for nmbd: $STATE (root 0644, tmpfs), lines
+# mode= geo= kernel= effective= checked= (codes and numbers only).
+# Exit: 0 done, 1 failed, 2 usage.
+
+readonly URL=https://ipinfo.io/country
+readonly STATE=/var/run/nmb-geo
+readonly PENDING=/var/run/nmb-geo.pending
+readonly CHANGED=/var/run/nmb-geo.changed
+readonly RUNPID=/var/run/nmb-geo.fetch.pid
+readonly TTL=86400
+readonly RETRY=600
+readonly HOLD=86400
+
+log() { logger -t nmb-geo -p "daemon.$1" "$2"; }
+
+# cc VALUE: VALUE when it is two capital letters, else nothing
+cc() {
+	case "$1" in
+	[ABCDEFGHIJKLMNOPQRSTUVWXYZ][ABCDEFGHIJKLMNOPQRSTUVWXYZ]) printf '%s' "$1" ;;
+	esac
+}
+
+# lookup: the country of the public address, asked as user nmb (start-stop-daemon in the
+# foreground; the pid file is never written), certificate checked by uclient-fetch
+lookup() {
+	a=$(start-stop-daemon -S -q -p "$RUNPID" -c nmb:nmb -x /bin/uclient-fetch -- -q -T 15 -O - "$URL" \
+		</dev/null 2>/dev/null | head -c 8 | tr -d '\r\n')
+	cc "$a"
+}
+
+# kernel_reg: the kernel's global regulatory domain (iw reg get, first "country XX:" line)
+kernel_reg() { cc "$(iw reg get 2>/dev/null | awk '$1 == "country" { sub(":", "", $2); print $2; exit }')"; }
+
+# radio: the first wifi-device section of /etc/config/wireless
+radio() { uci -q show wireless | sed -n 's/^wireless\.\([A-Za-z0-9_]*\)=wifi-device$/\1/p' | head -n 1; }
+
+now() { date +%s; }
+
+# apply GEO RADIO: write the radio's country when the rules above allow it
+apply() {
+	cur=$(cc "$(uci -q get "wireless.$2.country")")
+	[ "$1" != "$cur" ] || { rm -f "$PENDING"; return 0; }
+	if [ "$(cat "$PENDING" 2>/dev/null)" != "$1" ]; then
+		printf '%s\n' "$1" >"$PENDING"
+		return 3
+	fi
+	last=$(cat "$CHANGED" 2>/dev/null)
+	case "$last" in '' | *[!0-9]*) last=0 ;; esac
+	[ $(($(now) - last)) -ge "$HOLD" ] || [ "$last" -eq 0 ] || return 0
+	umask 077
+	if ! uci -q set "wireless.$2.country=$1" || ! uci -q commit wireless; then
+		uci -q revert wireless
+		log err "the Wi-Fi country was not written"
+		return 1
+	fi
+	umask 022
+	now >"$CHANGED"
+	rm -f "$PENDING"
+	log notice "Wi-Fi country ${cur:-none} -> $1 (GeoIP, wifi_country_code auto)"
+	[ "$(uci -q get "wireless.$2.disabled")" = 1 ] || wifi up "$2" >/dev/null 2>&1
+	return 0
+}
+
+do_once() {
+	umask 022
+	mode=$(uci -q get nmb.network.wifi_country_code)
+	[ "$mode" = auto ] || mode=$(cc "$mode")
+	geo=$(lookup)
+	r=$(radio)
+	rc=0
+	if [ "$mode" = auto ] && [ -n "$geo" ] && [ -n "$r" ]; then
+		apply "$geo" "$r" || rc=1 # 3: seen once, asked again after RETRY
+	fi
+	conf=''
+	[ -z "$r" ] || conf=$(cc "$(uci -q get "wireless.$r.country")")
+	kern=$(kernel_reg)
+	eff=${conf:-$kern}
+	tmp=$STATE.new
+	rm -f "$tmp"
+	printf 'mode=%s\ngeo=%s\nkernel=%s\neffective=%s\nchecked=%s\n' \
+		"${mode:-unset}" "$geo" "$kern" "$eff" "$(now)" >"$tmp" && mv -f "$tmp" "$STATE"
+	[ -n "$geo" ] || return 1
+	return "$rc"
+}
+
+do_loop() {
+	sleep 60
+	while :; do
+		if do_once; then sleep "$TTL"; else sleep "$RETRY"; fi
+	done
+}
+
+case "$1" in
+loop) do_loop ;;
+once) do_once ;;
+status) cat "$STATE" 2>/dev/null ;;
+*) echo 'usage: nmb-geo loop|once|status' >&2; exit 2 ;;
+esac
