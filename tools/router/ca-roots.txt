@@ -1,0 +1,8 @@
+# The root CAs of /etc/nmb/ca.pem (RTHTTPS): one subject CN per line, taken from OpenWrt 22.03.7's
+# ca-bundle by ca-trim.sh; ca-check.sh proves every host of image-files/etc/nmb/fetch-hosts
+# verifies against the file. docs/router-parity.md "CA file" lists hosts, chains and expiry.
+GTS Root R4
+GlobalSign Root CA
+DigiCert Global Root G2
+DigiCert Global Root G3
+DigiCert Global Root CA

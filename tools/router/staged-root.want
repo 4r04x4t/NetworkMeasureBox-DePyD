@@ -16,8 +16,14 @@ etc/hotplug.d/iface/60-nmb-wan-admin f
 etc/hotplug.d/net d
 etc/hotplug.d/net/50-nmb-mob f
 etc/init.d d
+etc/capabilities d
+etc/capabilities/nmb-fetch.json f
+etc/init.d/nmb-fetch f
 etc/init.d/nmb-guard f
 etc/init.d/nmb-ramdata f
+etc/nmb d
+etc/nmb/ca.pem f
+etc/nmb/fetch-hosts f
 etc/nmb_release f
 etc/shadow f
 etc/uci-defaults d
@@ -32,6 +38,7 @@ mnt/nmb-data d
 usr d
 usr/libexec d
 usr/libexec/nmb-data-worker f
+usr/libexec/nmb-fetch f
 usr/libexec/nmb-ramdata f
 usr/libexec/nmb-ssh-guard f
 usr/libexec/nmb-wifi-state f

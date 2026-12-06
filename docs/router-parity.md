@@ -107,7 +107,7 @@ ImageBuilder run of 2026-12-06 failed twice on downloads.openwrt.org (wget exit 
 | :--- | ---: | :--- |
 | `uclient-fetch` + `libuclient` + `libmbedtls12` | 188,416 B | + `libustream-mbedtls` about 5 KB (download failed) |
 | wolfSSL instead (`libwolfssl` + `libustream-wolfssl`) | 405,504 B | not taken |
-| `ca-bundle` | 122,880 B | a trimmed CA file for the allow-listed hosts would be about 15 KB |
+| `ca-bundle` | 122,880 B | not taken: `/etc/nmb/ca.pem`, 5,497 B |
 | WireGuard (`kmod-wireguard`, `udptunnel4/6`, 4 `crypto-lib`, `crypto-kpp`, `wg`) | 69,632 B | |
 | All | about 386 KB | |
 
@@ -117,12 +117,43 @@ instead of `ca-bundle` would give back about 110 KB. RAM: TLS costs nothing whil
 the WireGuard modules (about 120 kB of `.ko`) are loaded at boot, so idle MemAvailable would go from
 about 5,990 kB to about 5,870 kB, above the 5 MiB (5,120 kB) floor. Not measured on the device.
 
-**How nmbd would use it: open, not built.** nmbd's seccomp filter refuses `execve` and the daemon
-proves that at every start (`sandbox.Proof.Check`); an exec wrapper inside nmbd would remove that
-proof for the whole daemon. The proposal is a separate fetch broker outside nmbd's filter (user
-`nmb`, its own ujail, fixed `uclient-fetch` argv, hosts from an allow list, size-capped output,
-timeout), started by procd and spoken to through a spool folder in `/tmp/nmb`. It needs the owner's
-choice before code: keep the execve proof (broker) or give it up (wrapper in nmbd).
+**The fetch broker (built, owner decision 2026-12-06).** nmbd keeps its execve block and its proof.
+`/usr/libexec/nmb-fetch` (busybox ash, started by `/etc/init.d/nmb-fetch` through ujail as user
+`nmb`, no capability, no_new_privs) is the only program that runs `uclient-fetch`. nmbd
+(`internal/fetchspool`) writes a request into `/tmp/nmb/fetch/req` (method, host, path, answer limit),
+a POST body as a 0600 file next to it, and wakes the broker through the FIFO `/tmp/nmb/fetch/wake`.
+The broker checks the host against `/etc/nmb/fetch-hosts` (exact name, or `*.SUFFIX` for one label),
+the path against a fixed character set, runs `uclient-fetch -q -T 20 -Y off
+--ca-certificate=/etc/nmb/ca.pem -O - [--post-file=BODY] https://HOST/PATH` (no shell, no other
+argument), cuts the answer at the limit (at most 1 MiB, in RAM), stops the fetch after 60 s, deletes
+the request and the body, and writes the status last. Tests: `tools/router/fetch-selftest.sh`
+(build.sh step router:fetch; 22 cases in the rootfs's busybox under qemu-mips) and
+`go test ./internal/fetchspool` (also as a MIPS binary under qemu-mips).
+
+**Secrets never on a command line.** Every argument of `uclient-fetch` is readable in
+`/proc/<pid>/cmdline`. A token or password goes only into the POST body file. So:
+
+| Service | Router | Why |
+| :--- | :--- | :--- |
+| Cloudflare speed test | can (no secret) | `speed.cloudflare.com` allowed |
+| fast.com | can (its public app token in the URL is not a person's secret) | `api.fast.com`, `*.oca.nflxvideo.net` allowed |
+| Upload to nmb-collector | cannot on router | the collector takes its token only in an `Authorization` header; `uclient-fetch` sends no own headers. Possible when the collector also takes the token in the body |
+| Telegram bot | cannot on router | the bot token is part of the URL path |
+| DynDNS (DuckDNS, dynv6, deSEC, Cloudflare DNS, No-IP) | cannot on router | token in the URL, Basic auth, or an `Authorization` header |
+
+**CA file.** `/etc/nmb/ca.pem` holds only the roots of the allowed hosts (5 roots, 5,497 bytes;
+`ca-bundle`, 122,880 B squashfs, is removed). Checked 2026-12-06:
+
+| Host | Chain | Leaf expires |
+| :--- | :--- | :--- |
+| speed.cloudflare.com | WE1 → GTS Root R4 (cross-signed by GlobalSign Root CA) | 2027-01-20 |
+| api.fast.com | DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3 | 2027-02-18 |
+| `*.oca.nflxvideo.net` | not checked yet (a target name comes only from a fast.com API answer); DigiCert Global Root CA and G2 are in the file for it | |
+
+Update: add the root's exact subject CN to `tools/router/ca-roots.txt`, run
+`tools/router/ca-trim.sh <ca-bundle .ipk of the pinned release>`, then `tools/router/ca-check.sh
+[sample hosts]`, which needs the network and fails when a host does not verify against the file alone
+or a root expires within a year; commit `image-files/etc/nmb/ca.pem` with the list.
 
 **WireGuard.** `kmod-wireguard` (37,652 B ipk) with `kmod-udptunnel4/6` and the `kmod-crypto-lib-*`
 modules, and `wireguard-tools` (27,312 B) are in the recipe; the uci/fw4 config from NMB settings

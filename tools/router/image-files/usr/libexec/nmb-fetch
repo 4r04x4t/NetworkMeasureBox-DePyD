@@ -1,0 +1,144 @@
+#!/bin/sh
+# NMB fetch broker (package RTHTTPS step 2): the one way nmbd reaches an HTTPS service. nmbd links
+# no TLS and its seccomp filter refuses execve (proved at every start), so this separate process
+# runs uclient-fetch for it. procd starts it in its own ujail as user nmb, no capability,
+# no_new_privs (/etc/init.d/nmb-fetch).
+# The spool (SPOOL, 0700 nmb): nmbd writes req/ID (lines m=GET|POST, h=HOST, p=PATH, n=MAX) and
+# for a POST req/ID.b (the body, 0600: the only place for a token or password), then writes ID
+# and a newline to the FIFO wake. The broker checks the request, runs uclient-fetch with a fixed
+# argv (no shell, no secret on the command line: only the URL, which carries none), caps the
+# answer at n bytes (at most NMAX) and the time at TMAX s, deletes req/ID and req/ID.b, and
+# writes out/ID (the answer) and then out/ID.st (one line "rc=N"; N 0 ok, 1-99 uclient-fetch's
+# own code, 100 refused, 101 cut at n bytes, 102 time cap). An ID is 1-16 of [a-z0-9].
+# HOSTS: one host per line, or "*.SUFFIX" for one more label in front of SUFFIX.
+# Functions share their variables (busybox ash, no local). Usage: nmb-fetch serve. Exit 2 usage; serve runs until killed.
+
+readonly SPOOL="${NMB_FETCH_SPOOL:-/tmp/nmb/fetch}"
+readonly HOSTS="${NMB_FETCH_HOSTS:-/etc/nmb/fetch-hosts}"
+readonly CA="${NMB_FETCH_CA:-/etc/nmb/ca.pem}"
+readonly FETCH="${NMB_FETCH_BIN:-/bin/uclient-fetch}"
+readonly TMAX="${NMB_FETCH_TMAX:-60}"
+readonly IDLE=20
+readonly NMAX=1048576
+readonly PMAX=1024
+
+log() { logger -t nmb-fetch -p "daemon.$1" "$2" 2>/dev/null; }
+
+# host_ok HOST: HOST is lower-case letters, digits, dots and dashes and is in HOSTS.
+host_ok() {
+	hh=$1
+	case "$hh" in '' | *[!a-z0-9.-]* | .* | *. | *..*) return 1 ;; esac
+	[ "${#hh}" -le 253 ] || return 1
+	while IFS= read -r line; do
+		case "$line" in
+		"$hh") return 0 ;;
+		'*.'?*)
+			suf=${line#\*.}
+			case "$hh" in *".$suf") first=${hh%".$suf"} ;; *) continue ;; esac
+			case "$first" in '' | *[!a-z0-9-]*) ;; *) return 0 ;; esac
+			;;
+		esac
+	done <"$HOSTS"
+	return 1
+}
+
+# path_ok PATH: starts with /, at most PMAX bytes of unreserved, sub-delims-free URL characters.
+path_ok() {
+	case "$1" in /*) ;; *) return 1 ;; esac
+	case "$1" in *[!A-Za-z0-9._~/?\&=%+-]*) return 1 ;; esac
+	[ "${#1}" -le "$PMAX" ]
+}
+
+# finish ID RC: the answer file is complete; the status file appears last, by rename.
+finish() {
+	rm -f -- "$SPOOL/req/$1" "$SPOOL/req/$1.b"
+	[ -f "$SPOOL/out/$1" ] || : >"$SPOOL/out/$1"
+	printf 'rc=%s\n' "$2" >"$SPOOL/out/$1.st.tmp" && mv -f -- "$SPOOL/out/$1.st.tmp" "$SPOOL/out/$1.st"
+}
+
+# handle ID: one request.
+handle() {
+	id=$1 m='' h='' p='' n='' body=''
+	r=$SPOOL/req/$id
+	o=$SPOOL/out/$id
+	if [ ! -f "$r" ] || [ -L "$r" ]; then
+		finish "$id" 100
+		return
+	fi
+	while IFS='=' read -r k v; do
+		case "$k" in
+		m) m=$v ;;
+		h) h=$v ;;
+		p) p=$v ;;
+		n) n=$v ;;
+		*) m=bad ;;
+		esac
+	done <"$r"
+	case "$n" in '' | *[!0-9]* | 0*) n=0 ;; esac
+	[ "${#n}" -le 7 ] || n=0
+	if [ "$m" = POST ]; then
+		body=$SPOOL/req/$id.b
+		{ [ -f "$body" ] && [ ! -L "$body" ]; } || m=bad
+	fi
+	if { [ "$m" != GET ] && [ "$m" != POST ]; } || [ "$n" -lt 1 ] || [ "$n" -gt "$NMAX" ] ||
+		! host_ok "$h" || ! path_ok "$p"; then
+		log notice "refused request $id"
+		finish "$id" 100
+		return
+	fi
+	rm -f -- "$o" "$o.rc" "$o.pid" "$o.late"
+	# the fetch's own pid goes to o.pid, so the time cap can stop it and not only the pipe's end
+	{
+		if [ -n "$body" ]; then
+			"$FETCH" -q -T "$IDLE" -Y off --ca-certificate="$CA" --post-file="$body" -O - "https://$h$p" 2>/dev/null &
+		else
+			"$FETCH" -q -T "$IDLE" -Y off --ca-certificate="$CA" -O - "https://$h$p" 2>/dev/null &
+		fi
+		echo $! >"$o.pid"
+		wait $!
+		echo $? >"$o.rc"
+	} | head -c "$n" >"$o" &
+	pid=$!
+	(
+		sleep "$TMAX"
+		: >"$o.late"
+		kill "$(cat -- "$o.pid" 2>/dev/null)" "$pid" 2>/dev/null
+	) &
+	w=$!
+	wait "$pid"
+	kill "$w" 2>/dev/null
+	wait "$w" 2>/dev/null
+	rc=$(cat -- "$o.rc" 2>/dev/null)
+	case "$rc" in '' | *[!0-9]*) rc=99 ;; esac
+	[ "$rc" -le 99 ] || rc=99
+	if [ -e "$o.late" ]; then
+		rc=102
+	elif [ "$rc" -ne 0 ] && [ "$(wc -c <"$o")" -ge "$n" ]; then
+		rc=101
+	fi
+	rm -f -- "$o.rc" "$o.late" "$o.pid"
+	finish "$id" "$rc"
+}
+
+serve() {
+	umask 077
+	if [ ! -d "$SPOOL/req" ] || [ ! -d "$SPOOL/out" ] || [ ! -p "$SPOOL/wake" ]; then
+		log err "spool $SPOOL is not ready"
+		exit 1
+	fi
+	# the FIFO is held open for writing too, so a read waits instead of seeing an end
+	exec 3<>"$SPOOL/wake"
+	while IFS= read -r id <&3; do
+		case "$id" in '' | *[!a-z0-9]*) continue ;; esac
+		[ "${#id}" -le 16 ] || continue
+		handle "$id"
+	done
+}
+
+case "${1:-}" in
+serve) serve ;;
+*)
+	echo 'usage: nmb-fetch serve' >&2
+	exit 2
+	;;
+esac

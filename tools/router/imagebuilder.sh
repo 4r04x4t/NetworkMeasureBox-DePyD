@@ -89,9 +89,9 @@ ADD=(
 	kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 dosfstools
 	# USB tethering uplink: RNDIS, CDC-Ether, CDC-NCM only
 	kmod-usb-net-rndis kmod-usb-net-cdc-ether kmod-usb-net-cdc-ncm
-	# HTTPS for nmbd's outside services (RTHTTPS): uclient-fetch with mbedTLS (227 KB against
-	# wolfSSL's 528 KB ipk) and the CA store; nmbd itself links no TLS
-	uclient-fetch libustream-mbedtls ca-bundle
+	# HTTPS for nmbd's outside services through /usr/libexec/nmb-fetch (RTHTTPS): uclient-fetch
+	# with mbedTLS (188 KB squashfs against wolfSSL's 405 KB); nmbd itself links no TLS
+	uclient-fetch libustream-mbedtls
 	# WireGuard (RTHTTPS step 4): the kernel module and wg, about 100 KB of ipk with its deps
 	kmod-wireguard wireguard-tools
 )
@@ -102,6 +102,8 @@ REMOVE=(
 	luci uhttpd
 	# nothing is installed on the device; updates are whole images; TLS is mbedTLS only
 	opkg libustream-wolfssl
+	# the CA store is /etc/nmb/ca.pem, the roots of the allowed hosts only (ca-trim.sh)
+	ca-bundle
 	# a probe behind the main router dials nothing
 	ppp ppp-mod-pppoe
 	# the probe is a DHCP client: no DHCP/DNS server, no RA/DHCPv6 server
@@ -242,7 +244,8 @@ stage_files() {
 	printf 'ssh key: %s\n' "$fp"
 	chmod 0600 -- "$f/etc/dropbear/authorized_keys" "$f/etc/shadow"
 	chmod 0755 -- "$f/usr/libexec/nmb-data-worker" "$f/usr/libexec/nmb-ssh-guard" "$f/etc/init.d/nmb-guard" \
-		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata"
+		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata" "$f/usr/libexec/nmb-fetch" "$f/etc/init.d/nmb-fetch"
+	chmod 0644 -- "$f/etc/nmb/ca.pem" "$f/etc/nmb/fetch-hosts" "$f/etc/capabilities/nmb-fetch.json"
 	chmod 0755 -- "$f/usr/sbin/nmb-wifi" "$f/usr/sbin/nmb-guest-probe"
 	chmod 0644 -- "$f/etc/hotplug.d/net/50-nmb-mob" "$f/usr/libexec/nmb-wifi-state"
 	mkdir -m 0755 -- "$f/mnt" "$f/mnt/nmb-data"
