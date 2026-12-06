@@ -343,7 +343,7 @@ func routerSpeed() routerd.SpeedDeps {
 // the unbound dialer of NET-min and the link facts of the kernel's files. An engine that cannot
 // be made leaves the runner out.
 func routerRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
-	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits())
+	e, err := guarded(iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits()))
 	if err != nil {
 		return routerd.RunDeps{}
 	}

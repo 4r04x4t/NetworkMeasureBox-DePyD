@@ -70,6 +70,22 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 HTTPS is not built into the router's `nmbd`: Go's TLS needs about 32 MB of memory on MIPS, more than the
 whole router has.
 
+### Memory and the number of streams
+
+The router has 24.9 MB of RAM for Linux and no swap; with NMB idle, about 6.7 MB is free for use
+(`MemAvailable`). A speed test's TCP buffers live in the kernel, not in `nmbd`, and grow with the
+speed: on 2026-12-06 an iPerf3 test with 2 streams took the last memory and the watchdog reset the
+router. `nmbd` now watches `MemAvailable` itself (package RTMEM):
+
+- below **5 MiB** a test does not start;
+- each stream beyond the first needs **2 MiB more**: at the idle 6.7 MB only **1 stream** runs, 2 streams
+  need 7 MiB, so `[iperf] parallel = 2` is cut to 1 on a normal router;
+- below **3 MiB** during a test the test is stopped.
+
+A refused or stopped test is stored with the reason **"stopped: router memory low"** (`memory_low`);
+what was measured before the stop is kept. **Safe setting: `parallel = 1`.** LibreSpeed uses its own
+stream count; it is refused and stopped by the same figures.
+
 ## 6. The speed limit of this router
 
 The TL-WR1043ND v1 has one MIPS 24Kc core at 400 MHz (Atheros AR9132) and no offload for TCP. When the

@@ -11,6 +11,7 @@ import (
 	"nmb/internal/netx"
 	"nmb/internal/speed"
 	"nmb/internal/speed/librespeed"
+	"nmb/internal/speed/memguard"
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile/kernrand"
 )
@@ -38,11 +39,20 @@ func libreSpeed(version string) *runner.EngineMaker {
 		Code:    librespeed.Code,
 		Version: librespeed.EngineVersion,
 		Make: func(st speedconf.Settings) (speed.Engine, error) {
-			return librespeed.New(librespeed.Deps{Random: kernrand.Read, Version: version}, conf(st))
+			return guarded(librespeed.New(librespeed.Deps{Random: kernrand.Read, Version: version}, conf(st)))
 		},
 		Bounds: func(st speedconf.Settings) (time.Duration, uint64) {
 			c := conf(st)
 			return librespeed.RunBound(c), librespeed.Overshoot(c)
 		},
 	}
+}
+
+// guarded puts a made engine under the router's memory guard (package RTMEM): a test is refused,
+// scaled down or stopped by MemAvailable, never left to take the router's last memory.
+func guarded(e speed.Engine, err error) (speed.Engine, error) {
+	if err != nil {
+		return nil, err
+	}
+	return memguard.New(e, memguard.RouterLimits(), nil)
 }

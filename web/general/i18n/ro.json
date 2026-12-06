@@ -158,6 +158,7 @@
   "code.reason.shutdown": "dispozitivul se oprea",
   "code.reason.skipped": "nu s-a măsurat nimic",
   "code.reason.stream_failed": "un flux de test a eșuat",
+  "code.reason.memory_low": "oprit: memorie puțină pe router",
   "code.reason.terms_required": "mai întâi trebuie acceptate condițiile serviciului de test",
   "code.reason.timeout": "testul a durat prea mult",
   "code.reason.tls_failed": "conexiunea criptată (TLS) a eșuat",

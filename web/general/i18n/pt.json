@@ -158,6 +158,7 @@
   "code.reason.shutdown": "o equipamento estava a desligar-se",
   "code.reason.skipped": "nada foi medido",
   "code.reason.stream_failed": "um fluxo de teste falhou",
+  "code.reason.memory_low": "parado: pouca memória no router",
   "code.reason.terms_required": "primeiro é preciso aceitar os termos do serviço de teste",
   "code.reason.timeout": "o teste demorou demasiado",
   "code.reason.tls_failed": "a ligação cifrada (TLS) falhou",

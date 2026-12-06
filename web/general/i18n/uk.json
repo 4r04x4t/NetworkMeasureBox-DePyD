@@ -158,6 +158,7 @@
   "code.reason.shutdown": "пристрій вимикався",
   "code.reason.skipped": "нічого не виміряно",
   "code.reason.stream_failed": "один потік тесту не вдався",
+  "code.reason.memory_low": "зупинено: мало пам’яті роутера",
   "code.reason.terms_required": "спочатку треба прийняти умови тестового сервісу",
   "code.reason.timeout": "тест тривав надто довго",
   "code.reason.tls_failed": "зашифроване з’єднання (TLS) не вдалося",

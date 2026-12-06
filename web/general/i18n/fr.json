@@ -158,6 +158,7 @@
   "code.reason.shutdown": "le boîtier était en train de s’arrêter",
   "code.reason.skipped": "rien n’a été mesuré",
   "code.reason.stream_failed": "un flux de test a échoué",
+  "code.reason.memory_low": "arrêté : mémoire du routeur faible",
   "code.reason.terms_required": "les conditions du service de test doivent d'abord être acceptées",
   "code.reason.timeout": "le test a duré trop longtemps",
   "code.reason.tls_failed": "la connexion chiffrée (TLS) a échoué",

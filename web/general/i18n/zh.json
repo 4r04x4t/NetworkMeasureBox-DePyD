@@ -158,6 +158,7 @@
   "code.reason.shutdown": "设备正在关机",
   "code.reason.skipped": "未进行任何测量",
   "code.reason.stream_failed": "某个测试数据流失败",
+  "code.reason.memory_low": "已停止：路由器内存不足",
   "code.reason.terms_required": "必须先接受测试服务的条款",
   "code.reason.timeout": "测试耗时过长",
   "code.reason.tls_failed": "加密连接（TLS）失败",

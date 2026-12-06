@@ -24,6 +24,8 @@ const (
 	ReasonNotConfigured     Reason = "not_configured"
 	ReasonPartial           Reason = "partial"
 	ReasonStreamFailed      Reason = "stream_failed"
+	// ReasonMemoryLow: the router's MemAvailable refused or stopped the run (package RTMEM).
+	ReasonMemoryLow Reason = "memory_low"
 )
 
 // Reasons lists every reason, for the code list check.
@@ -31,5 +33,5 @@ func Reasons() []Reason {
 	return []Reason{ReasonServerBusy, ReasonServerUnreachable, ReasonDNSFailed, ReasonServerRefused,
 		ReasonServerError, ReasonServerTerminated, ReasonControlClosed, ReasonProtocolError, ReasonTimeout,
 		ReasonCancelled, ReasonDataBudget, ReasonBudgetUndecided, ReasonImpossibleResult, ReasonNoData,
-		ReasonPlanRefused, ReasonNotConfigured, ReasonPartial, ReasonStreamFailed}
+		ReasonPlanRefused, ReasonNotConfigured, ReasonPartial, ReasonStreamFailed, ReasonMemoryLow}
 }
