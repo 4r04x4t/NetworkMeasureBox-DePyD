@@ -59,6 +59,8 @@ type RunDeps struct {
 	// General is the general build's engine set (package M-04c); empty on the router.
 	General    runner.GeneralOptions
 	FirstDelay time.Duration
+	// Setup reads the box mode and a link's kind and ISP path for the rows (package SETUPCOL).
+	Setup func(link string) runner.Setup
 	// line is the tests' seam for the line state; nil: the daemon's outage engine.
 	line func() string
 }

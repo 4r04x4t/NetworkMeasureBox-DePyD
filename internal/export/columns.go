@@ -15,7 +15,7 @@ func PingColumns() []string {
 		"timestamp_iso", "timestamp_ms", "target_id", "target_addr", "target_label",
 		"sent", "lost", "loss_pct", "rtt_min_ms", "rtt_avg_ms", "rtt_p95_ms", "rtt_max_ms", "jitter_ms",
 		"target_role", "time_zone",
-	}, setupColumns()...)
+	}, append(setupColumns(), localColumns()...)...)
 }
 
 // OldSpeedColumns is how many leading speed columns keep the order they had before 2026-11-10
@@ -36,6 +36,8 @@ func SpeedColumns() []string {
 		"uplink_kind", "isp_path", "setup_source",
 		// appended by R-02 (brief question 3): the ISP the engine saw for this row
 		"isp_seen",
+		// appended by SETUPCOL (owner 2026-12-06): the time in the box's own zone
+		"time_local", "time_zone_local",
 	}
 }
 
@@ -45,10 +47,13 @@ func OutageColumns() []string {
 	return append([]string{
 		"outage_id", "start_time_iso", "end_time_iso", "start_ms", "end_ms", "duration_sec", "cause",
 		"cause_kind", "counted_sec", "own_action_sec",
-	}, setupColumns()...)
+	}, append(setupColumns(), "start_time_local", "end_time_local", "time_zone_local")...)
 }
 
 // EventColumns are the 8 columns of the event CSV (csv_export.py@7b7b05b:403).
 func EventColumns() []string {
-	return []string{"event_id", "time_iso", "time_ms", "time_zone", "severity", "source", "kind", "detail"}
+	return []string{"event_id", "time_iso", "time_ms", "time_zone", "severity", "source", "kind", "detail", "time_local", "time_zone_local"}
 }
+
+// localColumns are the local time columns appended to a row with one time (owner 2026-12-06).
+func localColumns() []string { return []string{"time_local", "time_zone_local"} }

@@ -9,7 +9,7 @@
       "desc": "a detail of two lines is one row",
       "expect": {
         "output": {
-          "line": "3,2026-11-09T11:16:00+00:00,1794222960000,UTC,info,netd,note,\"a b, c\""
+          "line": "3,2026-11-09T11:16:00+00:00,1794222960000,UTC,info,netd,note,\"a b, c\",2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.event_row.detail-two-lines",
@@ -38,7 +38,7 @@
       "desc": "an event with a plain detail",
       "expect": {
         "output": {
-          "line": "2,2026-11-09T11:16:00+00:00,1794222960000,UTC,warning,probe,outage_start,all targets lost"
+          "line": "2,2026-11-09T11:16:00+00:00,1794222960000,UTC,warning,probe,outage_start,all targets lost,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.event_row.plain",
@@ -66,7 +66,7 @@
       "desc": "the event of tests/test_csv_exports.py: the detail is guarded",
       "expect": {
         "output": {
-          "line": "1,1970-01-01T00:00:00.005+00:00,5,UTC,info,netd,mode_change,\"'@x\""
+          "line": "1,1970-01-01T00:00:00.005+00:00,5,UTC,info,netd,mode_change,\"'@x\",1970-01-01 00:00:00,UTC"
         }
       },
       "id": "export.event_row.python-test-row",

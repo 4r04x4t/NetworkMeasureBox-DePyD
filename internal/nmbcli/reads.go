@@ -193,6 +193,8 @@ type speedRow struct {
 	UpBps      *int64  `json:"up_bps"`
 	PingUs     *int64  `json:"ping_us"`
 	ServerName *string `json:"server_name"`
+	BoxMode    *string `json:"box_mode"`
+	UplinkKind *string `json:"uplink_kind"`
 	raw        []byte
 }
 
@@ -244,7 +246,7 @@ func showLatest(d Deps, c call, bodies [][]byte) int {
 }
 
 func printLatest(w io.Writer, names []string, rows map[string]speedRow) {
-	_, _ = fmt.Fprintf(w, "%-11s %-16s %9s %8s %8s  %s\n", "engine", "time", "down Mbps", "up Mbps", "ping ms", "server")
+	_, _ = fmt.Fprintf(w, "%-11s %-16s %9s %8s %8s  %-20s %s\n", "engine", "time", "down Mbps", "up Mbps", "ping ms", "mode/uplink", "server")
 	for _, n := range names {
 		r, ok := rows[n]
 		if !ok {
@@ -255,9 +257,21 @@ func printLatest(w io.Writer, names []string, rows map[string]speedRow) {
 		if r.ServerName != nil {
 			server = oneLine(*r.ServerName)
 		}
-		_, _ = fmt.Fprintf(w, "%-11s %-16s %9s %8s %8s  %s\n", n, time.UnixMilli(r.TS).Format(timeLayout),
-			scaled(r.DownBps, mbps), scaled(r.UpBps, mbps), scaled(r.PingUs, usPerMs), server)
+		_, _ = fmt.Fprintf(w, "%-11s %-16s %9s %8s %8s  %-20s %s\n", n, time.UnixMilli(r.TS).Format(timeLayout),
+			scaled(r.DownBps, mbps), scaled(r.UpBps, mbps), scaled(r.PingUs, usPerMs), setupOf(r), server)
 	}
+}
+
+// setupOf is the row's box mode and uplink codes ("standalone/ethernet"; package SETUPCOL),
+// "--" for a part not known.
+func setupOf(r speedRow) string {
+	part := func(p *string) string {
+		if p == nil || *p == "" {
+			return "--"
+		}
+		return oneLine(*p)
+	}
+	return part(r.BoxMode) + "/" + part(r.UplinkKind)
 }
 
 // scaled is v/div with one decimal, "--" when not measured.

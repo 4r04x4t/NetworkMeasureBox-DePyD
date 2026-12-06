@@ -128,6 +128,7 @@ func speedAppended(w *Writer, r *speedstore.Row, o *Options) {
 	w.Text(c.ISPPath)
 	w.Text(c.Source)
 	w.Text(text(r.ISPName))
+	localCells(w, &r.TS)
 }
 
 // boxID: the id stored with the row, else the box's id given by the caller.

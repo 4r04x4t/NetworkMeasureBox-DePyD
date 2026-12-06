@@ -67,6 +67,9 @@ type Options struct {
 	FirstDelay time.Duration
 	// StopWait bounds how long Close waits for the running job's last row (0: 1.5 s).
 	StopWait time.Duration
+	// Setup reads how the box is connected (package SETUPCOL): its mode and the kind and ISP
+	// path of a link ("": the default route's); nil: the setup columns stay NULL.
+	Setup func(link string) Setup
 }
 
 // Errors of Submit.

@@ -188,6 +188,7 @@ type fixture struct {
 	line  string // the line state the runner is told ("up" at first)
 	sync  bool   // the clock's sync state the runner is told (true at first)
 	limit <-chan struct{}
+	setup func(link string) Setup // the setup reader's answer (package SETUPCOL); nil: not known
 	// lineSeq, when set, is what the next askings of the line state are answered with.
 	lineSeq []string
 	r       *Runner
@@ -251,7 +252,7 @@ func newFixtureWith(t *testing.T, first time.Duration, clk *tclock.FakeClock) *f
 		line: "up", sync: true}
 	r, err := New(Options{Clock: clk, Engine: f.eng, EngineVersion: "m09a.1", Store: f.store, Settings: f.settings,
 		Links: f.links, Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") },
-		Line: f.lineState, Synced: f.synced, FirstDelay: first})
+		Line: f.lineState, Synced: f.synced, FirstDelay: first, Setup: f.readSetup})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,4 +323,14 @@ func str(p *string) string {
 		return "<nil>"
 	}
 	return *p
+}
+
+// readSetup is the fixture's setup reader: f.setup, or nothing known.
+func (f *fixture) readSetup(link string) Setup {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.setup == nil {
+		return Setup{}
+	}
+	return f.setup(link)
 }

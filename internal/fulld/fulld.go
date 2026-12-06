@@ -207,6 +207,7 @@ func (p Places) LoginOwner() login.Owner {
 // The clock is made inside the body from the boot source.
 func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 	p.eraseMarkedHistory() // a factory reset's history erase (brief GAPS 1), before anything is opened
+	useSystemZone()        // the CSVs' local time columns (SETUPCOL)
 	p.log, stderr = openNmbdLog(p.RunRoot, stderr)
 	var lg *log.Logger
 	if p.log != nil {
@@ -319,6 +320,7 @@ func (p Places) Speed() routerd.SpeedDeps {
 	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}, p.fo)
 	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
 	run.General.Uplink, run.General.PinDial = p.newUplinkConf().choose, pinDial                      // package G5c
+	run.Setup = newSetupReader(netdDial).read                                                        // package SETUPCOL
 	if best := p.bestPicker(clock.New(nil, nil)); best != nil {                                      // the composition root's real clock, as Web's
 		run.General.Best = best // package MISCGAPS a
 	}

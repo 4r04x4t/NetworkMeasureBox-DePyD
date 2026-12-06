@@ -9,7 +9,7 @@
       "desc": "every ping lost: 100.00",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,GW,120,120,100.00,,,,,,Local Gateway,UTC,,,,"
+          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,GW,120,120,100.00,,,,,,Local Gateway,UTC,,,,,1970-01-01 00:04:00,UTC"
         }
       },
       "id": "export.ping_row.all-lost",
@@ -36,7 +36,7 @@
       "desc": "times on a half: 1005, 2675, 12345, 20000 and 125 us",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:02:00+00:00,120000,101,192.0.2.1,GW,120,1,0.83,1.01,2.68,12.35,20.00,0.13,Local Gateway,UTC,,,,"
+          "line": "1970-01-01T00:02:00+00:00,120000,101,192.0.2.1,GW,120,1,0.83,1.01,2.68,12.35,20.00,0.13,Local Gateway,UTC,,,,,1970-01-01 00:02:00,UTC"
         }
       },
       "id": "export.ping_row.halves",
@@ -72,7 +72,7 @@
       "desc": "a target label that a spreadsheet would run",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,\"'=GW\",120,0,0.00,,,,,,Local Gateway,UTC,,,,"
+          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,\"'=GW\",120,0,0.00,,,,,,Local Gateway,UTC,,,,,1970-01-01 00:04:00,UTC"
         }
       },
       "id": "export.ping_row.label-formula",
@@ -100,7 +100,7 @@
       "desc": "more lost than sent cannot be true: the counts are written, no loss figure is made from them",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,GW,10,11,,,,,,,Local Gateway,UTC,,,,"
+          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,GW,10,11,,,,,,,Local Gateway,UTC,,,,,1970-01-01 00:04:00,UTC"
         }
       },
       "id": "export.ping_row.lost-over-sent",
@@ -130,7 +130,7 @@
       "desc": "120 sent, 0 lost, no time stored (the row of tests/test_csv_exports.py)",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:01:00+00:00,60000,101,192.0.2.1,GW,120,0,0.00,,,,,,Local Gateway,UTC,,,,"
+          "line": "1970-01-01T00:01:00+00:00,60000,101,192.0.2.1,GW,120,0,0.00,,,,,,Local Gateway,UTC,,,,,1970-01-01 00:01:00,UTC"
         }
       },
       "id": "export.ping_row.no-answer-times",
@@ -161,7 +161,7 @@
       "desc": "a store without a target table: id, label and role empty",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:04:00+00:00,240000,,192.0.2.1,,120,0,0.00,,,,,,,UTC,,,,"
+          "line": "1970-01-01T00:04:00+00:00,240000,,192.0.2.1,,120,0,0.00,,,,,,,UTC,,,,,1970-01-01 00:04:00,UTC"
         }
       },
       "id": "export.ping_row.no-target-facts",
@@ -187,7 +187,7 @@
       "desc": "a minute without a ping sent has no loss figure",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:03:00+00:00,180000,101,192.0.2.1,GW,0,0,,,,,,,Local Gateway,UTC,,,,"
+          "line": "1970-01-01T00:03:00+00:00,180000,101,192.0.2.1,GW,0,0,,,,,,,Local Gateway,UTC,,,,,1970-01-01 00:03:00,UTC"
         }
       },
       "id": "export.ping_row.nothing-sent",

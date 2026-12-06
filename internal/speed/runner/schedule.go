@@ -279,7 +279,7 @@ func (r *Runner) heldRow(h sched.Hold) {
 	j := &job{origin: budget.OriginScheduled, cycleTS: ts}
 	row := r.baseRow(j, rowBase{ts: ts}, statusSkipped, speed.Reason(h))
 	row.DurationMs = nil
-	r.append(row, nil, runnerRaw(j, nil, false))
+	r.append(j, row, nil, runnerRaw(j, nil, false))
 }
 
 // What became of a due start that was not held before its job.
@@ -367,6 +367,7 @@ func (r *Runner) ran(j *job, c sched.Config, start clock.Mono, startTS int64) {
 // R5, D11).
 func (r *Runner) execute(j *job, read *speedconf.Settings) {
 	r.setRunning(j)
+	r.captureSetup(j)
 	var conf speedconf.Settings
 	if read != nil {
 		conf = *read // the schedule's: the settings its evaluation read and judged

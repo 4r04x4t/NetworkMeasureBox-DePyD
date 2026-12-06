@@ -51,7 +51,8 @@ func runnerRaw(j *job, u *usageRun, budgetAfter bool) rawRunner {
 // the store refuses as too long is stored again without the record's tries, then without
 // raw_json (brief M-04a D15). It returns the row's id and whether it was stored; a row that the
 // store refuses whatever is logged.
-func (r *Runner) append(row speedstore.Row, engineRaw []byte, rr rawRunner) (int64, bool) {
+func (r *Runner) append(j *job, row speedstore.Row, engineRaw []byte, rr rawRunner) (int64, bool) {
+	r.setupColumns(j, &row)
 	for _, cut := range []bool{false, true} {
 		row.RawJSON = rawOf(engineRaw, rr, cut)
 		id, err := r.o.Store.Append(row)

@@ -19,7 +19,18 @@ let queue = Promise.resolve();
 const LIMIT = 20;
 const ACTIVE = ['queued', 'running', 'stopping'];
 const FILTERS = ['all', 'ok', 'error'];
-const COLS = 11;
+const COLS = 12;
+// setupCode: the text of a row's setup code (package SETUPCOL); "" for another member.
+function setupCode(k, v) {
+  if (!word(v)) return '';
+  switch (k) {
+    case 'box_mode': return c.code('boxmode', v);
+    case 'uplink_kind': return c.code('uplink', v);
+    case 'isp_path': return c.code('isppath', v);
+    case 'setup_source': return c.code('setupsrc', v);
+    default: return '';
+  }
+}
 const NUMS = [3, 4, 5];
 const word = (v) => (typeof v === 'string' && /^[a-z0-9_]{1,40}$/.test(v) ? v : '');
 const obj = (v) => (v && typeof v === 'object' ? v : null);
@@ -28,7 +39,7 @@ const obj = (v) => (v && typeof v === 'object' ? v : null);
 function build() {
   const head = c.el('tr');
   [c.t('common.speed_time'), c.t('common.speed_result'), c.t('speed.reason'), c.t('common.speed_down'), c.t('common.speed_up'), c.t('speed.ping'), c.t('speed.server'),
-    c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip')].forEach((h, i) => {
+    c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip'), c.t('speed.setup')].forEach((h, i) => {
     head.appendChild(c.el('th', NUMS.includes(i) ? 'num' : '', h));
   });
   n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), gate: c.el('p', 'muted'), paused: c.el('section', 'card'), skipped: c.el('p', 'muted'),
@@ -101,6 +112,14 @@ function fillRow(tr, r) {
   c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
   c.bind(cells[9], joined(r.client_ip, r.client_ipv6));
   c.bind(cells[10], joined(r.bound_iface, r.bound_ip));
+  c.bind(cells[11], setupText(r));
+}
+
+// setupText: "Router · Ethernet · behind another router", and the source when the mode changed.
+function setupText(r) {
+  const parts = ['box_mode', 'uplink_kind', 'isp_path'].map((k) => setupCode(k, r[k]));
+  if (r.setup_source === 'changed' || r.setup_source === 'derived') parts.push(setupCode('setup_source', r.setup_source));
+  return joined(...parts);
 }
 
 // detail: every member of one result row (the row the person clicked), as the box sent it; an
@@ -110,7 +129,7 @@ function detail(r) {
   const items = [];
   for (const k of keys) {
     const v = r[k];
-    const text = k === 'ts' || k.endsWith('_ts') ? c.fmt.time(v) || String(v) : k.endsWith('_bps') ? c.fmt.mbit(v) : k.endsWith('_us') ? c.fmt.ms(v) : String(v);
+    const text = k === 'ts' || k.endsWith('_ts') ? c.fmt.time(v) || String(v) : k.endsWith('_bps') ? c.fmt.mbit(v) : k.endsWith('_us') ? c.fmt.ms(v) : setupCode(k, v) || String(v);
     items.push(c.el('dt', '', k), c.el('dd', '', String(text).slice(0, 300)));
   }
   n.detailList.replaceChildren();
