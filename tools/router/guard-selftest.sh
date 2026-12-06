@@ -34,7 +34,17 @@ readonly RENDERS=(base lan-reject wan-first lan-disabled lan-lowercase lanfix-on
 unshare --map-auto --map-root-user true 2>/dev/null || { echo 'unshare --map-auto (subuid range) is needed' >&2; exit 2; }
 
 T=$(mktemp -d)
-trap 'unshare --map-auto --map-root-user rm -rf -- "$T"' EXIT
+# a stopped run (step timeout, TERM) ends the chroot's programs before their rootfs copy goes: removed
+# under a running qemu-mips, busybox fails with "Error relocating ... symbol not found"
+stop_tree() {
+	local c
+	for c in $(pgrep -P "$1"); do
+		stop_tree "$c"
+		kill -KILL "$c" 2>/dev/null || true
+	done
+}
+trap 'stop_tree $$; unshare --map-auto --map-root-user rm -rf -- "$T"' EXIT
+trap 'exit 143' TERM INT
 R="$T/r"
 
 in_root() { unshare --map-auto --map-root-user chroot "$R" "$@"; }
