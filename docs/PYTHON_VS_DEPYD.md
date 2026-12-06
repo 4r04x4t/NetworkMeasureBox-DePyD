@@ -58,6 +58,8 @@ Until each of these passes its tests in DePyD, the Python version keeps doing it
 - **Speed tests on routers** may refuse or use fewer streams when memory is short (the TL-WR1043ND has 32 MB).
 - **HTTPS on small routers**: not inside `nmbd` (Go's TLS needs about 32 MB on MIPS); engines there use plain
   HTTP or a separate helper program. On the PC and Pi the general build uses normal HTTPS.
+- **Speed on the TL-WR1043ND v1**: its single 400 MHz MIPS core caps tests run on the router at about
+  100–200 Mbit/s; a 1 Gbit/s line needs the Pi, a PC or a stronger router (`docs/manual/router-tplink.md`).
 - **Availability figure** in reports: outage time divided by the time actually measured, with the coverage
   shown; Python counted unmeasured hours as "up".
 - **Telegram**: a stranger gets no answer at all; an outage-start message that cannot be sent while the
