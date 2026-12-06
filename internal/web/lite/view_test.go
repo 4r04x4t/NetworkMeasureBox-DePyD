@@ -105,3 +105,14 @@ func FuzzBuildView(f *testing.F) {
 		}
 	})
 }
+
+func TestSysViewWireGuard(t *testing.T) {
+	v := sysOf(record{State: "ok", Details: details{"wg_state": []byte(`"on"`), "wg_peers": []byte(`2`)}})
+	if v.WGState != "on" || v.WGPeers == nil || *v.WGPeers != 2 {
+		t.Fatalf("got %+v", v)
+	}
+	v = sysOf(record{State: "ok", Details: details{"wg_state": []byte(`"<b>"`), "wg_peers": []byte(`-1`)}})
+	if v.WGState != "" || v.WGPeers != nil {
+		t.Fatalf("odd values passed: %+v", v)
+	}
+}

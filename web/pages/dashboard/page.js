@@ -39,7 +39,7 @@ function build() {
     spUp: pair(sp, c.t('dashboard.speed_up')), spNext: pair(sp, c.t('dashboard.speed_next')),
     health: pair(dv, c.t('dashboard.health')), version: pair(dv, c.t('dashboard.version')), revision: pair(dv, c.t('dashboard.revision')),
     uptime: pair(dv, c.t('dashboard.uptime')), rss: pair(dv, c.t('dashboard.memory')), clock: pair(dv, c.t('dashboard.clock')),
-    store: pair(dv, c.t('dashboard.store')), asof: pair(dv, c.t('dashboard.as_of')),
+    store: pair(dv, c.t('dashboard.store')), wg: pair(dv, c.t('dashboard.wg')), asof: pair(dv, c.t('dashboard.as_of')),
   };
   n.now.dataset.state = 'down';
   c.add(line, n.state, n.since);
@@ -110,6 +110,13 @@ function sys(v) {
   c.bind(n.clock, v.clock_synced === true ? c.t('common.yes') : v.clock_synced === false ? c.t('dashboard.clock_unsynced') : c.t('common.not_known'));
   c.state(n.clock, v.clock_synced === false ? 'warn' : '');
   c.bind(n.store, typeof v.store === 'string' ? c.code('store', v.store) : '');
+  // WireGuard (router only): the state of nmb-wg and its peer count; no state, no line
+  const wg = typeof v.wg_state === 'string' ? c.code('wg', v.wg_state) : '';
+  const peers = wg && v.wg_state !== 'off' && typeof v.wg_peers === 'number' ? c.t('dashboard.wg_peers', { n: String(v.wg_peers) }) : '';
+  c.bind(n.wg, wg && peers ? wg + ', ' + peers : wg);
+  c.state(n.wg, v.wg_state === 'broken' ? 'warn' : v.wg_state === 'on' ? 'ok' : '');
+  n.wg.hidden = !wg;
+  if (n.wg.previousElementSibling) n.wg.previousElementSibling.hidden = !wg;
 }
 
 function mem(v) {

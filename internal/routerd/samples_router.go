@@ -37,8 +37,19 @@ func (*ResultsDeps) offline(io.Writer) bool { return false }
 
 func (*daemon) historyRows() func(int64, int) ([]speedstore.Row, bool, bool) { return nil }
 
-// geoMembers are the router's GeoIP country and Wi-Fi regulatory domains (package RTGAPS).
-func (*daemon) geoMembers() []status.Member { return geoStatus(readGeoState(geoStatePath)) }
+// geoMembers are the router's GeoIP country and Wi-Fi regulatory domains (package RTGAPS) and
+// the WireGuard state (package RTFINAL).
+func (*daemon) geoMembers() []status.Member {
+	m := geoStatus(readGeoState(geoStatePath))
+	for _, w := range readWGState(wgStatePath) {
+		m = append(m, status.Member{Name: w.name, Value: w.value})
+	}
+	return m
+}
+
+// wgStatePath is the WireGuard state line of root's /usr/sbin/nmb-wg (package RTFINAL), in the
+// daemon's run folder: state=on|off|broken port= peers= recent=.
+const wgStatePath = "/tmp/nmb/wg.state"
 
 // geoStatePath is the router's GeoIP and Wi-Fi regulatory state, written by root's
 // /usr/libexec/nmb-geo (package RTGAPS): lines mode=, geo=, kernel=, effective=.

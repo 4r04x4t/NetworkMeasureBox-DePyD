@@ -184,6 +184,8 @@ type sysView struct {
 	ClockSynced *bool    `json:"clock_synced,omitempty"`
 	Store       string   `json:"store,omitempty"`
 	Restart     string   `json:"restart,omitempty"`
+	WGState     string   `json:"wg_state,omitempty"`
+	WGPeers     *int64   `json:"wg_peers,omitempty"`
 }
 
 type memView struct {
@@ -366,7 +368,7 @@ func speedOf(d details) speedView {
 func sysOf(r record) sysView {
 	d := r.Details
 	v := sysView{State: code(r.State), Version: r.Version, Revision: code(d.str("revision")), ClockSynced: d.truth("clock_synced"),
-		Store: code(d.str("probe_store")), Restart: code(r.LastRestart.Reason)}
+		Store: code(d.str("probe_store")), Restart: code(r.LastRestart.Reason), WGState: code(d.str("wg_state")), WGPeers: d.num("wg_peers")}
 	if v.State == "" {
 		v.State = "unknown"
 	}
