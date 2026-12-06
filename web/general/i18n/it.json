@@ -2216,6 +2216,7 @@
   "components.r_backup": "Rifiutato: non è stato possibile fare il backup.",
   "components.r_not_installed": "Non è installato.",
   "components.r_no_service": "Non ha un servizio da attivare.",
+  "components.r_needs_secret": "Il bot ha prima bisogno del suo token: impostalo in Sistema > Bot Telegram, poi attivalo.",
   "components.r_stale": "La richiesta era troppo vecchia e non è stata eseguita.",
   "components.r_failed": "L'azione non è riuscita; vedi il registro di sistema.",
   "components.c_iperf3_client": "Client iPerf3",

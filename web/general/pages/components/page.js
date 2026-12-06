@@ -13,7 +13,7 @@ const STATE = { not_installed: 'common.svc_missing', installed: 'components.st_i
 const REASON = { needs_program: 'components.r_needs_program', no_package_manager: 'components.r_no_manager',
   kit_missing: 'components.r_kit_missing', unsafe_target: 'components.r_unsafe', backup_failed: 'components.r_backup',
   not_installed: 'components.r_not_installed', no_service: 'components.r_no_service', too_old: 'components.r_stale',
-  action_failed: 'components.r_failed' };
+  needs_secret: 'components.r_needs_secret', action_failed: 'components.r_failed' };
 
 const NAME = {
   'iperf3-client': ['components.c_iperf3_client', 'components.d_iperf3_client'],

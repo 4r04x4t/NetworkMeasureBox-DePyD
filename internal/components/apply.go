@@ -219,12 +219,20 @@ func (a *Applier) remove(c Component, r *Report, now time.Time) error {
 	return a.M.Systemctl("daemon-reload")
 }
 
+// needsSecret names the file a part's unit needs before it can start (ConditionPathExists): the
+// bot runs only once its token is set on System > Telegram bot. Without it an enable is refused
+// with needs_secret, not reported as a failure (Debian 13 VPS, 2026-12-06).
+var needsSecret = map[string]string{"bot": "/etc/nmb/bot-secret"}
+
 func (a *Applier) toggle(c Component, verb string) error {
 	if len(c.Units) == 0 {
 		return refusal("no_service")
 	}
 	if a.state(c) == StNotInstalled {
 		return refusal("not_installed")
+	}
+	if sec := needsSecret[c.ID]; verb == ActEnable && sec != "" && !a.M.exists(sec) {
+		return refusal("needs_secret")
 	}
 	return a.M.Systemctl(verb, c.Units...)
 }

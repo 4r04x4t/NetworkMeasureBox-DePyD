@@ -29,6 +29,7 @@ check_files() {
 		fi
 	done
 	check "request folder" "$(rc test ! -L "$ROOT$COMP_WANT_DIR")" "$COMP_WANT_DIR is no link"
+	check_base_files
 	check components "$(rc check_chosen)" "kit files of the chosen parts: ${CHOSEN[*]:-none}"
 }
 
@@ -47,7 +48,7 @@ check_system() {
 	check_ping_range
 	check "port 22" "$(rc remote_login_ok)" "remote login service active and TCP 22 listening (must stay so)"
 	local c
-	for c in systemctl systemd-sysusers systemd-analyze sysctl ss sha256sum userdel groupdel; do
+	for c in systemctl systemd-sysusers systemd-tmpfiles systemd-analyze sysctl ss sha256sum userdel groupdel; do
 		command -v "$c" >/dev/null 2>&1 || check tools 1 "command $c is missing"
 	done
 }
@@ -125,6 +126,7 @@ make_record() {
 	if [ -s "$ROOT$POINTER" ]; then
 		BK=$(cat "$ROOT$POINTER")
 		say "earlier install found: keeping its backup and pre-install record $BK"
+		record_new_paths
 		return 0
 	fi
 	BK=/var/backups/nmb-install-$TS
@@ -136,18 +138,31 @@ make_record() {
 	fi
 	mkdir -p "$ROOT$BK/files" && chmod 0700 "$ROOT$BK" "$ROOT$BK/files"
 	: >"$ROOT$BK/manifest.tsv"
-	for p in "${TOUCHED[@]}"; do
-		state "$p" >>"$ROOT$BK/manifest.tsv"
-		if [ -e "$ROOT$p" ] || [ -L "$ROOT$p" ]; then
-			mkdir -p "$ROOT$BK/files$(dirname -- "$p")"
-			cp -a -- "$ROOT$p" "$ROOT$BK/files$p"
-		fi
-	done
+	for p in "${TOUCHED[@]}"; do record_path "$p"; done
 	printf '%s\n' "$RANGE" >"$ROOT$BK/ping_group_range"
 	printf 'user:%s\ngroup:%s\nuid%s:%s\ngid%s:%s\n' "$UN_NOW" "$GN_NOW" "$NMB_UID" "$U_NOW" "$NMB_UID" "$G_NOW" >"$ROOT$BK/users.txt"
 	printf 'installed %s from %s (nmbd sha256 %s)\n' "$TS" "$BINSRC" "$(sha256sum <"$BINSRC/nmbd" | cut -d' ' -f1)" >"$ROOT$BK/README"
 	printf '%s\n' "$BK" >"$ROOT$POINTER"
 	chmod 0600 "$ROOT$POINTER"
+}
+
+record_path() {
+	state "$1" >>"$ROOT$BK/manifest.tsv"
+	if [ -e "$ROOT$1" ] || [ -L "$ROOT$1" ]; then
+		mkdir -p "$ROOT$BK/files$(dirname -- "$1")"
+		cp -a -- "$ROOT$1" "$ROOT$BK/files$1"
+	fi
+}
+
+# record_new_paths: a rerun over a record made by an older kit adds the paths this kit touches
+# and that record lacks, in their state now, so the way back covers them too.
+record_new_paths() {
+	local p
+	[ -r "$ROOT$BK/manifest.tsv" ] || return 0
+	for p in "${TOUCHED[@]}"; do
+		if cut -f1 "$ROOT$BK/manifest.tsv" | grep -qxF -- "$p"; then continue; fi
+		if [ "$DRY" = 1 ]; then say "[dry-run] would add $p to the pre-install record"; else record_path "$p"; fi
+	done
 }
 
 # ---------------------------------------------------------------- install
@@ -174,11 +189,7 @@ install_nmbd() {
 	act install -D -m 0755 -- "$BINSRC/nmbd" "$ROOT$BINDIR/nmbd"
 	selinux_step
 	act install -D -m 0644 -- "$PKG_DIR/sysusers.d/nmbd.conf" "$ROOT/etc/sysusers.d/nmbd.conf"
-	if [ "$FAKE" = 1 ]; then
-		act systemd-sysusers --root "$ROOT" "$ROOT/etc/sysusers.d/nmbd.conf"
-	else
-		act systemd-sysusers /etc/sysusers.d/nmbd.conf
-	fi
+	sysusers /etc/sysusers.d/nmbd.conf
 	act install -d -m 0755 -- "$ROOT/etc/nmb"
 	own 0:0 "$ROOT/etc/nmb"
 	act install -d -m 0700 -- "$ROOT/var/lib/nmbd"
@@ -188,6 +199,11 @@ install_nmbd() {
 	write_conf
 	completion_step
 	unit_in "$PKG_DIR/systemd/$UNIT" "$UNIT"
+}
+
+# sysusers FILE: the users of one installed sysusers file.
+sysusers() {
+	if [ "$FAKE" = 1 ]; then act systemd-sysusers --root "$ROOT" "$ROOT$1"; else act systemd-sysusers "$1"; fi
 }
 
 # selinux_step: the targeted policy of Fedora, RHEL and AlmaLinux labels /usr/bin/nmbd as Samba's
@@ -296,7 +312,7 @@ install_kit() {
 
 enable_units() {
 	local u
-	for u in "$UNIT" "$COMP_SERVICE" "$COMP_PATH_UNIT"; do
+	for u in "$UNIT" "$COMP_SERVICE" "$COMP_PATH_UNIT" "${BASE_PLACED[@]}"; do
 		if [ "$FAKE" = 1 ]; then
 			act systemd-analyze verify --root "$ROOT" "$ROOT$UNIT_DIR/$u"
 		else
@@ -304,7 +320,7 @@ enable_units() {
 		fi
 	done
 	act systemctl daemon-reload
-	act systemctl enable "$UNIT" "$COMP_PATH_UNIT"
+	act systemctl enable "$UNIT" "$COMP_PATH_UNIT" "${BASE_ON[@]}"
 }
 
 # ---------------------------------------------------------------- start and post-checks
@@ -315,6 +331,7 @@ start_and_check() {
 		return 0
 	fi
 	trap - ERR
+	start_base
 	remote_login_ok || way_back 'the remote login service is not active or port 22 does not listen'
 	wait_measuring
 	grep -qx 'daemon: ok' "$ROOT$BK/status-first.txt" || warn "nmbd answers but its state is not ok: see $BK/status-first.txt and nmbd --status"
@@ -349,7 +366,12 @@ apply_parts() {
 	for id in "${CHOSEN[@]}"; do
 		if [ "$id" = tailscale ]; then tailscale_program || { PART_FAILS+=("$id"); continue; }; fi
 		helper install "$id" || { PART_FAILS+=("$id"); continue; }
-		if [ -n "$(cat_get "$id" 4)" ] && [ "$START" = 1 ]; then helper enable "$id" || PART_FAILS+=("$id"); fi
+		if [ -z "$(cat_get "$id" 4)" ] || [ "$START" = 0 ]; then continue; fi
+		if [ "$id" = bot ] && [ ! -e "$ROOT$BOT_SECRET" ]; then
+			say "part bot: installed; it starts once its token is set (System > Telegram bot on the web page writes $BOT_SECRET)"
+			continue
+		fi
+		helper enable "$id" || PART_FAILS+=("$id")
 	done
 }
 
@@ -393,6 +415,9 @@ finish() {
 	fi
 	say "backup and way back: $BK, $KIT_DIR/uninstall.sh"
 	say 'web page: port 8080, factory login admin/admin, a new password is asked at the first login'
+	if [ "${#BASE_SKIPPED[@]}" -gt 0 ]; then
+		warn "not in --bin-dir, so not installed: ${BASE_SKIPPED[*]} (build them and run the installer again)"
+	fi
 	if [ "${#PART_FAILS[@]}" -gt 0 ]; then
 		warn "nmbd measures; these parts were not applied: ${PART_FAILS[*]} (System > Components on the web page)"
 		exit 4

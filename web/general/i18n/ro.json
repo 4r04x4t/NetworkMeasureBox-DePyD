@@ -2216,6 +2216,7 @@
   "components.r_backup": "Refuzat: copia de siguranță nu a putut fi făcută.",
   "components.r_not_installed": "Nu este instalat.",
   "components.r_no_service": "Nu are niciun serviciu de comutat.",
+  "components.r_needs_secret": "Botul are nevoie mai întâi de token: setează-l în Sistem > Bot Telegram, apoi pornește-l.",
   "components.r_stale": "Cererea era prea veche și nu a fost executată.",
   "components.r_failed": "Acțiunea a eșuat; vezi jurnalul sistemului.",
   "components.c_iperf3_client": "Client iPerf3",

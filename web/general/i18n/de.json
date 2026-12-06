@@ -2216,6 +2216,7 @@
   "components.r_backup": "Abgelehnt: die Sicherung konnte nicht erstellt werden.",
   "components.r_not_installed": "Es ist nicht installiert.",
   "components.r_no_service": "Es hat keinen Dienst zum Schalten.",
+  "components.r_needs_secret": "Der Bot braucht zuerst sein Token: unter System > Telegram-Bot eintragen, dann einschalten.",
   "components.r_stale": "Die Anfrage war zu alt und wurde nicht ausgeführt.",
   "components.r_failed": "Die Aktion ist fehlgeschlagen; siehe das Systemjournal.",
   "components.c_iperf3_client": "iPerf3-Client",

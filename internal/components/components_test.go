@@ -296,6 +296,29 @@ func TestRefusalsBeforeAnyChange(t *testing.T) {
 	}
 }
 
+// INSTFIX2: the bot without its secret file is refused with needs_secret (its unit would not
+// start), never reported as a failure; with the file it is enabled.
+func TestBotEnableNeedsSecret(t *testing.T) {
+	a, f := newTree(t, "ubuntu")
+	if r, _ := a.Run(want(ActInstall, "bot")); r.Outcome != OutOK {
+		t.Fatalf("install: %+v", r)
+	}
+	f.calls = nil
+	if r, _ := a.Run(want(ActEnable, "bot")); r.Outcome != OutRefused || r.Reason != "needs_secret" {
+		t.Fatalf("enable without secret: %+v", r)
+	}
+	if strings.Contains(strings.Join(f.calls, "\n"), "enable --now") {
+		t.Errorf("enabled without a secret: %v", f.calls)
+	}
+	write(t, a.M.Root, "etc/nmb/bot-secret", "x")
+	if r, _ := a.Run(want(ActEnable, "bot")); r.Outcome != OutOK {
+		t.Fatalf("enable with secret: %+v", r)
+	}
+	if r, _ := a.Run(want(ActDisable, "bot")); r.Outcome != OutOK {
+		t.Fatalf("disable: %+v", r)
+	}
+}
+
 func TestEnableRemoveAndRepeat(t *testing.T) {
 	a, f := newTree(t, "ubuntu")
 	a.Run(want(ActInstall, "adblock"))

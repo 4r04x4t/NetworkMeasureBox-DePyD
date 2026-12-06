@@ -2216,6 +2216,7 @@
   "components.r_backup": "Refusé : la sauvegarde n'a pas pu être faite.",
   "components.r_not_installed": "Il n'est pas installé.",
   "components.r_no_service": "Il n'a pas de service à activer.",
+  "components.r_needs_secret": "Le bot a d'abord besoin de son jeton : saisissez-le dans Système > Bot Telegram, puis activez-le.",
   "components.r_stale": "La demande était trop ancienne et n'a pas été exécutée.",
   "components.r_failed": "L'action a échoué ; voir le journal système.",
   "components.c_iperf3_client": "Client iPerf3",

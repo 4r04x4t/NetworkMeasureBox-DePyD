@@ -2216,6 +2216,7 @@
   "components.r_backup": "Refused: the backup could not be made.",
   "components.r_not_installed": "It is not installed.",
   "components.r_no_service": "It has no service to switch.",
+  "components.r_needs_secret": "The bot needs its token first: set it on System > Telegram bot, then switch it on.",
   "components.r_stale": "The request was too old and was not done.",
   "components.r_failed": "The action failed; see the system journal.",
   "components.c_iperf3_client": "iPerf3 client",

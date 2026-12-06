@@ -29,6 +29,21 @@ CATALOG=$KIT_DIR/components.tsv
 ADDON_SRC=$(dirname -- "$PKG_DIR")/addons
 ADDON_KINDS='theme cli'
 ADDON_NAME='^[a-z][a-z0-9-]{0,31}\.(json|nmbtheme)(\.sig)?$'
+# BASE_ROWS: the services every install carries beside nmbd (package INSTFIX2), placed as the
+# manual steps of packaging/README.md place them. One row each:
+#   id kind binary units(comma) enabled-units(comma or -)
+# kind helper: <lib>/<binary>, request folder /var/lib/nmbd/<id> (nmbd's, 0700).
+# kind program: <bin>/<binary>, sysusers file <binary>.conf, state folders root's 0755.
+# Ookla's units are placed but never enabled: the owner accepts its terms on /speed/engines first.
+BASE_ROWS='sysact helper nmb-sysact-apply nmb-sysact.path,nmb-sysact.service nmb-sysact.path
+botact helper nmb-botact-apply nmb-botact.path,nmb-botact.service nmb-botact.path
+maint helper nmb-maint-apply nmb-maint.path,nmb-maint.service,nmb-maint.timer,nmb-crashscan.service,nmb-crashscan.timer nmb-maint.path,nmb-maint.timer,nmb-crashscan.timer
+update helper nmb-update-apply nmb-update.path,nmb-update.service nmb-update.path
+netd program nmb-netd nmb-netd.service nmb-netd.service
+ookla program nmb-ookla nmb-ookla.service,nmb-ookla-install.service,nmb-ookla-withdraw.service -'
+OOKLA_DIRS=(/var/lib/nmb-ookla /var/lib/nmb-ookla/1.2.0)
+TMPFILES=/etc/tmpfiles.d/nmb-helpers.conf
+BOT_SECRET=/etc/nmb/bot-secret
 
 say() { printf 'nmb-install: %s\n' "$*"; }
 warn() { printf 'nmb-install: WARNING: %s\n' "$*" >&2; }
@@ -47,6 +62,9 @@ paths_init() {
 		BINDIR=/usr/bin LIBDIR=/usr/lib/nmbd
 	fi
 	KIT=$LIBDIR/kit
+	# README's sysusers place; /usr is read-only on ostree, so /etc there.
+	SYSUSERS_DIR=/usr/lib/sysusers.d
+	if [ -e "$ROOT/run/ostree-booted" ]; then SYSUSERS_DIR=/etc/sysusers.d; fi
 	COMPLETION=/usr/share/bash-completion/completions/nmb-cli
 	# Every path the install may create or change. The pre-install state of each is recorded
 	# in the manifest, and the uninstall proves each is back to it.
@@ -66,9 +84,25 @@ paths_init() {
 		"$WANTS_DIR/$COMP_PATH_UNIT"
 		/var/lib/nmbd
 		"$COMP_STATE"
+		"$BINDIR/nmb-netd" "$BINDIR/nmb-ookla"
+		"$SYSUSERS_DIR/nmb-netd.conf" "$SYSUSERS_DIR/nmb-ookla.conf"
+		"$TMPFILES"
+		/var/lib/nmb-sysact /var/lib/nmb-botact /var/lib/nmb-maint /var/lib/nmb-netd /var/lib/nmb-ookla
 		/etc/passwd /etc/group /etc/shadow /etc/gshadow
 		/etc/passwd- /etc/group- /etc/shadow- /etc/gshadow-
 	)
+	local b
+	for b in $(base_units); do TOUCHED+=("$UNIT_DIR/$b"); done
+	for b in $(base_enabled); do TOUCHED+=("$(wants_dir "$b")/$b"); done
+}
+
+# base_units: every unit file of BASE_ROWS, one per line; base_enabled: the enabled ones.
+base_units() { awk '{print $4}' <<<"$BASE_ROWS" | tr ',' '\n'; }
+base_enabled() { awk '$5 != "-" {print $5}' <<<"$BASE_ROWS" | tr ',' '\n'; }
+
+# wants_dir UNIT: where systemctl enable puts the unit's link (its WantedBy target).
+wants_dir() {
+	case "$1" in *.timer) echo /etc/systemd/system/timers.target.wants ;; *) echo "$WANTS_DIR" ;; esac
 }
 
 # act CMD...: run a changing command, or print it in dry-run mode.

@@ -2216,6 +2216,7 @@
   "components.r_backup": "Відхилено: не вдалося створити резервну копію.",
   "components.r_not_installed": "Не встановлено.",
   "components.r_no_service": "Немає служби для перемикання.",
+  "components.r_needs_secret": "Боту спершу потрібен токен: задайте його в Система > Telegram-бот, потім увімкніть.",
   "components.r_stale": "Запит був застарілий і не виконаний.",
   "components.r_failed": "Дія не вдалася; див. системний журнал.",
   "components.c_iperf3_client": "Клієнт iPerf3",
