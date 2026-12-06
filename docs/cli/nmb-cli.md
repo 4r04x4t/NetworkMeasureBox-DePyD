@@ -27,6 +27,13 @@ Commands:
   api PATH             GET one allow-listed /api path as JSON
   run ACTION [K=V]     run one action (root; --yes where asked)
   update [--apply --yes] check for a release, or install it (root)
+  selftest list        the guided scenarios and their preflight (root)
+  selftest plan NAME   dry run of router, pppoe or auto (root)
+  selftest start NAME  run a scenario; restored within 45 min (root)
+  selftest status      the step, its instruction, the results (root)
+  selftest answer A    answer the step: done, failed or skip (root)
+  selftest abort       stop; the settings are put back (root)
+  selftest watchdog    arm and disarm the restore, no change (root)
   terms list           each engine's terms state and link (root)
   terms show ENGINE    the terms of ookla, rtr or ooni (root)
   terms accept ENGINE  show the terms, accept by typing yes (root, terminal)
@@ -49,6 +56,11 @@ Colour: NO_COLOR turns it off; NMB_CLI_COLORS picks an add-on scheme.
 Exit status: 0 done, 1 refused or failed, 2 usage error.
 ```
 <!-- nmb-cli-help-end -->
+
+`selftest` runs the guided scenarios (router, pppoe, auto; brief P-17) inside nmbd, apart from
+the SSH session: the one network change is a timed change of nmb-netd that it restores after
+45 minutes whatever happens; the runner restores it itself at the end, on abort or on an error.
+`plan` and `list` change nothing; `watchdog` arms and disarms the restore with the running values.
 
 ## Description
 

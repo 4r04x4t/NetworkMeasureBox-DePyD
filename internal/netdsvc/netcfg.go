@@ -57,6 +57,9 @@ type NetRequest struct {
 	Op       string            `json:"op"`
 	ChangeID string            `json:"change_id,omitempty"`
 	Values   map[string]string `json:"values,omitempty"`
+	// DeadlineS is the confirm time in seconds (0: the default 300 s); other than 0 only for a
+	// ScenarioPrefix change, between 60 s and ScenarioDeadline.
+	DeadlineS int `json:"deadline_s,omitempty"`
 }
 
 // NetReply answers a verb.
@@ -306,8 +309,9 @@ func sortedKeys(m map[string]string) []string {
 // set applies a change with a timed confirm.
 func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetReply {
 	n := m.net
+	dl, dlOK := netDeadline(r)
 	switch {
-	case !mode.ValidChangeID(r.ChangeID) || len(r.Values) == 0:
+	case !mode.ValidChangeID(r.ChangeID) || len(r.Values) == 0 || !dlOK:
 		return NetReply{Code: mode.CodeInvalid}
 	case n.pending != nil || m.sw.Status(now).Pending != nil:
 		return NetReply{Code: mode.CodePending}
@@ -328,7 +332,7 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 		}
 	}
 	created := n.wall()
-	p := &netPending{ChangeID: r.ChangeID, Previous: prev, Created: created, Deadline: created + int64(mode.DefaultDeadline/time.Second),
+	p := &netPending{ChangeID: r.ChangeID, Previous: prev, Created: created, Deadline: created + int64(dl/time.Second),
 		Mode: m.sw.Active()}
 	n.undoMode = p.Mode
 	if n.store.savePending(p) != nil || n.store.save(next) != nil {
@@ -347,8 +351,8 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 	if err := m.reapply(ctx); err != nil {
 		return m.netUndo(ctx, prev, mode.CodeApplyFailed)
 	}
-	n.pending, n.deadline = p, now.Add(mode.DefaultDeadline)
-	n.logf("netd net: change %s applied; confirm within %d s", r.ChangeID, int64(mode.DefaultDeadline/time.Second))
+	n.pending, n.deadline = p, now.Add(dl)
+	n.logf("netd net: change %s applied; confirm within %d s", r.ChangeID, int64(dl/time.Second))
 	return NetReply{Applied: true, ConfirmBy: p.Deadline}
 }
 
@@ -393,29 +397,6 @@ func (m *ModeCtl) reapply(ctx context.Context) error {
 	return m.ap.Apply(ctx, link.ModeRouter)
 }
 
-func (m *ModeCtl) netConfirm(r NetRequest) NetReply {
-	n := m.net
-	if n.pending == nil || n.pending.ChangeID != r.ChangeID {
-		return NetReply{Code: mode.CodeUnknownChange}
-	}
-	n.pending = nil
-	_ = n.store.savePending(nil)
-	return NetReply{Applied: true}
-}
-
-// netTick reverts a change whose confirm time ran out.
-func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) {
-	n := m.net
-	if n == nil || n.pending == nil || now.Before(n.deadline) {
-		return
-	}
-	n.logf("netd net: change %s not confirmed in time: reverting", n.pending.ChangeID)
-	prev := n.pending.Previous
-	n.undoMode = n.pending.Mode
-	n.pending = nil
-	m.netUndo(ctx, prev, "")
-}
-
 func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) NetReply {
 	if m.net == nil {
 		return NetReply{Code: CodeUnsupported}
@@ -427,6 +408,8 @@ func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) Net
 		return m.netSet(ctx, r, now)
 	case OpNetConfirm:
 		return m.netConfirm(r)
+	case OpNetRevert:
+		return m.netRevert(ctx, r)
 	case OpNetMAC:
 		return m.macView()
 	case OpNetPorts:

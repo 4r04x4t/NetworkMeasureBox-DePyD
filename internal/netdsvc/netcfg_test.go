@@ -174,3 +174,43 @@ func TestPublishCarriesDNS(t *testing.T) {
 		t.Fatalf("%s %v", b, err)
 	}
 }
+
+func TestNetScenarioDeadlineAndRevert(t *testing.T) {
+	m, _ := netBed(t, "")
+	ctx := context.Background()
+	now := nmbclock.New(nil, nil).Mono()
+	v := map[string]string{"dhcp_lease_time": "24h"}
+	for _, r := range []NetRequest{
+		{ChangeID: "c1", DeadlineS: 2700},         // a long confirm time only for the self test
+		{ChangeID: "selftest-1", DeadlineS: 2701}, // over 45 min
+		{ChangeID: "selftest-1", DeadlineS: 59},   // under the minimum
+	} {
+		r.Op, r.Values = OpNetSet, v
+		if a := m.netCall(ctx, r, now); a.Applied || a.Code != mode.CodeInvalid {
+			t.Fatalf("%+v: %+v", r, a)
+		}
+	}
+	a := m.netCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "selftest-2", DeadlineS: 2700, Values: v}, now)
+	if !a.Applied || a.ConfirmBy != 1000+2700 {
+		t.Fatalf("%+v", a)
+	}
+	m.netTick(ctx, now.Add(44*time.Minute))
+	if m.net.pending == nil {
+		t.Fatal("reverted before 45 min")
+	}
+	if a := m.netCall(ctx, NetRequest{Op: OpNetRevert, ChangeID: "other"}, now); a.Code != mode.CodeUnknownChange {
+		t.Fatalf("%+v", a)
+	}
+	if a := m.netCall(ctx, NetRequest{Op: OpNetRevert, ChangeID: "selftest-2"}, now); !a.Applied {
+		t.Fatalf("%+v", a)
+	}
+	if g := m.netCall(ctx, NetRequest{Op: OpNetGet}, now); g.Values["dhcp_lease_time"] != "" || g.Pending != "" {
+		t.Fatalf("not reverted: %+v", g)
+	}
+	// the 45-minute watchdog itself
+	m.netCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "selftest-3", DeadlineS: 2700, Values: v}, now)
+	m.netTick(ctx, now.Add(2701*time.Second))
+	if g := m.netCall(ctx, NetRequest{Op: OpNetGet}, now); g.Values["dhcp_lease_time"] != "" || g.Pending != "" {
+		t.Fatalf("watchdog did not restore: %+v", g)
+	}
+}

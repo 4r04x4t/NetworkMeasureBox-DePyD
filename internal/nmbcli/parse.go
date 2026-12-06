@@ -47,6 +47,14 @@ func commands() []command {
 		{name: "run", minArg: 1, maxArg: 2, write: true, route: routeRoot, flags: "yes",
 			help: "run ACTION [K=V]     run one action (root; --yes where asked)"},
 		{name: "update", route: routeRoot, flags: "apply yes", help: "update [--apply --yes] check for a release, or install it (root)"},
+		{name: "selftest list", route: routeRoot, help: "selftest list        the guided scenarios and their preflight (root)"},
+		{name: "selftest plan", minArg: 1, maxArg: 1, route: routeRoot, help: "selftest plan NAME   dry run of router, pppoe or auto (root)"},
+		{name: "selftest start", minArg: 1, maxArg: 1, write: true, route: routeRoot,
+			help: "selftest start NAME  run a scenario; restored within 45 min (root)"},
+		{name: "selftest status", route: routeRoot, help: "selftest status      the step, its instruction, the results (root)"},
+		{name: "selftest answer", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "selftest answer A    answer the step: done, failed or skip (root)"},
+		{name: "selftest abort", write: true, route: routeRoot, help: "selftest abort       stop; the settings are put back (root)"},
+		{name: "selftest watchdog", write: true, route: routeRoot, help: "selftest watchdog    arm and disarm the restore, no change (root)"},
 		{name: "terms list", write: true, route: routeRoot, help: "terms list           each engine's terms state and link (root)"},
 		{name: "terms show", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "terms show ENGINE    the terms of ookla, rtr or ooni (root)"},
 		{name: "terms accept", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "terms accept ENGINE  show the terms, accept by typing yes (root, terminal)"},
@@ -252,6 +260,14 @@ func checkArgs(c call) error {
 		}
 	case "run":
 		return checkRun(c)
+	case "selftest plan", "selftest start":
+		if !slices.Contains([]string{"router", "pppoe", "auto"}, c.arg) {
+			return fmt.Errorf("%s: unknown scenario %q (one of: router, pppoe, auto)", c.name, c.arg)
+		}
+	case "selftest answer":
+		if !slices.Contains([]string{"done", "failed", "skip"}, c.arg) {
+			return fmt.Errorf("%s: answer done, failed or skip", c.name)
+		}
 	case "terms show", "terms accept", "terms withdraw":
 		if !slices.Contains(termsEngines(), c.arg) {
 			return fmt.Errorf("%s: unknown engine %q (one of: %s)", c.name, c.arg, strings.Join(termsEngines(), ", "))

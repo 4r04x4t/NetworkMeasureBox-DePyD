@@ -13,10 +13,13 @@ _nmb_cli() {
 		return 0
 	fi
 	case "$prev" in
-	nmb-cli | --json | --web) w="status speed latest outages config report llm logs show api run update terms donate menu version help --json --web --help" ;;
+	nmb-cli | --json | --web) w="status speed latest outages config report llm logs show api run update selftest terms donate menu version help --json --web --help" ;;
 	speed) w="run cancel results" ;;
 	config) w="list get set" ;;
 	terms) w="list show accept withdraw" ;;
+	selftest) w="list plan start status answer abort watchdog" ;;
+	plan | start) w="router pppoe auto" ;;
+	answer) w="done failed skip" ;;
 	latest) w="ookla cloudflare fastcom librespeed rtr iperf3 --json" ;;
 	show) w="home speed outages events settings network components box update logs iperf" ;;
 	api) w="/api/status /api/speed/results /api/outages /api/events /api/config /api/network/settings /api/system/components /api/box/info /api/update /api/dev/logs /api/iperf/servers /api/dev/log-levels /api/config/keys /api/system/updates /api/report/dossier" ;;

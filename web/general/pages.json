@@ -248,6 +248,15 @@
       ]
     },
     {
+      "id": "selftest",
+      "path": "/maintenance/selftest",
+      "title_key": "page.selftest.title",
+      "label_key": "page.selftest.title",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "components",
       "shell_texts": true,
       "path": "/system/components",

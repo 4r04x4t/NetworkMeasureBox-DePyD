@@ -42,6 +42,7 @@ type Address struct {
 type Service struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
+	Last  string `json:"last,omitempty"` // how the last attempt ended when it did not end well (update)
 }
 
 // Disk is the data folder's file system and the folder's own size (null: not known).

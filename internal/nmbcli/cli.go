@@ -52,6 +52,8 @@ type Socket struct {
 	Update func(apply bool, stdout, stderr io.Writer) int
 	// Terms is nmb-cli terms: list, show, accept or withdraw one engine's terms (root).
 	Terms func(op, engine string, stdin io.Reader, stdout, stderr io.Writer) int
+	// Selftest is nmb-cli selftest OP [ARG]: the guided scenarios (root).
+	Selftest func(op, arg string, stdout, stderr io.Writer) int
 	// LLM is a fresh summary for AI made by nmbd (verb diag.llm, as the bot's /llm): the text.
 	LLM func() ([]byte, error)
 }
@@ -152,6 +154,12 @@ func viaSocket(d Deps, c call) int {
 		return s.Config(ConfigSet, c.arg, o, e)
 	case "update":
 		return s.Update(c.opt.apply, o, e)
+	case "selftest list", "selftest plan", "selftest start", "selftest status", "selftest answer", "selftest abort", "selftest watchdog":
+		if s.Selftest == nil {
+			_, _ = fmt.Fprintln(e, "nmb-cli: selftest: not in this build")
+			return ExitFailure
+		}
+		return s.Selftest(strings.TrimPrefix(c.name, "selftest "), c.arg, o, e)
 	case "terms list", "terms show", "terms withdraw":
 		return s.Terms(strings.TrimPrefix(c.name, "terms "), c.arg, d.Stdin, o, e)
 	case "terms accept":
