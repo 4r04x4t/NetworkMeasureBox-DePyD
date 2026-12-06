@@ -1,3 +1,5 @@
+//go:build !router
+
 // Package selftest is the guided self test's web area (GAPS6 item 4, brief P-17), owner only:
 // GET /api/selftest gives every scenario's dry run and the run's state; POST /api/selftest/start
 // starts one after the password is checked again (it changes the network mode); /answer is the
