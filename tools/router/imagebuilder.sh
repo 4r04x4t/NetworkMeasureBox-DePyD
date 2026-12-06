@@ -30,6 +30,10 @@
 #   --no-login-test   skip the login test, which is on by default (key-login-test.sh says what it
 #                     proves): the images then carry no proof that their dropbear takes the key;
 #                     the set's file LOGIN-TEST says "skipped", and a WARNING is the run's last line
+#   --mirror URL      fetch the feed lists and packages from URL (https://, host and path only)
+#                     instead of https://downloads.openwrt.org, e.g. https://archive.openwrt.org
+#                     when the main server answers 503; the lists' signatures (keys of the
+#                     archive) and the lock are checked as always, so a mirror cannot change them
 #   --update-lock     write a new image-packages.lock into --out (which must be empty) instead of
 #                     an image set, for review (imagebuilder-lock.sh); never done by a normal run
 # Environment: NMB_IPKTOOL (ipktool binary; default: built from this tree into the staging folder).
@@ -91,7 +95,7 @@ ADD=(
 	kmod-usb-net-rndis kmod-usb-net-cdc-ether kmod-usb-net-cdc-ncm
 	# HTTPS for nmbd's outside services through /usr/libexec/nmb-fetch (RTHTTPS): uclient-fetch
 	# with mbedTLS (188 KB squashfs against wolfSSL's 405 KB); nmbd itself links no TLS
-	uclient-fetch libustream-mbedtls
+	uclient-fetch libustream-mbedtls20201210
 	# WireGuard (RTHTTPS step 4): the kernel module and wg, about 100 KB of ipk with its deps
 	kmod-wireguard wireguard-tools
 )
@@ -118,7 +122,7 @@ die() {
 	printf 'imagebuilder: %s\n' "$1" >&2
 	exit "${2:-1}"
 }
-usage() { die "usage: imagebuilder.sh IB_DIR IPK_DIR --pub KEY --ib-archive FILE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline] [--login-identity FILE] [--no-login-test] [--update-lock]" 2; }
+usage() { die "usage: imagebuilder.sh IB_DIR IPK_DIR --pub KEY --ib-archive FILE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline] [--login-identity FILE] [--no-login-test] [--update-lock] [--mirror URL]" 2; }
 
 # inside DIR PARENT: true when DIR is PARENT or lies below it (both resolved).
 inside() {
@@ -144,10 +148,10 @@ parse_args() {
 	ib=$1 ipkdir=$2
 	shift 2
 	pub='' archive='' ibsum='' out='' sshkey="$HOME/.ssh/id_ed25519.pub" offline=0
-	login_test=1 login_identity='' update_lock=0
+	login_test=1 login_identity='' update_lock=0 mirror=''
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
-		--pub | --ib-archive | --ib-sha256 | --out | --ssh-key | --login-identity)
+		--pub | --ib-archive | --ib-sha256 | --out | --ssh-key | --login-identity | --mirror)
 			if [ "$#" -lt 2 ] || [ -z "$2" ]; then usage; fi
 			case "$1" in
 			--pub) pub=$2 ;;
@@ -156,6 +160,7 @@ parse_args() {
 			--out) out=$2 ;;
 			--ssh-key) sshkey=$2 ;;
 			--login-identity) login_identity=$2 ;;
+			--mirror) mirror=$2 ;;
 			esac
 			shift 2
 			;;
@@ -168,6 +173,7 @@ parse_args() {
 	if [ -z "$pub" ] || [ -z "$archive" ] || [ -z "$out" ]; then usage; fi
 	[ -z "$login_identity" ] || [ "$login_test" -eq 1 ] || die '--login-identity and --no-login-test exclude each other' 2
 	[ -z "$login_identity" ] || [ -f "$login_identity" ] || die '--login-identity is not a file' 2
+	[ -z "$mirror" ] || [[ "$mirror" =~ ^https://[a-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || die '--mirror must be https://HOST[/PATH]' 2
 	[[ "$ibsum" =~ ^[0-9a-f]{64}$ ]] || die '--ib-sha256 must be 64 lower-case hex digits' 2
 	[ -d "$ib" ] || die "$ib is not a folder" 2
 	[ "${NMB_IB_PROFILE:-minimal}" = minimal ] || die 'the recipe builds the minimal NMB image only (NMB_IB_PROFILE)' 2
@@ -222,6 +228,9 @@ unpack_ib() {
 	copy=${tops[0]}
 	[ ! -d "$copy/keys" ] || find "$copy/keys" -maxdepth 1 -type f -exec cp -t "$stage/keys" -- {} +
 	lock_local
+	if [ -n "$mirror" ]; then
+		sed -i "s#https://downloads.openwrt.org#${mirror%/}#" "$copy/repositories.conf" || die 'repositories.conf not rewritten'
+	fi
 	mkdir -p -- "$copy/packages" "$copy/dl"
 	find "$copy/packages" "$copy/dl" -mindepth 1 -delete
 	cp -- "$ipk" "$copy/packages/"

@@ -45,7 +45,8 @@
 #                   it) loaded with the PC's nft into a private network namespace: what each of the
 #                   four sides lets in must be the matrix of fw-netns.want
 #   router:fetch    fetch-selftest.sh: the HTTPS broker nmb-fetch (allow list, fixed argv, size and
-#                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS)
+#                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS); and
+#                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys) with the rootfs's uci
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
 #                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
 #                   prints it and the PC's nft enforces it (uplink-selftest.sh; --rootfs)
@@ -453,7 +454,7 @@ step_hotplug() {
 }
 
 step_fetch() {
-	"$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs"
+	"$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs"
 }
 
 step_nmbd_fw() {

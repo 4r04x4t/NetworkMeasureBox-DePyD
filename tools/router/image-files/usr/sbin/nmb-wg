@@ -1,0 +1,231 @@
+#!/bin/sh
+# nmb-wg: the WireGuard server of the NMB image (package RTHTTPS-2), in the shape of the general
+# build's internal/wg (the [wireguard] keys: enabled, port, subnet, subnet_ipv6, dns,
+# public_endpoint). Run by root over ssh. The settings are /etc/nmb/wireguard (key=value lines,
+# root 0600); the keys are made on the router with wg genkey and live only in /etc/nmb/wg (root
+# 0700, files 0600). The private key is never in /etc/config, an argument, the environment or a log:
+# /etc/init.d/nmb-wg hands it to the kernel with "wg set ... private-key FILE".
+#   nmb-wg apply          check the settings, make the server key once, write uci network
+#                         (interface nmbwg, device nmbwg0, static) and firewall (zone nmbwg, the
+#                         UDP port on wan), commit, restart nmb-wg, network reload, fw4 reload
+#   nmb-wg peer-add NAME  a client key made here, its config printed once to standard output and
+#                         never kept (owner 2026-12-03); the peer's public key and address kept
+#   nmb-wg peer-del NAME  removes a peer
+#   nmb-wg status         one line of fixed words and numbers; also /tmp/nmb/wg.state for nmbd
+# Exit 0 done, 1 refused or failed, 2 usage.
+# shellcheck shell=sh disable=SC2015 # "check && ok || refuse"
+set -u
+umask 077
+readonly CONF="${NMB_WG_CONF:-/etc/nmb/wireguard}"
+readonly DIR="${NMB_WG_DIR:-/etc/nmb/wg}"
+readonly STATE="${NMB_WG_STATE:-/tmp/nmb/wg.state}"
+readonly UCI="${NMB_WG_UCI:-uci}"
+readonly WG="${NMB_WG_BIN:-wg}"
+readonly DEV=nmbwg0
+readonly MAXPEERS=32
+
+refuse() { echo "nmb-wg: $1" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || [ -n "${NMB_WG_TEST:-}" ] || refuse 'run as root'
+
+# read_conf: the six keys with the general build's defaults (internal/wg/svc Defaults)
+read_conf() {
+	enabled=0 port=51820 subnet=10.8.0.1/24 subnet6='' dns=1.1.1.1 endpoint=''
+	[ -f "$CONF" ] || return 0
+	[ ! -L "$CONF" ] || refuse 'settings file is a link'
+	while IFS='=' read -r k v; do
+		case "$k" in
+		'' | '#'*) ;;
+		enabled) enabled=$v ;;
+		port) port=$v ;;
+		subnet) subnet=$v ;;
+		subnet_ipv6) subnet6=$v ;;
+		dns) dns=$v ;;
+		public_endpoint) endpoint=$v ;;
+		*) refuse 'unknown key in the settings' ;;
+		esac
+	done <"$CONF"
+	check_conf
+}
+
+# check_conf: the rules of internal/wg/svc Check that a shell can test: port 1-65535, a private
+# IPv4 host address of a /16-/30, a ULA /48-/120, up to 4 DNS addresses, a host[:port] endpoint
+check_conf() {
+	case "$enabled" in 0 | 1 | true | false) ;; *) refuse 'enabled must be 0 or 1' ;; esac
+	case "$port" in '' | *[!0-9]* | 0*) refuse 'port' ;; esac
+	[ "$port" -le 65535 ] || refuse 'port'
+	ip4=${subnet%/*} bits=${subnet#*/}
+	case "$bits" in '' | *[!0-9]*) refuse 'subnet' ;; esac
+	[ "$bits" -ge 16 ] && [ "$bits" -le 30 ] || refuse 'subnet'
+	case "$ip4" in
+	10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) ;;
+	*) refuse 'subnet must be private IPv4' ;;
+	esac
+	octets "$ip4" || refuse 'subnet'
+	if [ -n "$subnet6" ]; then
+		b6=${subnet6#*/}
+		case "$subnet6" in f[cd][0-9a-f][0-9a-f]:*/*) ;; *) refuse 'subnet_ipv6 must be ULA' ;; esac
+		case "$b6" in '' | *[!0-9]*) refuse 'subnet_ipv6' ;; esac
+		[ "$b6" -ge 48 ] && [ "$b6" -le 120 ] || refuse 'subnet_ipv6'
+		case "${subnet6%/*}" in *[!0-9a-f:]*) refuse 'subnet_ipv6' ;; esac
+	fi
+	n=0
+	for a in $(echo "$dns" | tr ',' ' '); do
+		n=$((n + 1))
+		case "$a" in *[!0-9a-f.:]* | '') refuse 'dns' ;; esac
+	done
+	[ "$n" -le 4 ] || refuse 'dns: at most 4'
+	case "$endpoint" in *[!A-Za-z0-9.:-]*) refuse 'public_endpoint' ;; esac
+}
+
+# octets A.B.C.D: four numbers 0-255
+octets() {
+	o=$1 i=0
+	while [ $i -lt 4 ]; do
+		x=${o%%.*}
+		case "$x" in '' | *[!0-9]*) return 1 ;; esac
+		[ "${#x}" -le 3 ] && [ "$x" -le 255 ] || return 1
+		i=$((i + 1))
+		[ $i -eq 4 ] || { [ "$o" != "$x" ] || return 1; o=${o#*.}; }
+	done
+	[ "$o" = "$x" ]
+}
+
+# keydir: /etc/nmb/wg root 0700, never a link; the server key made once (0600)
+keydir() {
+	[ ! -L "$DIR" ] || refuse 'key folder is a link'
+	[ -d "$DIR" ] || mkdir -m 0700 -- "$DIR" || refuse 'cannot make the key folder'
+	chmod 0700 -- "$DIR"
+	if [ ! -s "$DIR/server.key" ]; then
+		"$WG" genkey >"$DIR/server.key.tmp" && mv -f -- "$DIR/server.key.tmp" "$DIR/server.key" || refuse 'key not made'
+	fi
+	chmod 0600 -- "$DIR/server.key"
+	[ -f "$DIR/peers.conf" ] || : >"$DIR/peers.conf"
+	chmod 0600 -- "$DIR/peers.conf"
+}
+
+on() { [ "$enabled" = 1 ] || [ "$enabled" = true ]; }
+
+# uci_batch: the network interface and the firewall zone, one batch each, then commit
+uci_batch() {
+	for s in network.nmbwg firewall.nmbwg firewall.nmbwg_in; do
+		"$UCI" -q delete "$s"
+	done
+	if on; then
+		{
+			echo "set network.nmbwg=interface"
+			echo "set network.nmbwg.proto=static"
+			echo "set network.nmbwg.device=$DEV"
+			echo "set network.nmbwg.ipaddr=$subnet"
+			[ -z "$subnet6" ] || echo "set network.nmbwg.ip6addr=$subnet6"
+			echo "set firewall.nmbwg=zone"
+			echo "set firewall.nmbwg.name=nmbwg"
+			echo "set firewall.nmbwg.input=ACCEPT"
+			echo "set firewall.nmbwg.output=ACCEPT"
+			echo "set firewall.nmbwg.forward=REJECT"
+			echo "set firewall.nmbwg.network=nmbwg"
+			echo "set firewall.nmbwg_in=rule"
+			echo "set firewall.nmbwg_in.name=NMB-WireGuard"
+			echo "set firewall.nmbwg_in.src=wan"
+			echo "set firewall.nmbwg_in.proto=udp"
+			echo "set firewall.nmbwg_in.dest_port=$port"
+			echo "set firewall.nmbwg_in.target=ACCEPT"
+		} | "$UCI" batch >/dev/null || refuse 'uci batch failed'
+	fi
+	"$UCI" commit network && "$UCI" commit firewall || refuse 'uci commit failed'
+}
+
+apply() {
+	read_conf
+	keydir
+	printf 'port=%s\nenabled=%s\n' "$port" "$enabled" >"$DIR/runtime"
+	uci_batch
+	[ -n "${NMB_WG_TEST:-}" ] && return 0
+	if on; then
+		/etc/init.d/nmb-wg enable && /etc/init.d/nmb-wg restart
+	else
+		/etc/init.d/nmb-wg stop
+		/etc/init.d/nmb-wg disable
+	fi
+	/etc/init.d/network reload && fw4 -q reload
+	status
+}
+
+# name_ok NAME: 1-32 of [A-Za-z0-9_-]
+name_ok() {
+	case "$1" in '' | *[!A-Za-z0-9_-]*) return 1 ;; esac
+	[ "${#1}" -le 32 ]
+}
+
+# next_ip: the first host of the subnet's /24 above .1 that no peer holds (.2-.254)
+next_ip() {
+	base=${ip4%.*} h=2
+	while [ $h -le 254 ]; do
+		grep -q "^AllowedIPs = $base.$h/32\$" "$DIR/peers.conf" || { echo "$base.$h"; return 0; }
+		h=$((h + 1))
+	done
+	return 1
+}
+
+peer_add() {
+	name_ok "$1" || refuse 'peer name: 1-32 of A-Z a-z 0-9 _ -'
+	read_conf
+	on || refuse 'WireGuard is off (enabled=0)'
+	keydir
+	! grep -qx "# peer $1" "$DIR/peers.conf" || refuse 'peer exists'
+	[ "$(grep -c '^# peer ' "$DIR/peers.conf")" -lt "$MAXPEERS" ] || refuse 'too many peers'
+	addr=$(next_ip) || refuse 'no free address'
+	# the client key lives in a shell variable and a pipe only, then is printed once
+	cpriv=$("$WG" genkey) || refuse 'key not made'
+	cpub=$(printf '%s\n' "$cpriv" | "$WG" pubkey) || refuse 'key not made'
+	spub=$("$WG" pubkey <"$DIR/server.key") || refuse 'server key unreadable'
+	printf '# peer %s\n[Peer]\nPublicKey = %s\nAllowedIPs = %s/32\n' "$1" "$cpub" "$addr" >>"$DIR/peers.conf"
+	[ -n "${NMB_WG_TEST:-}" ] || "$WG" set "$DEV" peer "$cpub" allowed-ips "$addr/32" 2>/dev/null
+	ep=${endpoint:-ROUTER_PUBLIC_ADDRESS}
+	case "$ep" in *:*) ;; *) ep=$ep:$port ;; esac
+	printf '[Interface]\nPrivateKey = %s\nAddress = %s/32\nDNS = %s\n\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\nEndpoint = %s\n' \
+		"$cpriv" "$addr" "$dns" "$spub" "${subnet%.*}.0/$bits" "$ep"
+	cpriv=''
+}
+
+peer_del() {
+	name_ok "$1" || refuse 'peer name'
+	keydir
+	grep -qx "# peer $1" "$DIR/peers.conf" || refuse 'no such peer'
+	key=$(awk -v n="# peer $1" '$0 == n { f = 1; next } f && /^PublicKey = / { print $3; exit }' "$DIR/peers.conf")
+	awk -v n="# peer $1" '$0 == n { skip = 3; next } skip > 0 { skip--; next } { print }' "$DIR/peers.conf" >"$DIR/peers.tmp" &&
+		mv -f -- "$DIR/peers.tmp" "$DIR/peers.conf" || refuse 'peer not removed'
+	[ -n "${NMB_WG_TEST:-}" ] || [ -z "$key" ] || "$WG" set "$DEV" peer "$key" remove 2>/dev/null
+	echo removed
+}
+
+# status: on|off|broken, port, peers, peers with a handshake in the last 3 minutes
+status() {
+	read_conf
+	peers=0 recent=0 st=off
+	[ -f "$DIR/peers.conf" ] && peers=$(grep -c '^# peer ' "$DIR/peers.conf")
+	if on; then
+		st=broken
+		if hs=$("$WG" show "$DEV" latest-handshakes 2>/dev/null); then
+			st=on
+			now=$(date +%s)
+			recent=$(echo "$hs" | awk -v now="$now" '$2 > 0 && now - $2 < 180 { n++ } END { print n + 0 }')
+		fi
+	fi
+	line="state=$st port=$port peers=$peers recent=$recent"
+	if [ -d "${STATE%/*}" ]; then
+		printf '%s\n' "$line" >"$STATE.tmp" && chmod 0644 "$STATE.tmp" && mv -f -- "$STATE.tmp" "$STATE"
+	fi
+	echo "$line"
+}
+
+case "${1:-}" in
+apply) apply ;;
+peer-add) [ $# -eq 2 ] || exit 2; peer_add "$2" ;;
+peer-del) [ $# -eq 2 ] || exit 2; peer_del "$2" ;;
+status) status ;;
+*)
+	echo 'usage: nmb-wg apply | peer-add NAME | peer-del NAME | status' >&2
+	exit 2
+	;;
+esac

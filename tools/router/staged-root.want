@@ -2,6 +2,8 @@ etc d
 etc/banner f
 etc/banner.failsafe f
 etc/banner.ssh f
+etc/capabilities d
+etc/capabilities/nmb-fetch.json f
 etc/config d
 etc/config/dropbear f
 etc/dropbear d
@@ -16,11 +18,10 @@ etc/hotplug.d/iface/60-nmb-wan-admin f
 etc/hotplug.d/net d
 etc/hotplug.d/net/50-nmb-mob f
 etc/init.d d
-etc/capabilities d
-etc/capabilities/nmb-fetch.json f
 etc/init.d/nmb-fetch f
 etc/init.d/nmb-guard f
 etc/init.d/nmb-ramdata f
+etc/init.d/nmb-wg f
 etc/nmb d
 etc/nmb/ca.pem f
 etc/nmb/fetch-hosts f
@@ -44,4 +45,5 @@ usr/libexec/nmb-ssh-guard f
 usr/libexec/nmb-wifi-state f
 usr/sbin d
 usr/sbin/nmb-guest-probe f
+usr/sbin/nmb-wg f
 usr/sbin/nmb-wifi f

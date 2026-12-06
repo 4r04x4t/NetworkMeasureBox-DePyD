@@ -16,7 +16,7 @@ kmod-usb-net-rndis	add	USB tethering: Android phones, LTE sticks in network mode
 kmod-usb-net-cdc-ether	add	USB tethering: CDC-ECM devices; needed by rndis
 kmod-usb-net-cdc-ncm	add	USB tethering: newer phones and sticks over NCM
 uclient-fetch	add	HTTPS for outside services; nmbd links no TLS (RTHTTPS)
-libustream-mbedtls	add	the TLS library of uclient-fetch, smaller than wolfSSL (RTHTTPS)
+libustream-mbedtls20201210	add	the TLS library of uclient-fetch, smaller than wolfSSL (RTHTTPS; the 22.03.7 package name carries its ABI version)
 kmod-wireguard	add	WireGuard tunnel (RTHTTPS)
 wireguard-tools	add	wg, key generation and status (RTHTTPS)
 procd-seccomp	remove	nmbd installs its own seccomp filter (B2)
