@@ -242,11 +242,34 @@ nmb_run_step() {
 	log="$NMB_OUT/${name//[^A-Za-z0-9._-]/_}.log"
 	start=$SECONDS
 	set +e
+	# every step in its own process group (job control on for the start only), ended whole after
+	# NMB_STEP_TIMEOUT seconds: a hung step (a stuck qemu-user program, a stub waiting on a pipe)
+	# fails with rc 124 instead of blocking the gate
+	local pid wd limit=${NMB_STEP_TIMEOUT:-2700}
+	set -m
 	(
 		set -euo pipefail
 		"$@"
-	) >"$log" 2>&1
+	) >"$log" 2>&1 </dev/null &
+	pid=$!
+	set +m
+	(
+		sleep "$limit" || exit 0
+		echo "step timed out after ${limit}s" >>"$log"
+		: >"$log.timeout"
+		kill -TERM -- "-$pid" 2>/dev/null
+		sleep 10
+		kill -KILL -- "-$pid" 2>/dev/null
+	) >/dev/null 2>&1 &
+	wd=$!
+	wait "$pid"
 	rc=$?
+	kill "$wd" 2>/dev/null
+	wait "$wd" 2>/dev/null
+	if [ -e "$log.timeout" ]; then
+		rm -f -- "$log.timeout"
+		rc=124
+	fi
 	set -e
 	printf '%s\t%s\t%s\t%s\n' "$name" "$where" "$rc" "$((SECONDS - start))" >>"$NMB_OUT/summary.tsv"
 	NMB_STEPS_RUN=$((NMB_STEPS_RUN + 1))
