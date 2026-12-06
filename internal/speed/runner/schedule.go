@@ -377,7 +377,7 @@ func (r *Runner) execute(j *job, read *speedconf.Settings) {
 		return
 	}
 	servers, plan := serversOf(conf.Iperf), planOf(conf.Iperf)
-	if len(servers) == 0 {
+	if len(servers) == 0 && !r.extraFor(j) {
 		r.noRow(j, reasonNotConfigured, "")
 		r.finish(j, outcomeSkipped, reasonNotConfigured)
 		return
@@ -401,6 +401,7 @@ func (r *Runner) execute(j *job, read *speedconf.Settings) {
 			break
 		}
 	}
+	r.runExtra(j, conf)
 	r.finish(j, "", "")
 }
 

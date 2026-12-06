@@ -73,12 +73,12 @@ set -euo pipefail
 # Measuring packages M-01 (ICMP probe), SPD-1 (speed foundation), M-09a (iPerf3) and M-04a (runner)
 # re-set it: measured 2026-11-24 on int/2 26e44df, go1.27.4: 5,046,463 B stripped, 1,239,820 B
 # xz -9e. Budget: that plus 10 %, rounded up to 64 KiB (5,570,560).
-# M-02a re-set the xz budget: measured 2026-11-26 (c057a88): 5,111,999 B stripped, 1,265,176 B
-# xz -9e; budget: plus about 5 %, rounded up to 64 KiB. An early warning; the hard limit is the
-# image size rule above (about 1 MB of room; the TLS engines need the owner's decision first).
-# RTIMG (2026-12-05, int/5 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
+# M-02a re-set the xz budget (2026-11-26, plus about 5 %); an early warning, the hard limit is the image
+# size rule above. RTIMG (2026-12-05, int/5 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
 readonly BUDGET_STRIPPED=6029312
-readonly BUDGET_XZ=1507328
+# RTPARITY (2026-12-06, LibreSpeed over HTTP, netx's UDP name stub): 1,508,604 B xz -9e after the
+# savings (no list fetch or cache on the router); 1,507,328 left no room: plus 4 %, up to 64 KiB.
+readonly BUDGET_XZ=1572864
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's
 # group_add, user_add and group_add_user wrote them: nmb is a member of its group).

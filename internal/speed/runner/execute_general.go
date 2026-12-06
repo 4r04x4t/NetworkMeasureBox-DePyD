@@ -15,9 +15,6 @@ import (
 	"nmb/internal/speed/sched"
 )
 
-// reasonEngineConfig is the skip reason of an engine whose settings refused it (R14).
-const reasonEngineConfig speed.Reason = "engine_config"
-
 // executeSet runs a job of the engine set that holds the lock (D5, R4, R5, S2): its plan with
 // the settings of now (the schedule's: those its evaluation read), each engine in run order. A
 // stop ends the job (the engine in flight with an aborted row); an engine error, an engine the
@@ -211,22 +208,6 @@ func (r *Runner) runHTTP(j *job, m EngineMaker, conf speedconf.Settings) bool {
 		return false
 	}
 	return r.runHTTPEngine(j, e, t, family, deadline, v)
-}
-
-// defaultLink is the link of the default route, IPv4 first, with its facts.
-func (r *Runner) defaultLink() (target, int, bool) {
-	for _, family := range []int{4, 6} {
-		link, err := r.routeOf(family)
-		if err != nil {
-			continue
-		}
-		facts, err := r.o.Links.Facts(link)
-		if err != nil {
-			return target{}, 0, false
-		}
-		return target{link: link, facts: facts}, family, true
-	}
-	return target{}, 0, false
 }
 
 // configReasoner is a Make error that names why the engine may not start (ookla's terms or

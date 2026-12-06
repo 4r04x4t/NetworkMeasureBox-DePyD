@@ -1,0 +1,48 @@
+//go:build router
+
+package main
+
+import (
+	"context"
+	"net/netip"
+	"time"
+
+	"nmb/internal/config/speedconf"
+	"nmb/internal/netx"
+	"nmb/internal/speed"
+	"nmb/internal/speed/librespeed"
+	"nmb/internal/speed/runner"
+	"nmb/internal/statefile/kernrand"
+)
+
+// resolveDirect looks a server's name up with netx's own stub over UDP, at the name servers of
+// resolv.conf (package RTPARITY: Go's resolver does not fit the router).
+func resolveDirect(ctx context.Context, host string) ([]netip.Addr, error) {
+	servers, err := netx.Nameservers(netx.SystemSources())
+	if err != nil {
+		return nil, err
+	}
+	return netx.LookupDirect(ctx, servers, host, kernrand.Read)
+}
+
+// libreSpeed is M-17's engine on the router (package RTPARITY): plain HTTP only, to the bundled
+// servers that answered over HTTP and to the owner's own servers; the public list is HTTPS and
+// is not fetched. A person's job runs it after the iPerf3 servers.
+func libreSpeed(version string) *runner.EngineMaker {
+	conf := func(st speedconf.Settings) librespeed.Config {
+		c := librespeed.FromSettings(st.Speedtest.LibreSpeed)
+		c.AllowHTTP, c.ListURL = true, ""
+		return c
+	}
+	return &runner.EngineMaker{
+		Code:    librespeed.Code,
+		Version: librespeed.EngineVersion,
+		Make: func(st speedconf.Settings) (speed.Engine, error) {
+			return librespeed.New(librespeed.Deps{Random: kernrand.Read, Version: version}, conf(st))
+		},
+		Bounds: func(st speedconf.Settings) (time.Duration, uint64) {
+			c := conf(st)
+			return librespeed.RunBound(c), librespeed.Overshoot(c)
+		},
+	}
+}

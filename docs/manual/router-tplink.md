@@ -61,7 +61,7 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 | Engine | On the router | Why |
 | :--- | :--- | :--- |
 | iPerf3 | yes | plain TCP to the iPerf3 servers in the settings |
-| LibreSpeed | being added (plain HTTP servers only) | the router's `nmbd` has no HTTPS |
+| LibreSpeed | yes, when a person starts a test (web page or `nmbd --speedtest`), after the iPerf3 servers; not in the schedule | plain HTTP only: the 8 bundled servers that answer over HTTP (Clouvider London, Frankfurt, Amsterdam, Atlanta, Los Angeles; CESNET and Turris Prague; SOX Belgrade; probed 2026-12-06) or the owner's own servers in the settings (`librespeed_servers`); the public list is HTTPS and is not fetched |
 | Cloudflare | only if it fits, through OpenWrt's own HTTPS tool, marked lower precision | needs HTTPS |
 | fast.com (Netflix) | only if it fits, as Cloudflare | needs HTTPS |
 | RTR (netztest.at) | no | needs HTTPS |
