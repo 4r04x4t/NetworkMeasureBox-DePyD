@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>NetworkMeasureBox</title>
 <link rel="icon" type="image/svg+xml" href="{{asset icon.svg}}">
 <link rel="stylesheet" href="{{asset app.css}}">
@@ -11,16 +11,19 @@
 </head>
 <body>
 <header class="top">
+<button id="navtoggle" class="navtoggle" type="button" aria-controls="menu" aria-expanded="false" aria-label="{{t shell.menu}}"><span class="bars" aria-hidden="true"></span></button>
 <a class="brand" href="/">NetworkMeasureBox</a>
 <span id="live" class="pill" data-state="unknown" role="status">{{t code.line.unknown}}</span>
-<nav class="menu" aria-label="{{t shell.menu}}">{{menu}}</nav>
 <button id="logout" class="logout" type="button" hidden>{{t login.logout}}</button>
 </header>
+<nav id="menu" class="menu" aria-label="{{t shell.menu}}">{{menu}}</nav>
+<div class="content">
 <p id="notice" class="notice" role="alert" hidden></p>
 <main id="main" tabindex="-1"></main>
 <noscript><p class="notice">{{t shell.noscript}}</p></noscript>
 <footer>
 <nav class="langs" aria-label="{{t shell.language}}">{{langs}}</nav>
 </footer>
+</div>
 </body>
 </html>
