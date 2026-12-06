@@ -72,6 +72,7 @@ type boxGatherer struct {
 type serviceCheck struct {
 	name  string
 	state func(ctx context.Context) string
+	last  func() string // nil: the service has no last attempt to tell
 }
 
 // socketState: running when the socket takes a connection; stopped when it is not there;
@@ -116,12 +117,8 @@ func (p Places) productServices(clk clock.Clock) []serviceCheck {
 		{name: "wg", state: p.socketState(clk, wgSocket)},
 		{name: "bot", state: dirState(botRunDir)},
 		{name: "ookla", state: p.socketState(clk, ooklasvc.SocketPath)},
-		{name: "update", state: func(context.Context) string {
-			if s := update.ReadStatus(upd).State; s != "" {
-				return s
-			}
-			return update.StateIdle
-		}},
+		{name: "update", state: func(context.Context) string { return update.ReadStatus(upd).Service() },
+			last: func() string { return update.ReadStatus(upd).Last() }},
 	}
 }
 
@@ -179,7 +176,12 @@ func (g *boxGatherer) serviceStates(ctx context.Context) []boxinfo.Service {
 	out := make([]boxinfo.Service, len(g.services))
 	var wg sync.WaitGroup
 	for i, s := range g.services {
-		wg.Go(func() { out[i] = boxinfo.Service{Name: s.name, State: s.state(ctx)} })
+		wg.Go(func() {
+			out[i] = boxinfo.Service{Name: s.name, State: s.state(ctx)}
+			if s.last != nil {
+				out[i].Last = s.last()
+			}
+		})
 	}
 	wg.Wait()
 	return out

@@ -233,3 +233,62 @@ func ReadStatus(dir string) Status {
 	}
 	return st
 }
+
+// refusals are the errors of a check the box turned down before it fetched anything that could
+// fail: a refusal is not a fault of the update path.
+var refusals = map[string]bool{ErrNoKey.Error(): true, ErrUnknown.Error(): true, ErrNoArch.Error(): true}
+
+// Service is the update path's own state for a service list: available, staged and applying
+// while a release is offered, waits or installs; idle otherwise. The last attempt's outcome is Last, kept apart.
+func (st Status) Service() string {
+	if st.State == StateStaged || st.State == StateAvailable || st.State == "applying" {
+		return st.State
+	}
+	return StateIdle
+}
+
+// Last says how the last attempt ended when it did not end well ("" otherwise), e.g.
+// "last attempt refused: no release key, 2026-12-05 15:05 UTC".
+func (st Status) Last() string {
+	var word string
+	switch {
+	case st.State == StateRolledBack:
+		word = "rolled back"
+	case st.State != StateFailed:
+		return ""
+	case refusals[st.Error]:
+		word = "refused"
+	default:
+		word = "failed"
+	}
+	s := "last attempt " + word
+	if e := oneLine(st.Error); e != "" {
+		s += ": " + e
+	}
+	if st.TS > 0 {
+		s += ", " + time.UnixMilli(st.TS).UTC().Format("2006-01-02 15:04 UTC")
+	}
+	return s
+}
+
+// Summary is Service with Last in brackets, e.g. "idle (last attempt refused: no release key, …)".
+func (st Status) Summary() string {
+	if l := st.Last(); l != "" {
+		return st.Service() + " (" + l + ")"
+	}
+	return st.Service()
+}
+
+// oneLine keeps a file's error text short and printable.
+func oneLine(s string) string {
+	b := []rune(s)
+	if len(b) > 120 {
+		b = b[:120]
+	}
+	for i, r := range b {
+		if r < 0x20 || r == 0x7f {
+			b[i] = ' '
+		}
+	}
+	return string(b)
+}
