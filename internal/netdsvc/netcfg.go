@@ -10,6 +10,7 @@ import (
 	"nmb/internal/netd/geoip"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"nmb/internal/clock"
@@ -36,6 +37,12 @@ const (
 	OpNetGet     = "net.get"
 	OpNetSet     = "net.set"
 	OpNetConfirm = "net.confirm"
+	// OpNetRevert undoes a pending change at once (the guided self test's restore step).
+	OpNetRevert = "net.revert"
+	// ScenarioPrefix marks the guided self test's changes: only they may ask for a confirm time
+	// up to ScenarioDeadline (the Python scenario's 45-minute restore service).
+	ScenarioPrefix   = "selftest-"
+	ScenarioDeadline = 45 * time.Minute
 	// NetFile holds the values set from the web; NetPendingFile the values before an unconfirmed
 	// change.
 	NetFile        = "/var/lib/nmb-netd/network.json"
@@ -57,6 +64,18 @@ type NetRequest struct {
 	Op       string            `json:"op"`
 	ChangeID string            `json:"change_id,omitempty"`
 	Values   map[string]string `json:"values,omitempty"`
+	// DeadlineS is the confirm time in seconds (0: the default 300 s); other than 0 only for a
+	// ScenarioPrefix change, between 60 s and ScenarioDeadline.
+	DeadlineS int `json:"deadline_s,omitempty"`
+}
+
+// netDeadline is a request's confirm time; false: the request may not ask for it.
+func netDeadline(r NetRequest) (time.Duration, bool) {
+	if r.DeadlineS == 0 {
+		return mode.DefaultDeadline, true
+	}
+	d := time.Duration(r.DeadlineS) * time.Second
+	return d, strings.HasPrefix(r.ChangeID, ScenarioPrefix) && d >= mode.MinDeadline && d <= ScenarioDeadline
 }
 
 // NetReply answers a verb.
@@ -306,8 +325,9 @@ func sortedKeys(m map[string]string) []string {
 // set applies a change with a timed confirm.
 func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetReply {
 	n := m.net
+	dl, dlOK := netDeadline(r)
 	switch {
-	case !mode.ValidChangeID(r.ChangeID) || len(r.Values) == 0:
+	case !mode.ValidChangeID(r.ChangeID) || len(r.Values) == 0 || !dlOK:
 		return NetReply{Code: mode.CodeInvalid}
 	case n.pending != nil || m.sw.Status(now).Pending != nil:
 		return NetReply{Code: mode.CodePending}
@@ -328,7 +348,7 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 		}
 	}
 	created := n.wall()
-	p := &netPending{ChangeID: r.ChangeID, Previous: prev, Created: created, Deadline: created + int64(mode.DefaultDeadline/time.Second),
+	p := &netPending{ChangeID: r.ChangeID, Previous: prev, Created: created, Deadline: created + int64(dl/time.Second),
 		Mode: m.sw.Active()}
 	n.undoMode = p.Mode
 	if n.store.savePending(p) != nil || n.store.save(next) != nil {
@@ -347,8 +367,8 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 	if err := m.reapply(ctx); err != nil {
 		return m.netUndo(ctx, prev, mode.CodeApplyFailed)
 	}
-	n.pending, n.deadline = p, now.Add(mode.DefaultDeadline)
-	n.logf("netd net: change %s applied; confirm within %d s", r.ChangeID, int64(mode.DefaultDeadline/time.Second))
+	n.pending, n.deadline = p, now.Add(dl)
+	n.logf("netd net: change %s applied; confirm within %d s", r.ChangeID, int64(dl/time.Second))
 	return NetReply{Applied: true, ConfirmBy: p.Deadline}
 }
 
@@ -403,6 +423,17 @@ func (m *ModeCtl) netConfirm(r NetRequest) NetReply {
 	return NetReply{Applied: true}
 }
 
+// netRevert undoes the pending change r names at once.
+func (m *ModeCtl) netRevert(ctx context.Context, r NetRequest) NetReply {
+	n := m.net
+	if n.pending == nil || n.pending.ChangeID != r.ChangeID {
+		return NetReply{Code: mode.CodeUnknownChange}
+	}
+	n.logf("netd net: change %s reverted on request", r.ChangeID)
+	m.netRestore(ctx)
+	return NetReply{Applied: true}
+}
+
 // netTick reverts a change whose confirm time ran out.
 func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) {
 	n := m.net
@@ -410,6 +441,12 @@ func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) {
 		return
 	}
 	n.logf("netd net: change %s not confirmed in time: reverting", n.pending.ChangeID)
+	m.netRestore(ctx)
+}
+
+// netRestore puts the values and the mode from before the pending change back.
+func (m *ModeCtl) netRestore(ctx context.Context) {
+	n := m.net
 	prev := n.pending.Previous
 	n.undoMode = n.pending.Mode
 	n.pending = nil
@@ -427,6 +464,8 @@ func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) Net
 		return m.netSet(ctx, r, now)
 	case OpNetConfirm:
 		return m.netConfirm(r)
+	case OpNetRevert:
+		return m.netRevert(ctx, r)
 	case OpNetMAC:
 		return m.macView()
 	case OpNetPorts:
