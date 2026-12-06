@@ -17,6 +17,8 @@ import (
 	"nmb/internal/netdsvc"
 	"nmb/internal/routerd"
 	"nmb/internal/selftest/scenario"
+	"nmb/internal/web/api/selftest"
+	"nmb/internal/web/server"
 )
 
 // Verbs of the guided self test (GAPS6 item 4, P-17): root's CLI; the web area calls the same runner.
@@ -31,7 +33,9 @@ const (
 )
 
 // harmlessKeys: the watchdog test sets one of them to its running value (router mode's DHCP).
-func harmlessKeys() []string { return []string{"dhcp_lease_time", "dhcp_enabled", "dns_fallback_enabled"} }
+func harmlessKeys() []string {
+	return []string{"dhcp_lease_time", "dhcp_enabled", "dns_fallback_enabled"}
+}
 
 // scenarioLive is the one runner of the daemon, shared by the CLI's verbs and the web area.
 type scenarioLive struct {
@@ -266,4 +270,15 @@ func printResults(w io.Writer, rs []scenario.Result) int {
 		_, _ = fmt.Fprintf(w, "  %-4s [%s] %s %s\n", x.Verdict, x.Step, x.Check, x.Detail)
 	}
 	return code
+}
+
+// scenarioArea registers the guided self test's web area over the daemon's one runner.
+func (p Places) scenarioArea(clk clock.Clock) area {
+	return func(srv *server.Server, gp routerd.GeneralParts) error {
+		a, err := selftest.New(p.scenarioRunner(clk), gp.Audit)
+		if err != nil {
+			return err
+		}
+		return a.Register(srv)
+	}
 }

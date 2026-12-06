@@ -429,7 +429,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	}
 	d.Login = gl
 	g := p.newGeneralWeb(gl)
-	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk), p.maintArea(clk), p.storageArea(clk), p.componentsArea(clk), p.driversArea()) // packages P-02, BOXINFO, P-09s, G6, COMP, GAPS-4
+	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk), p.maintArea(clk), p.storageArea(clk), p.componentsArea(clk), p.driversArea(), p.scenarioArea(clk)) // packages P-02, BOXINFO, P-09s, G6, COMP, GAPS-4, GAPS6 item 4
 	if links != nil {
 		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), landevArea(netdDial, clk), adblockArea(clk), iperfArea(clk), p.iperfPublicArea(), wgArea(clk), ovpnArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), floodArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk), p.botWebArea(clk), p.termsArea(clk), captureArea(clk), p.ooniArea(clk), p.crashArea(clk))
 	}
