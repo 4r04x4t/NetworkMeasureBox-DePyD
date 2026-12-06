@@ -41,6 +41,7 @@ type Look struct {
 // Check is one condition over a look.
 type Check struct {
 	Name string
+	Key  string // the page's text key of a preflight check
 	OK   func(Look) bool
 	Else string // the verdict when not OK (Fail when "")
 }
@@ -70,11 +71,11 @@ type Scenario struct {
 func is(mode string) func(Look) bool { return func(l Look) bool { return l.Mode == mode } }
 
 var (
-	standalone = Check{Name: "standalone mode", OK: is("standalone")}
+	standalone = Check{Name: "standalone mode", Key: "selftest.pf_standalone", OK: is("standalone")}
 	routerUp   = Check{Name: "router mode", OK: is("router")}
-	online     = Check{Name: "box's own internet", OK: func(l Look) bool { return l.Online }}
-	wifiKey    = Check{Name: "Wi-Fi password for the access point", OK: func(l Look) bool { return l.WiFiKey }}
-	idle       = Check{Name: "no other change waits for a confirm", OK: func(l Look) bool { return l.Pending == "" }}
+	online     = Check{Name: "box's own internet", Key: "selftest.pf_online", OK: func(l Look) bool { return l.Online }}
+	wifiKey    = Check{Name: "Wi-Fi password for the access point", Key: "selftest.pf_wifi_key", OK: func(l Look) bool { return l.WiFiKey }}
+	idle       = Check{Name: "no other change waits for a confirm", Key: "selftest.pf_idle", OK: func(l Look) bool { return l.Pending == "" }}
 	client     = &Check{Name: "a device got an address from the box", OK: func(l Look) bool { return l.Clients > 0 }}
 )
 
@@ -108,7 +109,7 @@ func All() []Scenario {
 					Limit: 3 * time.Minute, Key: "selftest.say_replug", Say: "Plug the cable back into the home router, then answer done."},
 			})},
 		{ID: "pppoe", Change: map[string]string{"mode": "auto"},
-			Preflight: []Check{idle, standalone, {Name: "PPPoE login saved", OK: func(l Look) bool { return l.PPPUser }}, wifiKey},
+			Preflight: []Check{idle, standalone, {Name: "PPPoE login saved", Key: "selftest.pf_ppp_user", OK: func(l Look) bool { return l.PPPUser }}, wifiKey},
 			Steps: slices.Concat([]Step{
 				{ID: "pppoe-up", Person: true, Until: both("router mode dials PPPoE", is("router"), func(l Look) bool { return l.PPP }),
 					Limit: 5 * time.Minute, Checks: []Check{online}, Key: "selftest.say_ont",

@@ -51,6 +51,7 @@ type Env interface {
 type Result struct {
 	Step    string `json:"step"`
 	Check   string `json:"check"`
+	Key     string `json:"key,omitempty"` // a preflight check's text key
 	Verdict string `json:"verdict"`
 	Detail  string `json:"detail,omitempty"`
 }
@@ -382,7 +383,7 @@ func checks(step string, cs []Check, l Look) []Result {
 				v = c.Else
 			}
 		}
-		out = append(out, Result{Step: step, Check: c.Name, Verdict: v})
+		out = append(out, Result{Step: step, Check: c.Name, Key: c.Key, Verdict: v})
 	}
 	return out
 }
