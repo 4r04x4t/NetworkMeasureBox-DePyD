@@ -40,6 +40,7 @@ func pingRow(w *Writer, m *PingMinute, s *Setup) {
 	w.Text(m.Role)
 	w.Text(ZoneName)
 	setupCells(w, s.minute(m.TS))
+	localCells(w, &m.TS)
 	w.EndRow()
 }
 

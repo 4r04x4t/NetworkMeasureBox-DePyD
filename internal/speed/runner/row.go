@@ -91,7 +91,7 @@ func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
 		r.addRow(j, sum, l)
 		return
 	}
-	sum.ID, sum.Stored = r.append(row, res.RawJSON, runnerRaw(j, u, l.budgetAfter))
+	sum.ID, sum.Stored = r.append(j, row, res.RawJSON, runnerRaw(j, u, l.budgetAfter))
 	r.addRow(j, sum, l)
 }
 
@@ -100,7 +100,7 @@ func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
 func (r *Runner) abortRow(j *job, host string, ts int64, m0 clock.Mono, reason speed.Reason, u *usageRun) {
 	row := r.baseRow(j, rowBase{host: host, ts: ts, m0: m0}, statusSkipped, reason)
 	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusSkipped, ReasonCode: string(reason)}
-	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, u, false))
+	sum.ID, sum.Stored = r.append(j, row, nil, runnerRaw(j, u, false))
 	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusSkipped, reason: reason})
 }
 
@@ -116,7 +116,7 @@ func (r *Runner) skipRowAs(j *job, host string, reason speed.Reason, shown strin
 	row := r.baseRow(j, rowBase{host: host, ts: ts}, statusSkipped, reason)
 	row.DurationMs = nil
 	sum := RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: shown, ReasonCode: string(reason)}
-	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, nil, false))
+	sum.ID, sum.Stored = r.append(j, row, nil, runnerRaw(j, nil, false))
 	r.addRow(j, sum, lastResult{known: true, ts: ts, status: shown, reason: reason})
 }
 
@@ -127,7 +127,7 @@ func (r *Runner) errorRow(j *job, reason speed.Reason) {
 	row := r.baseRow(j, rowBase{ts: ts}, statusError, reason)
 	row.DurationMs = nil
 	sum := RowSummary{Engine: r.codeOf(j), Status: statusError, ReasonCode: string(reason)}
-	sum.ID, sum.Stored = r.append(row, nil, runnerRaw(j, nil, false))
+	sum.ID, sum.Stored = r.append(j, row, nil, runnerRaw(j, nil, false))
 	r.addRow(j, sum, lastResult{known: true, ts: ts, status: statusError, reason: reason})
 }
 

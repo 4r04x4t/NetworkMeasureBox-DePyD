@@ -56,5 +56,12 @@ func outageRow(w *Writer, o *Outage) {
 	w.Number(SecondsFromMs(&counted))
 	w.Number(SecondsFromMs(&own))
 	setupCells(w, o.Setup)
+	w.Number(localTime(o.StartTS))
+	if o.EndTS != nil {
+		w.Number(localTime(*o.EndTS))
+	} else {
+		w.Number(Num{})
+	}
+	w.Text(zoneName(o.StartTS))
 	w.EndRow()
 }

@@ -20,5 +20,6 @@ func eventRow(w *Writer, e *Event) {
 	w.Text(e.Source)
 	w.Text(e.Kind)
 	w.Text(e.Detail)
+	localCells(w, &e.TS)
 	w.EndRow()
 }

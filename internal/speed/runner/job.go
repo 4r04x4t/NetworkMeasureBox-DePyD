@@ -83,6 +83,8 @@ type job struct {
 	startedTS int64
 	// engines counts the engine runs of the job (its own goroutine's; round 2, F3).
 	engines int
+	// setup is the box mode and link as the job started (package SETUPCOL); nil: not read.
+	setup *Setup
 }
 
 // newJobLocked makes a job with the next id; r.mu is held.

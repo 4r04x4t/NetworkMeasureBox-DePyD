@@ -52,7 +52,7 @@ function link(text, href) {
 // ooklaCard: the state, the terms (hidden until asked), accept, install and withdraw.
 function ooklaCard() {
   const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), last: c.el('p', 'muted'), msg: c.el('p', 'notice'),
-    terms: c.el('div', 'terms'), links: c.el('ul'), pw: c.passwordInput(), sure: tick(c.t('engines.withdraw_sure')),
+    terms: c.el('div', 'terms'), links: c.el('ul'), pw: c.passwordInput(),
     ticks: [c.t('engines.ok_personal'), c.t('engines.ok_licence'), c.t('engines.ok_privacy')].map(tick), acceptBox: c.el('div', 'login'),
     installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login') };
   o.msg.setAttribute('role', 'alert');
@@ -64,7 +64,7 @@ function ooklaCard() {
   c.show(o.terms, false);
   c.add(o.acceptBox, ...o.ticks.map((x) => x.label), c.button(c.t('engines.accept'), () => accept(o)));
   c.add(o.installBox, c.el('p', 'hint', c.t('engines.install_hint')), c.button(c.t('common.install'), () => install(o)));
-  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => withdraw(o)));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.withdraw_hint')), c.button(c.t('engines.withdraw'), () => withdraw(o)));
   const read = c.button(c.t('engines.read_terms'), () => c.show(o.terms, true));
   o.card = c.section(c.t('common.ookla_title'), o.state, o.meta, read, o.terms,
     c.add(c.el('label', '', c.t('common.password')), o.pw), o.acceptBox, o.installBox, o.withdrawBox, o.last, o.msg);
@@ -75,11 +75,11 @@ function ooklaCard() {
 // read can be accepted.
 function rtrCard() {
   const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), msg: c.el('p', 'notice'), terms: c.el('div'), shown: 0,
-    pw: c.passwordInput(), sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.rtr_ok')), acceptBox: c.el('div', 'login'),
+    pw: c.passwordInput(), ok: tick(c.t('engines.rtr_ok')), acceptBox: c.el('div', 'login'),
     withdrawBox: c.el('div', 'login') };
   o.msg.setAttribute('role', 'alert');
   c.add(o.acceptBox, o.ok.label, c.button(c.t('engines.accept'), () => rtrAccept(o)));
-  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), c.button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
   c.show(o.acceptBox, false);
   o.card = c.section(c.t('engines.rtr_title'), c.el('p', 'muted', c.t('engines.rtr_intro')), o.state, o.meta,
     c.button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('common.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
@@ -90,7 +90,7 @@ function rtrCard() {
 // upload tick (off unless ticked), install (fetch the pinned program) and withdraw.
 function ooniCard() {
   const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), msg: c.el('p', 'notice'), terms: c.el('ul'), pw: c.passwordInput(),
-    sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.ooni_ok_risks')), up: tick(c.t('engines.ooni_ok_upload')),
+    ok: tick(c.t('engines.ooni_ok_risks')), up: tick(c.t('engines.ooni_ok_upload')),
     acceptBox: c.el('div', 'login'), installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login'), runBox: c.el('div', 'login'),
     runs: c.el('ul') };
   ooniPicker(o);
@@ -100,7 +100,7 @@ function ooniCard() {
   c.show(o.terms, false);
   c.add(o.acceptBox, o.ok.label, o.up.label, c.button(c.t('engines.accept'), () => ooniAccept(o)));
   c.add(o.installBox, c.el('p', 'hint', c.t('engines.ooni_install_hint')), c.button(c.t('common.install'), () => send(o, '/ooni/install', {}, 'engines.sent')));
-  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.ooni_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => ooniWithdraw(o)));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.ooni_withdraw_hint')), c.button(c.t('engines.withdraw'), () => ooniWithdraw(o)));
   o.card = c.section(c.t('engines.ooni_title'), c.el('p', 'muted', c.t('engines.ooni_intro')), o.state, o.meta,
     c.button(c.t('engines.read_terms'), () => c.show(o.terms, true)), o.terms, c.add(c.el('label', '', c.t('common.password')), o.pw),
     o.acceptBox, o.installBox, o.runBox, o.withdrawBox, o.msg);
@@ -291,8 +291,6 @@ function accept(o) {
 function install(o) { return send(o, '/ookla/install', {}, 'engines.sent'); }
 
 function withdraw(o) {
-  if (o.sure.box.checked !== true) return c.say(o.msg, 'engines.need_sure');
-  o.sure.box.checked = false;
   return send(o, '/ookla/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
 }
 
@@ -320,8 +318,6 @@ function rtrAccept(o) {
 }
 
 function rtrWithdraw(o) {
-  if (o.sure.box.checked !== true) return c.say(o.msg, 'engines.need_sure');
-  o.sure.box.checked = false;
   o.shown = 0;
   o.terms.replaceChildren();
   return send(o, '/rtr/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
@@ -336,8 +332,6 @@ function ooniAccept(o) {
 }
 
 function ooniWithdraw(o) {
-  if (o.sure.box.checked !== true) return c.say(o.msg, 'engines.need_sure');
-  o.sure.box.checked = false;
   return send(o, '/ooni/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
 }
 

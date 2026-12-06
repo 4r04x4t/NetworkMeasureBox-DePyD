@@ -116,7 +116,7 @@ func TestOoklaAcceptInstallWithdraw(t *testing.T) {
 	if code, _ := b.do(OoklaWithdraw); code != 0 {
 		t.Fatal("withdraw")
 	}
-	if _, _, ok := ooklaRecords(st); ok {
+	if _, _, ok := ooklaRecords(st, nil); ok {
 		t.Error("records left after withdraw")
 	}
 	if _, err := os.Stat(in.Path); !os.IsNotExist(err) {
@@ -128,7 +128,7 @@ func TestOoklaAcceptInstallWithdraw(t *testing.T) {
 // and the engine can be made.
 func checkOoklaInstalled(t *testing.T, b *ooklaBed, st rtrState) ookla.Install {
 	t.Helper()
-	a, in, ok := ooklaRecords(st)
+	a, in, ok := ooklaRecords(st, nil)
 	fi, err := os.Stat(in.Path)
 	if !ok || err != nil || fi.Mode().Perm() != 0o555 || !a.ValidFor(in) || in.SHA256 != sha256.Sum256([]byte("\x7fELF fake program")) {
 		t.Fatalf("records ok %v install %+v err %v", ok, in, err)
@@ -244,4 +244,33 @@ func rootMachineForPlaces() machine {
 func nmbdOoklaUnit(t *testing.T) []unitKey {
 	t.Helper()
 	return readUnit(t, filepath.Join(packagingDir, "systemd", "nmb-ookla.service"))
+}
+
+// SETUPCOL2: a web withdraw and a new accept drop the state's install record; the root-owned
+// copy beside the program still makes the records valid (VPS 2026-12-06: ookla_not_installed).
+func TestOoklaRecordsUseRootCopyAfterReaccept(t *testing.T) {
+	b := newOoklaBed(t)
+	if code, _ := b.do(OoklaAccept); code != 0 {
+		t.Fatal("accept")
+	}
+	if code, out := b.do(OoklaInstall); code != 0 {
+		t.Fatalf("install %q", out)
+	}
+	st := rtrState{o: StateOpener{Open: b.d.Places.openState, Rule: b.d.Places.fileRule()}}
+	a, in, ok := ooklaRecords(st, nil)
+	if !ok {
+		t.Fatal("not installed")
+	}
+	if err := removeOoklaRecords(st); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeOoklaAcceptance(st, a.Archive, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := ooklaRecords(st, nil); ok {
+		t.Error("valid without any install record")
+	}
+	if _, got, ok := ooklaRecords(st, func() (ookla.Install, error) { return in, nil }); !ok || got != in {
+		t.Errorf("root copy not used: %v %+v", ok, got)
+	}
 }

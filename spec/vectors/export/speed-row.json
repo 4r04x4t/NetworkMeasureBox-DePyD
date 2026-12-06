@@ -9,7 +9,7 @@
       "desc": "a completed test that measured 0: the 0 is written",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,manual,ok,iperf3,,,,,Example ISP,0.00,0.00,0.0,0.0,0.00,0.00,0,,,,,,,,,,,7,UTC,,,,,,,nmb-01,,,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,manual,ok,iperf3,,,,,Example ISP,0.00,0.00,0.0,0.0,0.00,0.00,0,,,,,,,,,,,7,UTC,,,,,,,nmb-01,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.completed-zero",
@@ -44,7 +44,7 @@
       "desc": "a row with every exported fact, the setup code lists known: the row's own box id wins, isp_seen is the row's ISP",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,web,ok,ookla,XXX,fiber,198.51.100.7,2001:db8::7,Example ISP,123.46,23.46,12.3,7.8,8.12,0.46,0.5,A,-1.5,12.25,30,42,Example Server,speed.example:8080,\"Example Town, XX\",https://speed.example/result/1,,13,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,3,64K,box-row,abc1234,mode_a,engine,203.0.113.9,,ethernet,direct_public,recorded,Example Net"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,web,ok,ookla,XXX,fiber,198.51.100.7,2001:db8::7,Example ISP,123.46,23.46,12.3,7.8,8.12,0.46,0.5,A,-1.5,12.25,30,42,Example Server,speed.example:8080,\"Example Town, XX\",https://speed.example/result/1,,13,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,3,64K,box-row,abc1234,mode_a,engine,203.0.113.9,,ethernet,direct_public,recorded,Example Net,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.every-column",
@@ -108,7 +108,7 @@
       "desc": "servers_all: the hosts of a multi-server test from the stored raw data",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,fastcom,,,,,,100.00,,,,,,,,,,,,,,,,,11,UTC,,,,,,,,,,,,a.example b.example,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,fastcom,,,,,,100.00,,,,,,,,,,,,,,,,,11,UTC,,,,,,,,,,,,a.example b.example,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.fastcom-servers",
@@ -135,7 +135,7 @@
       "desc": "server name and error text that a spreadsheet would run (tests/test_csv_exports.py)",
       "expect": {
         "output": {
-          "line": "1970-01-01T00:00:00.001+00:00,1,manual,error,ookla,,,,,,,,,,,,,,,,,,\"'=HYPERLINK(\"\"x\"\")\",,,,\"'+cmd\",1,UTC,,,,,,,,,,,,,,,,"
+          "line": "1970-01-01T00:00:00.001+00:00,1,manual,error,ookla,,,,,,,,,,,,,,,,,,\"'=HYPERLINK(\"\"x\"\")\",,,,\"'+cmd\",1,UTC,,,,,,,,,,,,,,,,,1970-01-01 00:00:00,UTC"
         }
       },
       "id": "export.speed_row.formula-text",
@@ -166,7 +166,7 @@
       "desc": "an iPerf3 test against a server with a local address: ISP LAN, no share of the offered speed",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,manual,ok,iperf3,,,,,LAN,940.00,,,,,,,,,,,,,192.0.2.10:5201,,,,8,UTC,,,,,,,nmb-01,,,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,manual,ok,iperf3,,,,,LAN,940.00,,,,,,,,,,,,,192.0.2.10:5201,,,,8,UTC,,,,,,,nmb-01,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.lan-test",
@@ -199,7 +199,7 @@
       "desc": "no ISP name set: the cell is empty, never a made-up name",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,ookla,,,,,,100.00,,,,,,,,,,,,,,,,,10,UTC,,,,,,,,,,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,ookla,,,,,,100.00,,,,,,,,,,,,,,,,,10,UTC,,,,,,,,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.no-isp-configured",
@@ -226,7 +226,7 @@
       "desc": "an error row with reason partial keeps the direction it measured",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,error,iperf3,,,,,,500.00,,,,,,,,,,,,,,,,upload failed,9,UTC,,,,,,,,,,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,error,iperf3,,,,,,500.00,,,,,,,,,,,,,,,,upload failed,9,UTC,,,,,,,,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.partial-error",
@@ -255,7 +255,7 @@
       "desc": "the row of tests/test_csv_exports.py with a contract, an ISP name and a box id",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,cloudflare,,,,,Example ISP,900.00,300.00,90.0,100.0,,,,,,,,,,,,,,1,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,0,,nmb-01,abc1234,standalone,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,cloudflare,,,,,Example ISP,900.00,300.00,90.0,100.0,,,,,,,,,,,,,,1,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,0,,nmb-01,abc1234,standalone,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.python-test-row",
@@ -297,7 +297,7 @@
       "desc": "values on a half: rounded once, away from zero, from the stored integers",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,iperf3,,,,,,2.68,0.13,8.9,,2.68,12.35,,,,,,,,,,,,1,UTC,,,,,,,,,,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,iperf3,,,,,,2.68,0.13,8.9,,2.68,12.35,,,,,,,,,,,,1,UTC,,,,,,,,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.rounding",
@@ -331,7 +331,7 @@
       "desc": "raw data of another engine gives no servers_all",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,ookla,,,,,,100.00,,,,,,,,,,,,,,,,,12,UTC,,,,,,,,,,,,,,,,"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,schedule,ok,ookla,,,,,,100.00,,,,,,,,,,,,,,,,,12,UTC,,,,,,,,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.servers-other-engine",
@@ -358,7 +358,7 @@
       "desc": "without the setup code lists (before C-11) the three setup codes are empty; the stored box_mode stays",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,web,ok,ookla,XXX,fiber,198.51.100.7,2001:db8::7,Example ISP,123.46,23.46,12.3,7.8,8.12,0.46,0.5,A,-1.5,12.25,30,42,Example Server,speed.example:8080,\"Example Town, XX\",https://speed.example/result/1,,13,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,3,64K,box-row,abc1234,mode_a,engine,203.0.113.9,,,,,Example Net"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,web,ok,ookla,XXX,fiber,198.51.100.7,2001:db8::7,Example ISP,123.46,23.46,12.3,7.8,8.12,0.46,0.5,A,-1.5,12.25,30,42,Example Server,speed.example:8080,\"Example Town, XX\",https://speed.example/result/1,,13,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,3,64K,box-row,abc1234,mode_a,engine,203.0.113.9,,,,,Example Net,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.setup-lists-unknown",
@@ -420,7 +420,7 @@
       "desc": "a setup code that is not in its list is empty",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00+00:00,1794222960000,web,ok,ookla,XXX,fiber,198.51.100.7,2001:db8::7,Example ISP,123.46,23.46,12.3,7.8,8.12,0.46,0.5,A,-1.5,12.25,30,42,Example Server,speed.example:8080,\"Example Town, XX\",https://speed.example/result/1,,13,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,3,64K,box-row,abc1234,mode_a,engine,203.0.113.9,,,direct_public,recorded,Example Net"
+          "line": "2026-11-09T11:16:00+00:00,1794222960000,web,ok,ookla,XXX,fiber,198.51.100.7,2001:db8::7,Example ISP,123.46,23.46,12.3,7.8,8.12,0.46,0.5,A,-1.5,12.25,30,42,Example Server,speed.example:8080,\"Example Town, XX\",https://speed.example/result/1,,13,UTC,2026-11-09T11:15:00+00:00,31.5,eth0,192.0.2.2,3,64K,box-row,abc1234,mode_a,engine,203.0.113.9,,,direct_public,recorded,Example Net,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.setup-unknown-code",
@@ -483,7 +483,7 @@
       "desc": "a skipped row whose stored values are the placeholder 0: no value is written",
       "expect": {
         "output": {
-          "line": "2026-11-09T11:16:00.123+00:00,1794222960123,schedule,skipped_busy,ookla,,,,,,,,,,,,,,,,,,,,,,busy,1,UTC,,,,,,,,,,,,,,,,"
+          "line": "2026-11-09T11:16:00.123+00:00,1794222960123,schedule,skipped_busy,ookla,,,,,,,,,,,,,,,,,,,,,,busy,1,UTC,,,,,,,,,,,,,,,,,2026-11-09 11:16:00,UTC"
         }
       },
       "id": "export.speed_row.skipped-placeholder-zero",

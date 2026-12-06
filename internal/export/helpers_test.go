@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // vector is one entry of a file under spec/vectors/export/.
@@ -107,3 +108,6 @@ func pythonSetupCodes(col SetupColumn, code string) bool {
 	}
 	return false
 }
+
+// The local time columns are written in UTC in the tests (the vectors are zone-free).
+func init() { UseZone(Zone{Loc: time.UTC, Name: "UTC"}) }

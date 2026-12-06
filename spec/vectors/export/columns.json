@@ -9,8 +9,8 @@
       "desc": "the 8 columns of the event CSV",
       "expect": {
         "output": {
-          "columns": ["event_id", "time_iso", "time_ms", "time_zone", "severity", "source", "kind", "detail"],
-          "count": 8
+          "columns": ["event_id", "time_iso", "time_ms", "time_zone", "severity", "source", "kind", "detail", "time_local", "time_zone_local"],
+          "count": 10
         }
       },
       "id": "export.columns.events",
@@ -45,9 +45,12 @@
             "box_mode",
             "uplink_kind",
             "isp_path",
-            "setup_source"
+            "setup_source",
+            "start_time_local",
+            "end_time_local",
+            "time_zone_local"
           ],
-          "count": 14
+          "count": 17
         }
       },
       "id": "export.columns.outages",
@@ -87,9 +90,11 @@
             "box_mode",
             "uplink_kind",
             "isp_path",
-            "setup_source"
+            "setup_source",
+            "time_local",
+            "time_zone_local"
           ],
-          "count": 19
+          "count": 21
         }
       },
       "id": "export.columns.ping",
@@ -156,9 +161,11 @@
             "uplink_kind",
             "isp_path",
             "setup_source",
-            "isp_seen"
+            "isp_seen",
+            "time_local",
+            "time_zone_local"
           ],
-          "count": 45,
+          "count": 47,
           "old": 27
         }
       },

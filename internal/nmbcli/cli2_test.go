@@ -315,3 +315,17 @@ func TestCompletionMatchesTables(t *testing.T) {
 		}
 	}
 }
+
+// SETUPCOL: latest shows the mode and uplink of each result, "--" for a part not known.
+func TestLatestShowsModeAndUplink(t *testing.T) {
+	body := []byte(`{"results":[{"engine":"iperf3","ts":1,"box_mode":"mode_a","uplink_kind":"ethernet"},{"engine":"ookla","ts":1}]}`)
+	rows, ok := newestPerEngine(body)
+	if !ok {
+		t.Fatal("not read")
+	}
+	var b strings.Builder
+	printLatest(&b, []string{"iperf3", "ookla"}, rows)
+	if !strings.Contains(b.String(), "mode_a/ethernet") || !strings.Contains(b.String(), "--/--") {
+		t.Errorf("%s", b.String())
+	}
+}
