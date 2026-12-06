@@ -404,7 +404,33 @@ async function enter(url) {
   open(url.pathname);
 }
 
+// The menu as the general build shows it (web/general/shell/ui.js, package RTUI): the same groups
+// and headings, a side column on a wide screen that can be folded away, a panel on a narrow one.
+// Only the pages this build has are listed; an empty group is not shown.
+const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'outages']], ['nav.system', ['settings']]];
+const wide = () => Boolean(window.matchMedia && window.matchMedia('(min-width: 60rem)').matches);
+
+function groupMenu() {
+  const nav = doc.getElementById('menu');
+  const links = new Map(Array.from(nav.querySelectorAll('a')).map((a) => [a.getAttribute('href'), a]));
+  for (const [key, ids] of GROUPS) {
+    const list = ids.map((id) => man.pages.find((p) => p.id === id)).filter(Boolean).map((p) => links.get(p.path)).filter(Boolean);
+    if (list.length) nav.appendChild(add(el('div', 'group'), el('p', 'group-title', t(key)), ...list));
+  }
+  doc.getElementById('navtoggle').setAttribute('aria-expanded', String(wide()));
+}
+
+// navOpen(on): undefined toggles; false closes the narrow panel and leaves the wide column.
+function navOpen(on) {
+  const w = wide();
+  if (on === false && w) return;
+  const want = on === undefined ? !(w ? doc.body.dataset.nav !== 'folded' : doc.body.dataset.nav === 'open') : on;
+  doc.body.dataset.nav = want ? 'open' : w ? 'folded' : '';
+  doc.getElementById('navtoggle').setAttribute('aria-expanded', String(want));
+}
+
 function go(url, push) {
+  navOpen(false);
   if (push) history.pushState(null, '', url.pathname + withLang(url.search));
   open(url.pathname).then(() => doc.getElementById('main').focus());
 }
@@ -425,7 +451,12 @@ function start() {
   doc.addEventListener('visibilitychange', () => (doc.hidden ? closeStream() : openStream()));
   window.addEventListener('pagehide', closeStream);
   doc.getElementById('logout').addEventListener('click', logout);
-  loadTexts(man.texts).then(() => enter(new URL(location.href)), () => notice(''));
+  doc.getElementById('navtoggle').addEventListener('click', () => navOpen());
+  doc.addEventListener('keydown', (e) => e.key === 'Escape' && doc.body.dataset.nav === 'open' && !wide() && navOpen(false));
+  loadTexts(man.texts).then(() => {
+    groupMenu();
+    enter(new URL(location.href));
+  }, () => notice(''));
 }
 
 start();
