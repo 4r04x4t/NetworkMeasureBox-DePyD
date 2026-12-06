@@ -74,3 +74,56 @@ throughput run is made on the router. Expected ceiling of the AR9132 at 400 MHz 
 100–200 Mbit/s ([manual/router-tplink.md](manual/router-tplink.md), section 6). 1 Gbit/s needs a
 multi-core ARM router with 256–512 MB RAM or the Pi 4 / a PC (Python repository
 `docs/ROUTER_PORTING_AND_DEPYTHONIZATION_PLAN.md`, section 1.4).
+
+## Memory under a speed test, HTTPS and WireGuard (RTHTTPS, 2026-12-06)
+
+Measured on the installed router (image of 2026-12-06, read only):
+
+- **The `nmbd --speedtest` client is not a second 6 MB process.** Its `VmRSS` counts the pages of
+  the program file, and those are the same page-cache pages the running daemon already uses. Its own
+  memory (`RssAnon`) was 348–360 kB; the daemon's own memory was 2,404 kB (`RssAnon`, idle, with
+  4,744 kB `RssFile`). The client stays; a speed test is started from the web page or with
+  `nmbd --speedtest` as before. A busybox client is not needed: busybox `nc` has no Unix sockets.
+- **Kernel TCP buffers** are capped in `/etc/sysctl.d/90-nmb-rmem.conf`: `tcp_rmem` max 262,144
+  (was 524,288), `tcp_wmem` max 131,072 (stock 182,016), `tcp_mem` 128 192 256 pages: all TCP
+  sockets together at most 1 MiB (stock 528 pages = 2.06 MiB). Not measured under qemu-system; the
+  download rate under the new ceiling is to be measured with the next image.
+- **GOMEMLIMIT stays 5 MiB.** The daemon's own memory peaked at about 2.6 MB during the RTMEM test
+  (`VmRSS` 7,348 kB peak, file pages about 4.7 MB). A 3 MiB soft limit would sit just above that
+  peak and make the collector run more often while the CPU is already at 100 %; it frees nothing the
+  heap does not already give back.
+
+**HTTPS through `uclient-fetch`.** TLS library: mbedTLS (`libmbedtls12` ipk 227,194 B) against
+wolfSSL (`libwolfssl5.7.2` ipk 528,062 B). The recipe adds `uclient-fetch`, `libustream-mbedtls`,
+`ca-bundle` (124,259 B) and removes `libustream-wolfssl`. `uclient-fetch` of 22.03.7 has no option for
+own request headers (only `--user`/`--password`, `--post-data`/`--post-file`, `-T`,
+`--ca-certificate`): a collector token or an API key in a header cannot be sent; a password given on
+its command line is readable in `/proc/<pid>/cmdline` by every local user.
+
+Flash, measured as xz squashfs (256 KiB blocks, as the image) of the packages' files, because the
+ImageBuilder run of 2026-12-06 failed twice on downloads.openwrt.org (wget exit 8; no image4 yet):
+
+| Set | squashfs | Note |
+| :--- | ---: | :--- |
+| `uclient-fetch` + `libuclient` + `libmbedtls12` | 188,416 B | + `libustream-mbedtls` about 5 KB (download failed) |
+| wolfSSL instead (`libwolfssl` + `libustream-wolfssl`) | 405,504 B | not taken |
+| `ca-bundle` | 122,880 B | a trimmed CA file for the allow-listed hosts would be about 15 KB |
+| WireGuard (`kmod-wireguard`, `udptunnel4/6`, 4 `crypto-lib`, `crypto-kpp`, `wg`) | 69,632 B | |
+| All | about 386 KB | |
+
+Overlay: the installed router has 1,728 kB of overlay, 1,456 kB free. 386 KB less leaves about
+1,070 kB free: above the 1 MB floor by about 50 kB, before any growth of `nmbd`. A trimmed CA file
+instead of `ca-bundle` would give back about 110 KB. RAM: TLS costs nothing while no fetch runs;
+the WireGuard modules (about 120 kB of `.ko`) are loaded at boot, so idle MemAvailable would go from
+about 5,990 kB to about 5,870 kB, above the 5 MiB (5,120 kB) floor. Not measured on the device.
+
+**How nmbd would use it: open, not built.** nmbd's seccomp filter refuses `execve` and the daemon
+proves that at every start (`sandbox.Proof.Check`); an exec wrapper inside nmbd would remove that
+proof for the whole daemon. The proposal is a separate fetch broker outside nmbd's filter (user
+`nmb`, its own ujail, fixed `uclient-fetch` argv, hosts from an allow list, size-capped output,
+timeout), started by procd and spoken to through a spool folder in `/tmp/nmb`. It needs the owner's
+choice before code: keep the execve proof (broker) or give it up (wrapper in nmbd).
+
+**WireGuard.** `kmod-wireguard` (37,652 B ipk) with `kmod-udptunnel4/6` and the `kmod-crypto-lib-*`
+modules, and `wireguard-tools` (27,312 B) are in the recipe; the uci/fw4 config from NMB settings
+and the router page are not built yet.

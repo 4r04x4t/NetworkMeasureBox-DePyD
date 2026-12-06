@@ -89,14 +89,19 @@ ADD=(
 	kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 dosfstools
 	# USB tethering uplink: RNDIS, CDC-Ether, CDC-NCM only
 	kmod-usb-net-rndis kmod-usb-net-cdc-ether kmod-usb-net-cdc-ncm
+	# HTTPS for nmbd's outside services (RTHTTPS): uclient-fetch with mbedTLS (227 KB against
+	# wolfSSL's 528 KB ipk) and the CA store; nmbd itself links no TLS
+	uclient-fetch libustream-mbedtls ca-bundle
+	# WireGuard (RTHTTPS step 4): the kernel module and wg, about 100 KB of ipk with its deps
+	kmod-wireguard wireguard-tools
 )
 REMOVE=(
 	# nmbd installs its own seccomp filter (RT-1043a3 B2)
 	procd-seccomp
 	# NMB's own CLI only; no web server of another project (not in the 22.03.7 default set)
 	luci uhttpd
-	# nothing is installed on the device; updates are whole images; nmbd links no TLS
-	opkg uclient-fetch libustream-wolfssl ca-bundle
+	# nothing is installed on the device; updates are whole images; TLS is mbedTLS only
+	opkg libustream-wolfssl
 	# a probe behind the main router dials nothing
 	ppp ppp-mod-pppoe
 	# the probe is a DHCP client: no DHCP/DNS server, no RA/DHCPv6 server
