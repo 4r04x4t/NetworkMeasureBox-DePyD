@@ -9,7 +9,6 @@
 
 NMB_NTP_MARK=/var/run/nmb-ntp-synced
 NMB_NTP_LAST=/var/run/nmb-ntp-kick
-NMB_NTP_INIT=/etc/init.d/sysntpd
 NMB_NTP_HOLD=30
 
 case "$INTERFACE" in wan | lan) ;; *) exit 0 ;; esac
@@ -17,13 +16,13 @@ case "$ACTION" in ifup | ifupdate) ;; *) exit 0 ;; esac
 
 nmb_ntp_kick() {
 	[ ! -e "$NMB_NTP_MARK" ] || return 0
-	[ -x "$NMB_NTP_INIT" ] || return 0
+	[ -x /etc/init.d/sysntpd ] || return 0
 	nmb_now=$(cut -d . -f 1 /proc/uptime)
 	nmb_last=$(cat "$NMB_NTP_LAST" 2>/dev/null)
 	case "$nmb_last" in '' | *[!0-9]*) nmb_last='' ;; esac
 	[ -z "$nmb_last" ] || [ $((nmb_now - nmb_last)) -ge "$NMB_NTP_HOLD" ] || return 0
 	echo "$nmb_now" >"$NMB_NTP_LAST"
 	logger -t nmb-ntp -p daemon.info "clock not synced after $INTERFACE $ACTION: restarting sysntpd"
-	"$NMB_NTP_INIT" restart >/dev/null 2>&1 </dev/null
+	/etc/init.d/sysntpd restart >/dev/null 2>&1 </dev/null
 }
 nmb_ntp_kick
