@@ -67,4 +67,10 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 
 ## Throughput: the router's ceiling
 
-See the section added by the measurement below.
+Not measured yet. On 2026-12-06 one `nmbd --speedtest` (installed image, iPerf3 to the configured
+server) with `top -b` beside it made the router stop answering for several minutes and it came back
+rebooted (uptime 1 min); the cause (memory or watchdog) is not known yet. Until that is found, no
+throughput run is made on the router. Expected ceiling of the AR9132 at 400 MHz without offload: about
+100–200 Mbit/s ([manual/router-tplink.md](manual/router-tplink.md), section 6). 1 Gbit/s needs a
+multi-core ARM router with 256–512 MB RAM or the Pi 4 / a PC (Python repository
+`docs/ROUTER_PORTING_AND_DEPYTHONIZATION_PLAN.md`, section 1.4).
