@@ -71,10 +71,7 @@ func TestOutageRows(t *testing.T) {
 
 // SETUPCOL: the local columns are written in the box's zone, named; a bad zone name is refused.
 func TestLocalColumnsInZone(t *testing.T) {
-	loc, err := time.LoadLocation("Europe/Budapest")
-	if err != nil {
-		t.Skip("no zone data")
-	}
+	loc := time.FixedZone("CET", 3600)
 	UseZone(Zone{Loc: loc, Name: "Europe/Budapest"})
 	defer UseZone(Zone{Loc: time.UTC, Name: "UTC"})
 	ms := int64(1_796_000_000_000)

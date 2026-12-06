@@ -36,8 +36,6 @@ const (
 	codeModeB      = "mode_b"
 )
 
-var cgnatNet = netip.MustParsePrefix("100.64.0.0/10")
-
 // setupReader reads the setup of a row.
 type setupReader struct {
 	mode     func() string
@@ -164,7 +162,7 @@ func ispPath(kind string, a netip.Addr) string {
 		return ""
 	case kind == "pppoe":
 		return "direct_pppoe"
-	case cgnatNet.Contains(a):
+	case netip.MustParsePrefix("100.64.0.0/10").Contains(a):
 		return "direct_cgnat"
 	case a.IsPrivate():
 		return "behind_router"
