@@ -265,8 +265,8 @@ var reviewedFiles = map[string]struct {
 	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too);
 	// RT-WEB-1: net for the one net.ListenTCP of the web port (routerWeb) and the embedded UI;
 	// S-01r: the web page's login (routerWeb, setWebPassword)
-	"speed_router.go": {"router", []string{"context", "net/netip", "nmb/internal/config/speedconf", "nmb/internal/netx",
-		"nmb/internal/speed", "nmb/internal/speed/librespeed", "nmb/internal/speed/memguard", "nmb/internal/speed/runner", "nmb/internal/statefile/kernrand", "time"}},
+	"speed_router.go": {"router", []string{"context", "net/netip", "nmb/internal/config/speedconf", "nmb/internal/fetchspool", "nmb/internal/netx",
+		"nmb/internal/speed", "nmb/internal/speed/brokered", "nmb/internal/speed/librespeed", "nmb/internal/speed/memguard", "nmb/internal/speed/runner", "nmb/internal/statefile/kernrand", "time"}},
 	"profile_router.go": {"router", []string{"fmt", "io", "net", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
 		"nmb/internal/netx", "nmb/internal/probe/echo", "nmb/internal/probe/engine", "nmb/internal/probe/sock",
 		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speed/iperf3", "nmb/internal/speed/runner",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -47,7 +48,14 @@ func TestTimedOutSavesLeaveOneWaiter(t *testing.T) {
 			t.Fatalf("save %d: %v", i, err)
 		}
 	}
-	if g := runtime.NumGoroutine() - goroutines; g > 1 {
+	// a save's goroutine ends just after its send on done: give the ended ones time to go (under
+	// qemu-user that took longer than the count; router:test of RTFINAL)
+	g := runtime.NumGoroutine() - goroutines
+	for wait := 0; g > 1 && wait < 200; wait++ {
+		time.Sleep(10 * time.Millisecond)
+		g = runtime.NumGoroutine() - goroutines
+	}
+	if g > 1 {
 		t.Fatalf("%d goroutines left behind", g)
 	}
 	if n := openFDs(t) - fds; n > 1 {
