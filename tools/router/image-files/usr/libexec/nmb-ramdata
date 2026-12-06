@@ -8,12 +8,13 @@
 #   prune     (user nmb, procd) every hour keep the newest PM_KEEP minute files of the store
 #   daily     (root, procd) a snapshot once a day
 #   snapshot  (root, the init's stop) write the snapshot when it changed
+#   debug     (root, after the daily snapshot) the redacted debug summary, see do_debug
 # Root never opens a file of the store by name: user nmb writes and reads the archive (tar run
 # through start-stop-daemon -c), root only moves the archive's bytes between a pipe and its own
 # 0700 folder. So a link planted in the store cannot make root read or write anything else.
 # Flash writes: at most one file of at most SNAP_MAX bytes per day and one at a clean stop, and
 # none when nothing changed (the old and new archives are compared first).
-# Usage: nmb-ramdata mount|prune|daily|snapshot. Exit 0 done (or nothing to do), 1 failed, 2 usage.
+# Usage: nmb-ramdata mount|prune|daily|snapshot|debug. Exit 0 done (or nothing to do), 1 failed, 2 usage.
 
 readonly MNT=/mnt/nmb-data
 readonly DATA=nmb
@@ -25,6 +26,10 @@ readonly SNAP=$SNAPDIR/data.tar
 readonly SNAP_MAX=131072
 readonly PM_KEEP=48
 readonly RUNPID=/var/run/nmb-ramdata.tar.pid
+readonly DEBUG=$SNAPDIR/debug.txt
+readonly DEBUG_MAX=32768
+readonly DEBUG_STICK=nmb-debug.txt
+readonly LOG_LINES=80
 
 log() { logger -t nmb-ramdata -p "daemon.$1" "$2"; }
 
@@ -51,6 +56,26 @@ do_mount() {
 	return 0
 }
 
+# fit_results KEEP RES SIZES: prints the names of RES (newest first) that fit in SNAP_MAX beside
+# KEEP, by tar's sizes (a 512-byte header and the content in 512-byte blocks per file, 1024 at
+# the end); SIZES holds "bytes name" lines. Stops at the first slot that does not fit, so only
+# the oldest are ever left out.
+fit_results() {
+	printf '%s\n' "$3" | awk -v keep="$1" -v res="$2" -v cap="$SNAP_MAX" '
+		{ sz[$2] = $1 }
+		function blk(n) { return 512 + int((n + 511) / 512) * 512 }
+		END {
+			t = 1024
+			nk = split(keep, k, "\n"); for (i = 1; i <= nk; i++) if (k[i] != "") t += blk(sz[k[i]])
+			nr = split(res, r, "\n")
+			for (i = 1; i <= nr; i++) {
+				if (r[i] == "") continue
+				t += blk(sz[r[i]]); if (t > cap) exit
+				print r[i]
+			}
+		}'
+}
+
 do_snapshot() {
 	ours && [ -d "$MNT/$DATA" ] || return 0
 	[ -d "$SNAPDIR" ] && [ ! -L "$SNAPDIR" ] || mkdir -m 0700 "$SNAPDIR" || return 1
@@ -61,16 +86,38 @@ do_snapshot() {
 	cd "$MNT/$DATA" 2>/dev/null || return 1
 	# shellcheck disable=SC2010 # names only, checked against nmbd's own pattern; never opened by root
 	names=$(ls -1A | grep -E '^[A-Za-z0-9_][A-Za-z0-9_.-]*$' | grep -v '^pm-')
+	# the results ring's slots, newest first by time (ls -t reads the names' metadata, no content)
+	# shellcheck disable=SC2010 # nmbd's own results.NN.jsonl names
+	res=$(ls -1t | grep -E '^results\.[0-9][0-9]\.jsonl$')
+	keep=$(printf '%s\n' "$names" | grep -v -E '^results\.[0-9][0-9]\.jsonl$')
+	# shellcheck disable=SC2012 # sizes of the checked names only; a name that is not one matches nothing
+	sizes=$(ls -lnA | awk '{ print $5, $NF }')
 	cd /
 	[ -n "$names" ] || return 0
-	# shellcheck disable=SC2086 # one name per word, by the pattern above
-	(cd "$MNT/$DATA" && as_nmb -c -f - $names) | head -c "$((SNAP_MAX + 1))" >"$new"
-	size=$(wc -c <"$new")
+	# rotation cap (RTGAPS): the newest results slots that fit beside outages and usage; the
+	# oldest are dropped from the snapshot (never from the store) and named in the log
+	kept_res=$(fit_results "$keep" "$res" "$sizes")
+	dropped=$(printf '%s\n' "$res" | awk -v k="$kept_res" 'BEGIN { n = split(k, a, "\n"); for (i = 1; i <= n; i++) in_k[a[i]] = 1 }
+		$0 != "" && !($0 in in_k) { printf "%s ", $0 }')
+	while :; do
+		# shellcheck disable=SC2086 # one name per word, by the patterns above
+		set -- $keep $kept_res
+		[ $# -gt 0 ] || return 0
+		(cd "$MNT/$DATA" && as_nmb -c -f - "$@") | head -c "$((SNAP_MAX + 1))" >"$new"
+		size=$(wc -c <"$new")
+		[ "$size" -gt "$SNAP_MAX" ] || break
+		# the estimate was short: drop the oldest kept slot and try again
+		[ -n "$kept_res" ] || break
+		last=$(printf '%s\n' "$kept_res" | tail -n 1)
+		dropped="$dropped$last "
+		kept_res=$(printf '%s\n' "$kept_res" | sed '$d')
+	done
 	if [ "$size" -gt "$SNAP_MAX" ] || [ "$size" -eq 0 ]; then
 		rm -f "$new"
 		log warning "snapshot not written (size $size, limit $SNAP_MAX)"
 		return 1
 	fi
+	[ -z "${dropped% }" ] || log notice "snapshot over $SNAP_MAX bytes: oldest results left out: ${dropped% }"
 	if cmp -s "$new" "$SNAP"; then
 		rm -f "$new"
 		return 0
@@ -90,10 +137,62 @@ do_prune() {
 	done
 }
 
+# redact: addresses out of free text (log lines): IPv4, MAC, IPv6-like (3+ colons), e-mail
+redact() {
+	sed -E -e 's/[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]{1,2})?/<ip>/g' \
+		-e 's/[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}/<mac>/g' \
+		-e 's/[0-9A-Fa-f]{0,4}(:[0-9A-Fa-f]{0,4}){3,}/<ip6>/g' \
+		-e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<mail>/g'
+}
+
+# debug_text: the summary (GAPS-6 item 5, Python report/invasive_logger.py, router part): the
+# release, nmbd's own status (codes and numbers only, asked as nmb), the GeoIP state, memory,
+# space and the newest NMB log lines without their time stamps, redacted
+debug_text() {
+	echo 'NMB debug summary 1'
+	grep -E '^NMB_(VERSION|COMMIT|BOARD)=' /etc/nmb_release 2>/dev/null
+	echo '-- status'
+	start-stop-daemon -S -q -p "$RUNPID" -c nmb:nmb -x /usr/sbin/nmbd -- --status </dev/null 2>&1 | head -c 12288 | redact
+	echo '-- geo'
+	grep -E '^(mode|geo|kernel|effective)=[A-Za-z]{0,5}$' /var/run/nmb-geo 2>/dev/null
+	echo '-- memory'
+	grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
+	echo '-- space'
+	df -k /overlay /tmp "$MNT" 2>/dev/null | awk 'NR > 1 { print $6, $2, $4 }'
+	echo '-- log'
+	logread 2>/dev/null | grep -E ' (nmbd|nmb-[a-z-]+|procd)(\[[0-9]+\])?: ' | tail -n "$LOG_LINES" |
+		sed -E 's/^[A-Za-z]{3} [A-Za-z]{3} +[0-9]+ [0-9:]{8} [0-9]{4} //' | redact
+}
+
+# do_debug: the summary to the overlay at most once a run (daily), written only when it differs
+# from the last one in more than its figures (digits are left out of the comparison), so the
+# flash gets at most one file of DEBUG_MAX bytes a day; root 0600 in root's 0700 folder. A copy
+# goes to a plugged-in stick (vfat at $MNT: no links there, so root may write the fixed name).
+do_debug() {
+	[ -d "$SNAPDIR" ] && [ ! -L "$SNAPDIR" ] || mkdir -m 0700 "$SNAPDIR" || return 1
+	umask 077
+	new=$DEBUG.new
+	rm -f "$new"
+	debug_text | head -c "$DEBUG_MAX" >"$new"
+	if [ -f "$DEBUG" ] && [ "$(tr -d 0-9 <"$new")" = "$(tr -d 0-9 <"$DEBUG")" ]; then
+		:
+	else
+		mv -f "$new" "$DEBUG" && sync
+	fi
+	rm -f "$new"
+	if awk -v p="$MNT" '$2 == p { t = $3 } END { exit (t == "vfat") ? 0 : 1 }' /proc/mounts; then
+		if ! { cp -f "$DEBUG" "$MNT/$DEBUG_STICK.new" && mv -f "$MNT/$DEBUG_STICK.new" "$MNT/$DEBUG_STICK"; }; then
+			log warning "the debug summary was not copied to the stick"
+		fi
+	fi
+	return 0
+}
+
 case "$1" in
 mount) do_mount ;;
 prune) do_prune ;;
-daily) while sleep 86400; do do_snapshot; done ;;
+daily) while sleep 86400; do do_snapshot; do_debug; done ;;
+debug) do_debug ;;
 snapshot) do_snapshot ;;
-*) echo 'usage: nmb-ramdata mount|prune|daily|snapshot' >&2; exit 2 ;;
+*) echo 'usage: nmb-ramdata mount|prune|daily|snapshot|debug' >&2; exit 2 ;;
 esac

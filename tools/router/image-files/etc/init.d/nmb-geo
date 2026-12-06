@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# NMB GeoIP country and Wi-Fi regulatory domain (package RTGAPS; /usr/libexec/nmb-geo says what
+# it does). Root: it is the one that may write the radio's country; the lookup itself runs as nmb.
+# shellcheck disable=SC2034 # read by /etc/rc.common
+START=96
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /bin/sh /usr/libexec/nmb-geo loop
+	procd_set_param respawn
+	procd_close_instance
+}

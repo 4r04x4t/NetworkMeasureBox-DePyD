@@ -4,6 +4,7 @@ etc/banner.failsafe f
 etc/banner.ssh f
 etc/config d
 etc/config/dropbear f
+etc/config/nmb f
 etc/dropbear d
 etc/dropbear/authorized_keys f
 etc/hotplug.d d
@@ -16,6 +17,7 @@ etc/hotplug.d/iface/60-nmb-wan-admin f
 etc/hotplug.d/net d
 etc/hotplug.d/net/50-nmb-mob f
 etc/init.d d
+etc/init.d/nmb-geo f
 etc/init.d/nmb-guard f
 etc/init.d/nmb-ramdata f
 etc/nmb_release f
@@ -32,6 +34,7 @@ mnt/nmb-data d
 usr d
 usr/libexec d
 usr/libexec/nmb-data-worker f
+usr/libexec/nmb-geo f
 usr/libexec/nmb-ramdata f
 usr/libexec/nmb-ssh-guard f
 usr/libexec/nmb-wifi-state f
