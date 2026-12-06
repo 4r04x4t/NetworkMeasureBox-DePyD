@@ -139,6 +139,7 @@ nmb/internal/clock/bootfile
 nmb/internal/config/schema
 nmb/internal/config/speedconf
 nmb/internal/ipc
+nmb/internal/netd/portalstate
 nmb/internal/netx
 nmb/internal/probe/echo
 nmb/internal/probe/engine
