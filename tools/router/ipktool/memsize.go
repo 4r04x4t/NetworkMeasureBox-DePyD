@@ -40,16 +40,18 @@ import (
 //	load      no segment above the stripped file budget of router:size (5,570,560 B since
 //	          2026-11-24: measured 5,046,463 B on int/2 26e44df with M-01, SPD-1, M-09a and
 //	          M-04a, plus 10 %, rounded up to 64 KiB; it was 4,784,128): a read-only segment
-//	          is file content, so above it something is zero-filled.
+//	          is file content, so above it something is zero-filled. Since 2026-12-06 (RTFINAL,
+//	          RTGAPS + RTHTTPS + RTMEM merged) it is router:size's stripped budget, 6,029,312 B:
+//	          measured 5,963,967 B stripped; the sum 6,026,324 B (writable 222,472 B memsiz).
 //	sum       the two together: every file byte mapped and the writable budget on top
-//	          (5,832,704, 23 % of the board's 24.9 MB; the read-only part is page cache the
+//	          (6,291,456 since 2026-12-06, 25 % of the board's 24.9 MB; the read-only part is page cache the
 //	          kernel can drop, the writable part, unchanged, is not).
 //
 // Raise one only with a new measurement and its reason here.
 const (
 	routerMaxWritable = 262144
-	routerMaxLoad     = 5570560
-	routerMaxSum      = 5832704
+	routerMaxLoad     = 6029312
+	routerMaxSum      = 6291456
 	// maxPackageBytes bounds what is read of a package and of the program in it.
 	maxPackageBytes = 64 << 20
 	ipkDataName     = "data.tar.gz"

@@ -142,6 +142,7 @@ nmb/internal/clock
 nmb/internal/clock/bootfile
 nmb/internal/config/schema
 nmb/internal/config/speedconf
+nmb/internal/fetchspool
 nmb/internal/ipc
 nmb/internal/netd/portalstate
 nmb/internal/netx
@@ -156,11 +157,13 @@ nmb/internal/redact
 nmb/internal/routerd
 nmb/internal/sandbox
 nmb/internal/speed
+nmb/internal/speed/brokered
 nmb/internal/speed/budget
 nmb/internal/speed/iperf3
 nmb/internal/speed/iperf3/client
 nmb/internal/speed/iperf3/proto
 nmb/internal/speed/librespeed
+nmb/internal/speed/memguard
 nmb/internal/speed/plainhttp
 nmb/internal/speed/runner
 nmb/internal/speed/sched

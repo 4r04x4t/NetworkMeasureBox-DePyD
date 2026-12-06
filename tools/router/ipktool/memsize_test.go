@@ -139,7 +139,7 @@ func TestMemSizeDefaultsAndUsage(t *testing.T) {
 	if rc := run([]string{"memsize", "-in", fault}, &out, &errb); rc != exitFail {
 		t.Fatalf("the device fault without flags: rc %d, out %q err %q", rc, out.String(), errb.String())
 	}
-	if want := "budget\twritable\t262144\tload\t5570560\tsum\t5832704\n"; !strings.Contains(out.String(), want) {
+	if want := "budget\twritable\t262144\tload\t6029312\tsum\t6291456\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("output %q lacks the router budget %q", out.String(), want)
 	}
 	// One byte over the router's writable budget, alone.
