@@ -5,6 +5,7 @@ package fulld
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -34,23 +35,38 @@ func (o ooklaPlaces) programDir() string { return ooklasvc.ProgramDir(o.root) }
 func (o ooklaPlaces) home() string       { return ooklasvc.HomeDir(o.root) }
 
 // ooklaRecords reads the acceptance and the install record; ok false when either is missing,
-// malformed or not for each other.
-func ooklaRecords(st rtrState) (ookla.Acceptance, ookla.Install, bool) {
+// malformed or not for each other. Without the state's install record the root-owned copy
+// beside the program counts (installed is a fact of the program, not of the acceptance: a
+// withdraw on the web page and a new accept drop the state's copy only; package SETUPCOL2).
+func ooklaRecords(st rtrState, rootCopy func() (ookla.Install, error)) (ookla.Acceptance, ookla.Install, bool) {
 	if st.o.Open == nil {
 		return ookla.Acceptance{}, ookla.Install{}, false
 	}
 	ab, ok1 := st.Read(ookla.FileAcceptance)
-	ib, ok2 := st.Read(ookla.FileInstall)
-	if !ok1 || !ok2 {
+	if !ok1 {
 		return ookla.Acceptance{}, ookla.Install{}, false
 	}
 	a, err1 := ookla.ParseAcceptance(ab)
-	in, err2 := ookla.ParseInstall(ib)
+	in, err2 := stateInstall(st, rootCopy)
 	if err1 != nil || err2 != nil || !a.ValidFor(in) {
 		return ookla.Acceptance{}, ookla.Install{}, false
 	}
 	return a, in, true
 }
+
+// stateInstall is the state's install record, else the root-owned copy (nil: none).
+func stateInstall(st rtrState, rootCopy func() (ookla.Install, error)) (ookla.Install, error) {
+	if ib, ok := st.Read(ookla.FileInstall); ok {
+		return ookla.ParseInstall(ib)
+	}
+	if rootCopy == nil {
+		return ookla.Install{}, errors.New("fulld: no Ookla install record")
+	}
+	return rootCopy()
+}
+
+// ooklaRootCopy reads the install record the helper wrote beside the program.
+func ooklaRootCopy() (ookla.Install, error) { return ooklasvc.LoadInstall(ooklasvc.Base) }
 
 // ooklaEngine is M-10's engine in the general set: made from the state records at each job,
 // refused (engine_config row) while they are missing; Ookla's hourly rule
@@ -63,7 +79,7 @@ func ooklaEngine(state StateOpener, dial ooklasvc.Dial, fo *ooklaFO) runner.Engi
 		Code:    ookla.Code,
 		Version: ookla.EngineVersion,
 		Make: func(speedconf.Settings) (speed.Engine, error) {
-			a, in, _ := ooklaRecords(rtrState{o: state})
+			a, in, _ := ooklaRecords(rtrState{o: state}, ooklaRootCopy)
 			chosen := storedServerID(state) // the default server of the box settings (SETWEB)
 			conf := fo.Conf()
 			e, err := ookla.New(ookla.Deps{Install: in, Acceptance: a, Addrs: ifaceAddrs, Exec: ooklasvc.Client(dial),

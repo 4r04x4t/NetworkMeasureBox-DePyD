@@ -64,7 +64,7 @@ func ooklaTermsState(st rtrState, pin func() (string, [32]byte, bool), socket st
 			s.Accepted, s.AcceptedAt = true, a.At
 		}
 	}
-	_, _, s.Installed = ooklaRecords(st)
+	_, _, s.Installed = ooklaRecords(st, ooklaRootCopy)
 	s.Installed = s.Installed && s.Accepted
 	if fi, err := os.Stat(socket); err == nil && fi.Mode()&os.ModeSocket != 0 {
 		s.Running = true
