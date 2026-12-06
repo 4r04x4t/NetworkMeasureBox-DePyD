@@ -84,7 +84,7 @@ board; it is the hardware, not the language.
 **To measure a 1 Gbit/s line:** use the Raspberry Pi 4 or a PC with the general build (900+ Mbit/s
 measured on 2026-12-05), or a stronger OpenWrt router with a multi-core ARM and at least 256–512 MB of RAM,
 which can run the general build. See the recommended routers in the Python repository's
-`docs/NATIVE_WORK_PLAN.md`, section 1.4.
+`docs/ROUTER_PORTING_AND_DEPYTHONIZATION_PLAN.md`, section 1.4.
 
 ## 7. What the router does not have (yet)
 
