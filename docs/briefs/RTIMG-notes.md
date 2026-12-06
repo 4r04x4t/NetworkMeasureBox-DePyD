@@ -113,6 +113,16 @@ snapshot refused (logged).
 - Snapshot rotation: names come from the existing pattern (no content is read by root); `ls -ln`
   reads metadata only. Tar still runs as nmb.
 
+### Clock after a late WAN (bug found on the board 2026-12-06)
+
+After a boot where the WAN lease came late, sysntpd never set the clock. It stayed on the build
+date for more than 4 minutes after the lease, and a one-shot `ntpd -q` fixed it. Fix:
+`/etc/hotplug.d/iface/55-nmb-ntp`. On ifup/ifupdate of wan or lan, while
+/var/run/nmb-ntp-synced is missing, it restarts sysntpd (at most once per 30 s, no flash write).
+busybox ntpd then resolves its servers again and steps the clock. Its `-S` hook (90-nmbd) writes
+the marker, so nmbd's clock state turns synced. Tested in router:hotplug (ntp-kick-cases.sh).
+Not yet seen on the board.
+
 ### Open
 
 - The rotation and the debug summary were tested on the host with fakes, not yet on the board.
