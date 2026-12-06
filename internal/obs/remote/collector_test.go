@@ -184,9 +184,18 @@ func TestCollectorLogLines(t *testing.T) {
 	}
 	s.Offer(line("a"))
 	until(t, func() bool { return len(sc.sent()) == 1 })
-	s.o.Clock.(interface{ Advance(time.Duration) }).Advance(2 * time.Second)
+	// the retry timer may be set after a single Advance (seen under qemu-user, RTFINAL): advance
+	// until the second batch went
+	clk := s.o.Clock.(interface{ Advance(time.Duration) })
+	clk.Advance(2 * time.Second)
 	s.Offer(line("b"))
-	until(t, func() bool { return len(sc.sent()) == 2 })
+	until(t, func() bool {
+		if len(sc.sent()) == 2 {
+			return true
+		}
+		clk.Advance(2 * time.Second)
+		return false
+	})
 	b := sc.sent()[1]
 	if b.Kind != "log" || b.FirstSeq != 2 || b.Dropped != 1 || b.Lines[0] != `{"level":"info","msg":"b"}` {
 		t.Fatalf("second batch %+v", b)
