@@ -74,6 +74,9 @@ func socket(state sandbox.Outcome) nmbcli.Socket {
 		Terms: func(op, engine string, in io.Reader, o, e io.Writer) int {
 			return guard(e, func(sandbox.Proof) int { return fulld.TermsSystem(op, engine, rootCallArgs(), in, o, e) })
 		},
+		Selftest: func(op, arg string, o, e io.Writer) int {
+			return guard(e, func(sandbox.Proof) int { return fulld.ScenarioSystem(op, arg, rootCallArgs(), o, e) })
+		},
 		LLM: func() ([]byte, error) {
 			if _, err := sandbox.Require(state); err != nil {
 				return nil, err

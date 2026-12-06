@@ -98,12 +98,13 @@ type Places struct {
 	// nmb.conf; WebLogin is the web page's password hash.
 	RunRoot, StateRoot, ConfFolder, WebLogin string
 	// log is the daemon's own structured log (brief C-03c), set by Deps; nil: none.
-	log *svclog.Svc
-	fo  *ooklaFO    // the Ookla failover state (OOKLA-FAILOVER); nil: none
-	dyn *dyndnsLive // the running DynDNS updater, for the bot's dyndns.status (BOTP); nil: none
-	md  *diagLive   // the diagnostics Markdown of the web area, for the bot's /diag (GAPS-4)
-	llm *llmLive    // the AI summary, for the web route and the bot's /ai and /llm (LLMB)
-	rl  *remoteLive // the remote log sink and maintenance mode (AUDIT-2); nil: none; nil: none
+	log  *svclog.Svc
+	fo   *ooklaFO      // the Ookla failover state (OOKLA-FAILOVER); nil: none
+	dyn  *dyndnsLive   // the running DynDNS updater, for the bot's dyndns.status (BOTP); nil: none
+	md   *diagLive     // the diagnostics Markdown of the web area, for the bot's /diag (GAPS-4)
+	llm  *llmLive      // the AI summary, for the web route and the bot's /ai and /llm (LLMB)
+	scen *scenarioLive // the guided self test's one runner (GAPS6 item 4)
+	rl   *remoteLive   // the remote log sink and maintenance mode (AUDIT-2); nil: none; nil: none
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
@@ -215,6 +216,7 @@ func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 	p.dyn = &dyndnsLive{}                   // shared by the DynDNS area and the bot's summary (BOTP)
 	p.md = &diagLive{}                      // shared by the diagnostics area and the bot's /diag (GAPS-4)
 	p.llm = &llmLive{}                      // shared by the diagnostics area and the bot's /ai and /llm (LLMB)
+	p.scen = &scenarioLive{}                // shared by the CLI's verbs and the web area (GAPS6 item 4)
 	p.rl = &remoteLive{}                    // started by the collector area, used by the maintenance area (AUDIT-2)
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
