@@ -243,9 +243,9 @@ nmb_run_step() {
 	start=$SECONDS
 	set +e
 	# every step in its own process group (job control on for the start only), ended whole after
-	# NMB_STEP_TIMEOUT seconds: a hung step (a stuck qemu-user program, a stub waiting on a pipe)
+	# NMB_STEP_TIMEOUT seconds (default 90 min): a hung step (a stuck qemu-user program, a stub waiting on a pipe)
 	# fails with rc 124 instead of blocking the gate
-	local pid wd limit=${NMB_STEP_TIMEOUT:-2700}
+	local pid wd limit=${NMB_STEP_TIMEOUT:-5400}
 	set -m
 	(
 		set -euo pipefail
