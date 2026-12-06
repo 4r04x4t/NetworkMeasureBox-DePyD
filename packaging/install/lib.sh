@@ -18,7 +18,7 @@ COMP_WANT_DIR=/var/lib/nmbd/components
 UNIT_DIR=/etc/systemd/system
 WANTS_DIR=/etc/systemd/system/multi-user.target.wants
 # The distributions the kit was run on (os-release "ID VERSION_ID" patterns).
-TESTED_OS='ubuntu 26.04, bazzite, fedora, almalinux 10, rhel 10'
+TESTED_OS='ubuntu 26.04, debian 13, bazzite, fedora, almalinux 10, rhel 10'
 
 KIT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PKG_DIR=$(dirname -- "$KIT_DIR")
@@ -132,7 +132,7 @@ os_version() {
 	(. "$ROOT/etc/os-release" 2>/dev/null && printf '%s %s' "${ID:-?}" "${VERSION_ID:-?}")
 }
 os_tested() {
-	case "$1" in 'ubuntu 26.04' | bazzite\ * | fedora\ * | 'almalinux 10'* | 'rhel 10'*) return 0 ;; esac
+	case "$1" in 'ubuntu 26.04' | 'debian 13' | bazzite\ * | fedora\ * | 'almalinux 10'* | 'rhel 10'*) return 0 ;; esac
 	return 1
 }
 
