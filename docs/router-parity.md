@@ -20,8 +20,8 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 | iPerf3 speed test (manual + schedule) | on router | plain TCP |
 | LibreSpeed | on router (since RTPARITY) | plain HTTP only: 8 bundled HTTP servers + owner's own; person-started tests only; own UDP DNS stub (Go's resolver would cost about 150 KB) |
 | Server name and location (SRVLOC) | on router | stored with each row |
-| Cloudflare speed test | cannot fit inside `nmbd` | HTTPS only; Go's TLS on MIPS needs about 32 MB of RAM (more than the router has). Possible only through OpenWrt's `uclient-fetch` + `libustream-mbedtls` (not in the image; about 250 KB flash), lower precision; not done |
-| fast.com | cannot fit inside `nmbd` | HTTPS only, as Cloudflare |
+| Cloudflare speed test | through the broker, download only (RTHTTPS-2) | internal/speed/brokered: nmb-fetch count mode (bytes counted and dropped in the broker, never in RAM or nmbd), a 1 MiB probe then a fetch sized to about 8 s (at most 50 MiB, within the data budget); time from /proc/uptime in centiseconds incl. the TLS handshake, so raw_json says `"precision":"lower precision (router)"`, engine_version `router-broker-1`; server_name Cloudflare, server_location the colo of /cdn-cgi/trace. Runs for a person's job when `cloudflare` is in speedtest.mixed_engines (default yes), under the memory guard. No upload (its body would sit in tmpfs) |
+| fast.com | through the broker, download only (RTHTTPS-2) | as Cloudflare; page flow fast.com → app script → public token → api.fast.com (urlCount=1) → one target `/speedtest/range/0-N`; server_location city, country of the target; the API's client address is not kept. Runs when `fastcom` is in speedtest.mixed_engines (default no). The app script (about 130 KB) passes through nmbd's memory once per run |
 | RTR (netztest.at) | cannot fit | HTTPS and a WebSocket-like protocol over TLS |
 | Ookla | cannot fit | Ookla publishes no MIPS program |
 | OONI | cannot fit | HTTPS, Tor/large probe lists; RAM |
@@ -148,7 +148,8 @@ the request and the body, and writes the status last. Tests: `tools/router/fetch
 | :--- | :--- | :--- |
 | speed.cloudflare.com | WE1 → GTS Root R4 (cross-signed by GlobalSign Root CA) | 2027-01-20 |
 | api.fast.com | DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3 | 2027-02-18 |
-| `*.oca.nflxvideo.net` | not checked yet (a target name comes only from a fast.com API answer); DigiCert Global Root CA and G2 are in the file for it | |
+| `*.1.oca.nflxvideo.net` | checked 2026-12-06 with a real fast.com answer from this PC (page → script → token → API): ipv4-c001-bud001-digihu-isp.1.oca.nflxvideo.net, cert `*.1.oca.nflxvideo.net`, DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3; ca-check.sh with that sample host: ok. Targets have two labels before oca.nflxvideo.net, so fetch-hosts has `*.1.` and `*.2.oca.nflxvideo.net` | 2026-12-30 (the target's own cert) |
+| fast.com | DigiCert Global G2 TLS RSA SHA256 2020 CA1 → DigiCert Global Root G2 | 2027-04-16 |
 
 Update: add the root's exact subject CN to `tools/router/ca-roots.txt`, run
 `tools/router/ca-trim.sh <ca-bundle .ipk of the pinned release>`, then `tools/router/ca-check.sh

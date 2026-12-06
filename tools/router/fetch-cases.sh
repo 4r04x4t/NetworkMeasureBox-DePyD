@@ -6,7 +6,8 @@
 
 S=/test/spool
 export NMB_FETCH_SPOOL=$S NMB_FETCH_HOSTS=/test/hosts NMB_FETCH_CA=/etc/nmb/ca.pem
-export NMB_FETCH_BIN=/test/fake-fetch NMB_FETCH_TMAX=3
+export NMB_FETCH_BIN=/test/fake-fetch NMB_FETCH_TMAX=3 NMB_FETCH_UPTIME=/test/uptime
+echo "1234.56 99.00" >/test/uptime
 mkdir -m 0700 $S $S/req $S/out && mkfifo -m 0600 $S/wake
 printf '%s\n' '# comment' speed.cloudflare.com '*.oca.nflxvideo.net' >/test/hosts
 /bin/sh /usr/libexec/nmb-fetch serve &
@@ -81,6 +82,23 @@ ask d2 slow m=GET h=speed.cloudflare.com p=/ n=100
 [ "$st" = rc=102 ] && pass time-cap || fail time-cap "$st"
 ask d3 err m=GET h=speed.cloudflare.com p=/ n=100
 [ "$st" = rc=4 ] && pass fetch-error-code || fail fetch-error-code "$st"
+
+# count mode (d=1): the bytes are counted and dropped, out/ID is b=, t0=, t1=
+ask g1 huge m=GET h=speed.cloudflare.com 'p=/__down?bytes=5000000' n=5000000 d=1
+b=$(sed -n 's/^b=//p' $S/out/g1)
+t0=$(sed -n 's/^t0=//p' $S/out/g1)
+t1=$(sed -n 's/^t1=//p' $S/out/g1)
+[ "$st" = rc=0 ] && [ "$b" = 5000000 ] && [ "$t1" -ge "$t0" ] && [ "$(wc -c <$S/out/g1)" -lt 64 ] &&
+	pass count-mode || fail count-mode "$st $(cat $S/out/g1)"
+ask g2 ok m=GET h=speed.cloudflare.com p=/ n=1000 d=1
+[ "$st" = rc=0 ] && grep -qx b=5 $S/out/g2 && pass count-short || fail count-short "$st $(cat $S/out/g2)"
+ask g3 ok m=GET h=speed.cloudflare.com p=/ n=209715201 d=1
+[ "$st" = rc=100 ] && pass count-cap || fail count-cap "$st"
+printf 'x\n' >$S/req/g4.b
+ask g4 ok m=POST h=speed.cloudflare.com p=/ n=10 d=1
+[ "$st" = rc=100 ] && pass count-post-refused || fail count-post-refused "$st"
+ask g5 ok m=GET h=speed.cloudflare.com p=/ n=10 d=2
+[ "$st" = rc=100 ] && pass count-bad-value || fail count-bad-value "$st"
 
 ln -s /etc/passwd $S/req/e1
 echo e1 >&4

@@ -30,6 +30,7 @@ cat >"$A/test/fake-fetch" <<'E'
 for a in "$@"; do printf '%s|' "$a"; done >/test/argv
 case "$(cat /test/mode)" in
 ok) printf hello ;;
+huge) head -c 6000000 /dev/zero ;;
 big) i=0; while [ $i -lt 40 ]; do printf '%0100d' 0; i=$((i + 1)); done ;;
 slow) sleep 30 ;;
 err) exit 4 ;;

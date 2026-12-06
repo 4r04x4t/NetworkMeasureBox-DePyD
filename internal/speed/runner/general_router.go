@@ -24,6 +24,9 @@ import (
 // package RTPARITY); nil: iPerf3 only.
 type GeneralOptions struct {
 	HTTP *EngineMaker
+	// More are the engines through the HTTPS broker (Cloudflare, fast.com; RTHTTPS-2), each run
+	// for a person's job when its code is in speedtest.mixed_engines.
+	More []*EngineMaker
 }
 
 // GeneralStatus are the general build's status members; none on the router.
@@ -32,10 +35,10 @@ type GeneralStatus struct{}
 type generalState struct{}
 
 // jobGeneral is the engine of the row being run: "" is iPerf3.
-type jobGeneral struct{ current string }
+type jobGeneral struct{ current, version string }
 
 // hasEngine: the runner needs its one engine.
-func (o *Options) hasEngine() bool { return o.Engine != nil || o.HTTP != nil }
+func (o *Options) hasEngine() bool { return o.Engine != nil || o.HTTP != nil || len(o.More) > 0 }
 
 // generalConfig keeps the router's schedule: iPerf3's servers and interval (brief M-04b R1).
 func (r *Runner) generalConfig(*sched.Config, *speedconf.Settings) {}
@@ -63,7 +66,7 @@ func (r *Runner) codeOf(j *job) string {
 // versionOf is the engine version of a row of the job.
 func (r *Runner) versionOf(j *job) string {
 	if j.gen.current != "" {
-		return r.o.HTTP.Version
+		return j.gen.version
 	}
 	return r.o.EngineVersion
 }
@@ -90,8 +93,15 @@ func (r *Runner) runDial() speed.DialFunc {
 	}
 }
 
-// rowExtras adds nothing on the router.
-func (r *Runner) rowExtras(*speedstore.Row, speed.Result, *job) {}
+// rowExtras names the server of a brokered engine's row (its engine cleaned the texts).
+func (r *Runner) rowExtras(row *speedstore.Row, res speed.Result, _ *job) {
+	if res.ServerName != "" {
+		row.ServerName = ptr(res.ServerName)
+	}
+	if res.ServerLocation != "" {
+		row.ServerLocation = ptr(res.ServerLocation)
+	}
+}
 
 // generalStatusLocked adds nothing on the router.
 func (r *Runner) generalStatusLocked(*Status) {}

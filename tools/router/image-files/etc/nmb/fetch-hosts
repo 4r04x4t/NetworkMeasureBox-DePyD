@@ -1,5 +1,9 @@
 # Hosts nmb-fetch may reach (RTHTTPS); "*.SUFFIX" allows one more label in front of SUFFIX.
 # Each needs its root CA in /etc/nmb/ca.pem (docs/router-parity.md, "CA file").
 speed.cloudflare.com
+fast.com
 api.fast.com
 *.oca.nflxvideo.net
+# fast.com targets have two labels before oca.nflxvideo.net (2026-12-06: ipv4-c001-bud001-digihu-isp.1.oca...)
+*.1.oca.nflxvideo.net
+*.2.oca.nflxvideo.net

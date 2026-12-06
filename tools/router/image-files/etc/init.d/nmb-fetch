@@ -34,7 +34,7 @@ start_service() {
 	procd_set_param no_new_privs 1
 	procd_set_param capabilities /etc/capabilities/nmb-fetch.json
 	procd_set_param limits core="0 0" nofile="32 32" fsize="1048576 1048576"
-	procd_add_jail nmb-fetch-jail requirejail
+	procd_add_jail nmb-fetch-jail procfs requirejail
 	procd_set_param stderr 1
 	procd_close_instance
 }

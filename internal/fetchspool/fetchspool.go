@@ -27,8 +27,12 @@ import (
 // Limits of the broker (nmb-fetch NMAX, PMAX; hosts as in RFC 1035).
 const (
 	MaxAnswer = 1 << 20
-	maxPath   = 1024
-	maxHost   = 253
+	// MaxCount is the most bytes of a counted download (nmb-fetch CMAX).
+	MaxCount = 200 << 20
+	// countAnswerMax: "b=N\nt0=N\nt1=N\n".
+	countAnswerMax = 64
+	maxPath        = 1024
+	maxHost        = 253
 	// DefaultDir is the spool the init script /etc/init.d/nmb-fetch makes.
 	DefaultDir = "/tmp/nmb/fetch"
 	// statusMax: "rc=NNN\n".
@@ -57,8 +61,49 @@ type Request struct {
 	Host string
 	Path string
 	Body []byte
-	// Max is the largest answer taken, 1..MaxAnswer bytes.
+	// Max is the largest answer taken, 1..MaxAnswer bytes (1..MaxCount when counted).
 	Max int
+	// count: the broker counts and drops the answer (Client.Count).
+	count bool
+}
+
+// Counted is a counted download: the bytes and the broker's /proc/uptime times around it
+// (centiseconds; the time includes the TLS handshake, so the rate is of lower precision).
+type Counted struct {
+	Bytes  int64
+	Centis int64
+}
+
+// Count downloads https://host+path through the broker in count mode: at most max bytes are
+// read, counted and dropped by the broker; none reach nmbd or a file.
+func (c Client) Count(ctx context.Context, host, path string, limit int) (Counted, error) {
+	b, err := c.Do(ctx, Request{Host: host, Path: path, Max: limit, count: true})
+	if err != nil {
+		return Counted{}, err
+	}
+	return parseCounted(b)
+}
+
+// parseCounted reads the three lines b=, t0=, t1= of a count answer.
+func parseCounted(b []byte) (Counted, error) {
+	var v [3]int64
+	keys := [3]string{"b=", "t0=", "t1="}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	if len(lines) != 3 {
+		return Counted{}, ErrFetch
+	}
+	for i, l := range lines {
+		num, ok := strings.CutPrefix(l, keys[i])
+		n, err := strconv.ParseInt(num, 10, 64)
+		if !ok || err != nil || n < 0 {
+			return Counted{}, ErrFetch
+		}
+		v[i] = n
+	}
+	if v[2] < v[1] {
+		return Counted{}, ErrFetch
+	}
+	return Counted{Bytes: v[0], Centis: v[2] - v[1]}, nil
 }
 
 // Client writes requests into the spool Dir.
@@ -90,12 +135,23 @@ func (c Client) Do(ctx context.Context, r Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readAnswer(paths.answer, r.Max, code)
+	ansMax := r.Max
+	if r.count {
+		ansMax = countAnswerMax
+	}
+	return readAnswer(paths.answer, ansMax, code)
 }
 
 // check applies the broker's rules (nmb-fetch host_ok without the list, path_ok, n).
 func check(r Request) error {
-	if r.Max < 1 || r.Max > MaxAnswer {
+	limit := MaxAnswer
+	if r.count {
+		limit = MaxCount
+		if r.Body != nil {
+			return fmt.Errorf("%w: a counted request is a GET", ErrRequest)
+		}
+	}
+	if r.Max < 1 || r.Max > limit {
 		return fmt.Errorf("%w: answer limit %d", ErrRequest, r.Max)
 	}
 	if !hostChars(r.Host) {
@@ -181,6 +237,9 @@ func (c Client) write(p spoolPaths, r Request) error {
 		}
 	}
 	text := "m=" + method + "\nh=" + r.Host + "\np=" + r.Path + "\nn=" + strconv.Itoa(r.Max) + "\n"
+	if r.count {
+		text += "d=1\n"
+	}
 	if err := writeNew(p.reqTmp, []byte(text)); err != nil {
 		return err
 	}
@@ -189,7 +248,7 @@ func (c Client) write(p spoolPaths, r Request) error {
 
 // writeNew creates name 0600, never through a link or over an old file.
 func writeNew(name string, b []byte) error {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(filepath.Clean(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
 	}
@@ -265,7 +324,7 @@ func readAnswer(name string, max, code int) ([]byte, error) {
 
 // readMost reads at most max bytes of name, never through a link.
 func readMost(name string, max int) ([]byte, error) {
-	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(filepath.Clean(name), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -27,7 +27,12 @@ func spool(t *testing.T, answer func(req string, body []byte) (int, string)) str
 	if err := syscall.Mkfifo(wake, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(wake, os.O_RDWR, 0)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	f, err := root.OpenFile("wake", os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,11 +41,11 @@ func spool(t *testing.T, answer func(req string, body []byte) (int, string)) str
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			id := sc.Text()
-			req, _ := os.ReadFile(filepath.Join(dir, "req", id))
-			body, _ := os.ReadFile(filepath.Join(dir, "req", id+".b"))
+			req, _ := root.ReadFile(filepath.Join("req", id))
+			body, _ := root.ReadFile(filepath.Join("req", id+".b"))
 			code, ans := answer(string(req), body)
-			_ = os.WriteFile(filepath.Join(dir, "out", id), []byte(ans), 0o600)
-			_ = os.WriteFile(filepath.Join(dir, "out", id+".st"), []byte("rc="+strconv.Itoa(code)+"\n"), 0o600)
+			_ = root.WriteFile(filepath.Join("out", id), []byte(ans), 0o600)
+			_ = root.WriteFile(filepath.Join("out", id+".st"), []byte("rc="+strconv.Itoa(code)+"\n"), 0o600)
 		}
 	}()
 	return dir
@@ -154,6 +159,30 @@ func TestBadStatusIgnored(t *testing.T) {
 		_ = os.WriteFile(name, []byte(s), 0o600)
 		if _, ok := readStatus(name); ok {
 			t.Errorf("%q taken", s)
+		}
+	}
+}
+
+func TestCountWritesModeAndParses(t *testing.T) {
+	var req string
+	dir := spool(t, func(r string, _ []byte) (int, string) { req = r; return 0, "b=25000000\nt0=123400\nt1=123900\n" })
+	got, err := Client{Dir: dir, Poll: time.Millisecond}.Count(ctx(t), "speed.cloudflare.com", "/__down?bytes=25000000", 25000000)
+	if err != nil || got != (Counted{Bytes: 25000000, Centis: 500}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if req != "m=GET\nh=speed.cloudflare.com\np=/__down?bytes=25000000\nn=25000000\nd=1\n" {
+		t.Fatalf("request %q", req)
+	}
+}
+
+func TestCountRefusals(t *testing.T) {
+	c := Client{Dir: t.TempDir()}
+	if _, err := c.Count(context.Background(), "a.example", "/", MaxCount+1); !errors.Is(err, ErrRequest) {
+		t.Errorf("over cap: %v", err)
+	}
+	for _, ans := range []string{"", "b=1\nt0=5\nt1=4\n", "b=x\nt0=1\nt1=2\n", "b=1\nt1=1\nt0=2\n", "b=-1\nt0=1\nt1=2\n"} {
+		if _, err := parseCounted([]byte(ans)); err == nil {
+			t.Errorf("%q accepted", ans)
 		}
 	}
 }
