@@ -107,7 +107,7 @@ func TestInstallerChoiceOptions(t *testing.T) {
 		code   int
 		chosen string // the "parts chosen:" line, or the refusal text
 	}{
-		{[]string{"--recommended", "--dry-run"}, 0, "parts chosen: iperf3-client bot cli"},
+		{[]string{"--recommended", "--dry-run"}, 0, "parts chosen: iperf3-client iperf3-server bot cli"},
 		{[]string{"--none", "--dry-run"}, 0, "parts chosen: none"},
 		{[]string{"--components", "bot,proxy,bot", "--dry-run"}, 0, "parts chosen: bot proxy"},
 		{[]string{"--components", "ookla", "--dry-run"}, 1, "unknown or delegated component 'ookla'"},

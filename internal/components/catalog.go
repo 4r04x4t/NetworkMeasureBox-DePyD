@@ -40,7 +40,7 @@ type Component struct {
 func Catalog() []Component {
 	return []Component{
 		{ID: "iperf3-client", Apt: []string{"iperf3"}, Dnf: []string{"iperf3"}, Program: "iperf3", Recommended: true},
-		{ID: "iperf3-server", Binaries: []string{"nmb-iperf3"}, Units: []string{"nmb-iperf3.service"}, Sysusers: []string{"nmb-iperf3.conf"}},
+		{ID: "iperf3-server", Binaries: []string{"nmb-iperf3"}, Units: []string{"nmb-iperf3.service"}, Sysusers: []string{"nmb-iperf3.conf"}, Recommended: true},
 		{ID: "bot", Binaries: []string{"nmb-bot"}, Units: []string{"nmb-bot.service"}, Sysusers: []string{"nmb-bot.conf"}, Recommended: true},
 		{ID: "adblock", Binaries: []string{"nmb-adblock"}, Units: []string{"nmb-adblock.service"}, Sysusers: []string{"nmb-adblock.conf"}},
 		{ID: "wireguard", Binaries: []string{"nmb-wg"}, Units: []string{"nmb-wg.service"}, Sysusers: []string{"nmb-wg.conf"}},
