@@ -246,6 +246,9 @@ func ScenarioSystem(op, arg string, call func(ctx context.Context, verb string, 
 func printPlans(w io.Writer, l ScenarioList, steps bool) {
 	for _, s := range l.Scenarios {
 		_, _ = fmt.Fprintf(w, "%s: changes %v; nmb-netd restores it after 45 min whatever happens\n", s.ID, s.Change)
+		if s.Error != "" {
+			_, _ = fmt.Fprintf(w, "  preflight not checked: %s\n", s.Error)
+		}
 		for _, x := range s.Preflight {
 			_, _ = fmt.Fprintf(w, "  preflight %-4s %s\n", x.Verdict, x.Check)
 		}
