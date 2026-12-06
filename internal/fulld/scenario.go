@@ -131,8 +131,9 @@ func (n netdScenario) Harmless(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 	for _, k := range harmlessKeys() {
-		if v, ok := g.Values[k]; ok && v != "" && !slices.Contains(g.Locked, k) {
-			return map[string]string{k: v}, nil
+		// its running value, or "" (the default) for a key set nowhere: either way no change
+		if !slices.Contains(g.Locked, k) {
+			return map[string]string{k: g.Values[k]}, nil
 		}
 	}
 	return nil, errors.New("no unlocked setting to hold")
@@ -143,6 +144,11 @@ type ScenarioArgs struct {
 	ID     string `json:"id,omitempty"`
 	Answer string `json:"answer,omitempty"`
 	Dry    bool   `json:"dry,omitempty"`
+}
+
+// watchdogAnswer is selftest.watchdog's answer (an IPC answer is an object).
+type watchdogAnswer struct {
+	Results []scenario.Result `json:"results"`
 }
 
 // ScenarioList is selftest.list: every scenario with its steps and the preflight now.
@@ -198,7 +204,9 @@ func (p Places) scenarioVerbs(clk clock.Clock) []ipc.Verb {
 		v(VerbScenarioStatus, func(context.Context, ScenarioArgs) (any, error) { return r.Status(), nil }),
 		v(VerbScenarioAnswer, func(_ context.Context, a ScenarioArgs) (any, error) { return ok(r.Answer(a.Answer)) }),
 		v(VerbScenarioAbort, func(context.Context, ScenarioArgs) (any, error) { return ok(r.Abort()) }),
-		v(VerbScenarioWatchdog, func(ctx context.Context, _ ScenarioArgs) (any, error) { return r.WatchdogTest(ctx), nil }),
+		v(VerbScenarioWatchdog, func(ctx context.Context, _ ScenarioArgs) (any, error) {
+			return watchdogAnswer{r.WatchdogTest(ctx)}, nil
+		}),
 	}
 }
 
@@ -217,10 +225,10 @@ func ScenarioSystem(op, arg string, call func(ctx context.Context, verb string, 
 			return 0
 		}
 	case "watchdog":
-		var rs []scenario.Result
-		err = call(ctx, VerbScenarioWatchdog, ScenarioArgs{}, &rs)
+		var a watchdogAnswer
+		err = call(ctx, VerbScenarioWatchdog, ScenarioArgs{}, &a)
 		if err == nil {
-			return printResults(stdout, rs)
+			return printResults(stdout, a.Results)
 		}
 	default:
 		verb := map[string]string{"start": VerbScenarioStart, "status": VerbScenarioStatus, "answer": VerbScenarioAnswer, "abort": VerbScenarioAbort}[op]
