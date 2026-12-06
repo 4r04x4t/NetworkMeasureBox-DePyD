@@ -102,3 +102,47 @@ ad blocker (the router no longer runs a DHCP/DNS server), Ookla, HTTPS inside `n
   `/tmp` ran it out of memory once on 2026-12-06 (nothing was flashed; the second try worked).
 - Backups of every flash part, including `art` (the radio calibration), are kept off the router; never
   flash without them.
+
+## 9. The buttons: Reset and failsafe
+
+The NMB image keeps OpenWrt's reset button handler (`/etc/rc.button/reset`). The **Reset** button is the
+small hole on the back; press it with a pin.
+
+### While the router is running
+
+| Press | What happens |
+| :--- | :--- |
+| Shorter than 1 s, then release | **Restart.** Settings and the daily data copy stay; the minute summaries in RAM are lost. |
+| 1–4 s, then release | Nothing. |
+| **5 s or longer**, then release | **Factory reset**, then restart. The writable flash (overlay) is wiped. |
+
+A factory reset deletes everything the router stored: NMB's settings (`/etc/nmb`), the web password, the
+daily data copy (`/etc/nmb-snap`, so results and outages are gone) and every other change. The NMB image
+itself stays: after the reset `nmbd` runs with the image's own defaults, as a measuring client that asks
+the network for an address, reachable at `192.168.243.1` by cable, with the web page off until a password
+is set over SSH (`nmbd --web-password`). The owner's SSH key is part of the image, so SSH still works.
+
+Before a factory reset on purpose, save the data:
+
+```sh
+ssh root@<address> /usr/libexec/nmb-ramdata snapshot
+scp -O root@<address>:/etc/nmb-snap/data.tar .
+```
+
+### Failsafe mode (when the settings lock you out)
+
+1. Unplug the power and plug it back in.
+2. When the **SYS light starts blinking** (about 10–15 s in), press Reset briefly once. The light then
+   blinks fast.
+3. The router comes up at **`192.168.1.1`** with a minimal system: none of the stored settings are loaded,
+   and SSH works without a password.
+4. Give the PC the fixed address `192.168.1.2`, mask `255.255.255.0`, on the cable, and `ssh root@192.168.1.1`.
+5. Then either:
+   - repair: `mount_root`, fix the file under `/etc`, `reboot`;
+   - wipe all settings: `firstboot && reboot` (same as a factory reset);
+   - go back to official OpenWrt: [router-way-back.md](router-way-back.md).
+
+### The QSS/WPS button
+
+The QSS (WPS) button on the front joins Wi-Fi devices by push button. In the measuring-client image the
+radio is off, so it does nothing; it does not affect NMB.
