@@ -67,19 +67,9 @@ set -euo pipefail
 # (RT-1043a3 6.1), so this is not an overlay figure; the hard limit is the image size rule of
 # RT-1043a3 6.4 (router:image-size: ipktool imagesize, which tools/router/imagebuilder.sh runs
 # on every image it builds; this script builds no image).
-# RT-1043b1 (brief RT-1043b 5.1, B-R16) re-set it from its own measurement: the daemon links
-# internal/redact and internal/statefile, and either alone passes the old budget of 2,097,152 B
-# stripped / 524,288 B xz (skeleton: 1,835,199 B / 493,220 B). Measured 2026-11-20, go1.27.4:
-# 3,801,279 B stripped, about 967,100 B xz -9e (it moves by some tens of bytes with the stamped
-# revision). Budget then: that plus about 5 %, rounded up to 64 KiB (3,997,696 / 1,048,576).
-# RT-1043b2 (B-R16) re-set it again: the status path links internal/ipc, internal/status and the
-# socket half of net. Measured 2026-11-21, go1.27.4: 4,325,567 B stripped, about 1,076,800 B
-# xz -9e. Budget: that plus 10 %, rounded up to 64 KiB; raise it only with a new measurement.
-# Measuring packages M-01 (ICMP probe), SPD-1 (speed foundation), M-09a (iPerf3) and M-04a (runner)
-# re-set it: measured 2026-11-24 on int/2 26e44df, go1.27.4: 5,046,463 B stripped, 1,239,820 B
-# xz -9e. Budget: that plus 10 %, rounded up to 64 KiB (5,570,560).
-# M-02a re-set the xz budget (2026-11-26, plus about 5 %); an early warning, the hard limit is the image
-# size rule above. RTIMG (2026-12-05, int/5 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
+# Earlier budgets and their measurements (RT-1043b1, RT-1043b2, M-01/SPD-1/M-09a/M-04a, M-02a) are in
+# this file's git history. Raise one only with a new measurement. RTIMG (2026-12-05, int/5
+# 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
 readonly BUDGET_STRIPPED=6029312
 # RTPARITY (2026-12-06, LibreSpeed over HTTP, netx's UDP name stub): 1,508,604 B xz -9e after the
 # savings (no list fetch or cache on the router); 1,507,328 left no room: plus 4 %, up to 64 KiB.
