@@ -1,0 +1,69 @@
+# NMB web UI and ssh from the WAN's own network (package RTIMG, owner decision 2026-12-05): TCP 22
+# and 8080 are let in on zone wan only from the IPv4 subnet the WAN's lease gave, and only when
+# that subnet is private (RFC 1918): the home network in front of the box, never the internet.
+# Sourced by /sbin/hotplug-call iface. One rule, firewall.nmb_wan_admin (src wan, src_ip the
+# subnet); with no private lease it is switched off, never opened wider. The flash is written and
+# fw4 reloaded only when the rule changes. dropbear takes keys only (the guard keeps both password
+# options off); nmbd's 8080 asks its own login.
+# shellcheck shell=sh
+
+[ "$INTERFACE" = wan ] || exit 0
+case "$ACTION" in ifup | ifupdate) ;; *) exit 0 ;; esac
+
+# shellcheck source=/dev/null # the image's own library
+. /lib/functions/network.sh
+
+# nmb_wan_private NET/PREFIX: the subnet is inside 10/8, 172.16/12 or 192.168/16 (prefix 8..30)
+nmb_wan_private() {
+	nmb_p=${1#*/}
+	case "$nmb_p" in '' | *[!0-9]*) return 1 ;; esac
+	[ "$nmb_p" -ge 8 ] && [ "$nmb_p" -le 30 ] || return 1
+	case "$1" in
+	10.*) return 0 ;;
+	172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) [ "$nmb_p" -ge 12 ] ;;
+	192.168.*) [ "$nmb_p" -ge 16 ] ;;
+	*) return 1 ;;
+	esac
+}
+
+nmb_wan_want() {
+	nmb_net=''
+	network_flush_cache
+	nmb_sub=""
+	network_get_subnet nmb_sub wan || return 0
+	nmb_ip=${nmb_sub%/*}
+	nmb_pfx=${nmb_sub#*/}
+	nmb_nw=$(/bin/ipcalc.sh "$nmb_ip" "$nmb_pfx" 2>/dev/null | sed -n 's/^NETWORK=//p')
+	case "$nmb_nw" in '' | *[!0-9.]*) return 0 ;; esac
+	nmb_wan_private "$nmb_nw/$nmb_pfx" && nmb_net="$nmb_nw/$nmb_pfx"
+}
+
+nmb_wan_apply() {
+	nmb_wan_want
+	if [ -n "$nmb_net" ]; then
+		[ "$(uci -q get firewall.nmb_wan_admin.src_ip)" = "$nmb_net" ] &&
+			[ "$(uci -q get firewall.nmb_wan_admin.enabled)" = 1 ] && return 0
+		uci -q batch <<NMB || return 1
+delete firewall.nmb_wan_admin
+set firewall.nmb_wan_admin=rule
+set firewall.nmb_wan_admin.name='NMB-wan-admin'
+set firewall.nmb_wan_admin.src='wan'
+set firewall.nmb_wan_admin.family='ipv4'
+set firewall.nmb_wan_admin.proto='tcp'
+set firewall.nmb_wan_admin.dest_port='22 8080'
+set firewall.nmb_wan_admin.src_ip='$nmb_net'
+set firewall.nmb_wan_admin.target='ACCEPT'
+set firewall.nmb_wan_admin.enabled='1'
+NMB
+		logger -t nmb-wan-admin "ssh and web UI open from the WAN subnet $nmb_net"
+	else
+		[ -z "$(uci -q get firewall.nmb_wan_admin)" ] && return 0
+		[ "$(uci -q get firewall.nmb_wan_admin.enabled)" = 0 ] && return 0
+		uci -q set firewall.nmb_wan_admin.enabled='0' || return 1
+		logger -t nmb-wan-admin 'the WAN lease is not private: ssh and web UI closed on the WAN'
+	fi
+	uci -q commit firewall || return 1
+	[ ! -e /var/run/fw4.state ] || fw4 -q reload
+}
+
+nmb_wan_apply

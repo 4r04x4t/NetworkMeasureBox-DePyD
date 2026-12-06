@@ -443,5 +443,7 @@ planted guard guard.boardlan 'all-good-writes-nothing board-lan-device-taken' 'b
 planted guard guard.oldlandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-renamed-wan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-bridge-with-an-uplink-port-refused' 'ssh-lan-bridge-with-an-uplink-port-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-on-a-renamed-wan-refused' || rc=1
 planted guard guard.noreorder 'all-good-writes-nothing ssh-include-moved-first' 'ssh-include-moved-first' || rc=1
 plant_renders || rc=1
+# RTIMG: the WAN admin hook opens only RFC 1918 subnets
+bash "$HERE/wan-admin-cases.sh" >/dev/null || { echo 'guard-selftest: wan-admin-cases failed'; rc=1; }
 [ "$rc" = 0 ] || { echo 'guard-selftest: FAILED (plants)'; exit 1; }
 echo 'guard-selftest: all cases passed'

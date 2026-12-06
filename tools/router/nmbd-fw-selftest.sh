@@ -11,8 +11,8 @@
 #                     then the prints, the include files put in place of their include lines, loaded
 #                     with the PC's nft into a private network namespace (fw-netns.sh): the stock
 #                     firewall gives fw-nmbd-stock.want, the image's fw-nmbd-image.want (the image's
-#                     fw-netns.want with TCP 8080 open from private sources on the uplinks: owner
-#                     decision B of RT-WEB-1), whatever the
+#                     fw-netns.want with TCP 8080 closed on the uplinks: RTIMG, which leaves the WAN
+#                     to the image rule firewall.nmb_wan_admin), whatever the
 #                     order of the guard; the stock print without the include must open TCP 8080 on
 #                     wlan0 and mob0 (the plant: a matrix that cannot see the include proves nothing)
 # Usage: tools/router/nmbd-fw-selftest.sh --rootfs DIR
@@ -198,10 +198,10 @@ matrix_is stock-nmbd "$O/stock-nmbd.nft" "$STOCK_WANT"
 matrix_is image-nmbd "$O/image-nmbd.nft" "$IMAGE_WANT"
 matrix_is image-guard-first "$O/image-guard-first.nft" "$IMAGE_WANT"
 matrix_is image-guard-last "$O/image-guard-last.nft" "$IMAGE_WANT"
-# the image's matrix with the include is the image's own (fw-netns.want, RT-1043u) but for TCP
-# 8080 from the private kinds on the three uplinks: nothing else may differ
-d=$( (diff -- "$UPLINK_MATRIX" "$IMAGE_WANT" || true) | grep '^[<>]' | sed -E 's/^([<>]) in (eth0\.2|wlan0|mob0) tcp\/8080 from (10\/8|172\.16\/12|192\.168\/16|169\.254\/16|unique-local-v6|link-local-v6): (closed|open)$/\1 \4/' | sort | uniq -c | tr -s ' ' | tr '\n' ';')
-[ "$d" = ' 18 < closed; 18 > open;' ] && pass image-want-differs-by-8080 || fail image-want-differs-by-8080 "$d"
+matrix_is image-wanadmin "$O/image-wanadmin.nft" "$HERE/fw-nmbd-wanadmin.want"
+# the image's matrix with the include is the image's own (fw-netns.want, RT-1043u): since RTIMG
+# the include opens nothing on the uplinks, so nothing may differ
+cmp -s -- "$UPLINK_MATRIX" "$IMAGE_WANT" && pass image-want-is-uplink-matrix || fail image-want-is-uplink-matrix "$(diff -- "$UPLINK_MATRIX" "$IMAGE_WANT" | grep -c '^[<>]' || true) lines differ"
 matrix_is stock-guard-first "$O/stock-guard-first.nft" "$STOCK_WANT"
 matrix_is stock-guard-last "$O/stock-guard-last.nft" "$STOCK_WANT"
 # every NMB port, TCP and UDP, from IPv4 and IPv6, in and across to the LAN side's addresses
@@ -210,17 +210,17 @@ ports_is image-nmbd "$O/image-nmbd.nft" "$PORTS_IMAGE_WANT"
 # the checker's plant (round 2, F1): the rule narrowed to TCP 8080; UDP and the other TCP ports
 # must be seen open on the uplinks of the stock firewall
 inlined "$O/stock-nmbd.nft" "$T/narrow.nft"
-sed -i 's/meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 }/tcp dport 8080/' "$T/narrow.nft"
+sed -i 's/meta l4proto { tcp, udp } th dport { 80, 5201, 8443 }/tcp dport 8443/' "$T/narrow.nft"
 if cmp -s "$T/narrow.nft" "$T/stock-nmbd.p.nft"; then fail plant-narrow 'the sed changed nothing'; else
 	ports_plant narrow "$T/narrow.nft" 'in wlan0 udp/5201 from public-v4: open' 'in mob0 tcp/80 from public-v6: open' \
 		'cross wlan0 to br-lan udp/8443 from public-v4: open' 'in wlan0 udp/80 from link-local-v6: open'
 fi
-# the checker's plant (RT-WEB-1 round 2): the web accept rules widened to every source; TCP 8080
-# from a public source must then be seen open on the uplinks
+# the checker's plant (RTIMG): the web UI's drop rule left out; TCP 8080 from a public source
+# must then be seen open on wlan0 and mob0 (eth0.2 stays with zone wan)
 inlined "$O/stock-nmbd.nft" "$T/wide.nft"
-sed -i -E 's/ip6? saddr \{ [^}]* \} accept comment "nmbd-ports: web/accept comment "nmbd-ports: web/' "$T/wide.nft"
+sed -i '/comment "nmbd-ports: web UI from the LAN/d' "$T/wide.nft"
 if cmp -s "$T/wide.nft" "$T/stock-nmbd.p.nft"; then fail plant-wide 'the sed changed nothing'; else
-	ports_plant wide "$T/wide.nft" 'in eth0.2 tcp/8080 from public-v4: open' 'in wlan0 tcp/8080 from public-v6: open' \
+	ports_plant wide "$T/wide.nft" 'in wlan0 tcp/8080 from public-v6: open' \
 		'in mob0 tcp/8080 from public-v4: open'
 fi
 # the plant: the stock print without the include; TCP 8080 must be seen open on wlan0 and mob0

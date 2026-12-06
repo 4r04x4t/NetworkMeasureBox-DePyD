@@ -1,12 +1,11 @@
 # nmbd's fw4 include (brief RT-1043b5), section firewall.nmbd_ports: chain-prepend of chain input,
 # so before the established accept and every zone jump. NMB's ports (Web UI 80 and 8080, iperf3
 # 5201, proxy 8443) only from the LAN bridge; never 22 (ssh is the firewall zones' and the guard's).
-# The web UI's TCP 8080 also from private sources on the other sides (owner decision B of
-# RT-WEB-1, 2026-11-28: the home network on the WAN side, as ssh): RFC 1918, link-local and
-# RFC 4193 sources, by rule and never by a named subnet. Any device but br-lan, not a zone's
-# device set: a zone without a device prints an empty set, which nft refuses with the whole
-# ruleset. The sets are in the order nft lists them (qemu-daemon.sh fw_place). nmbd opens 8080
-# only when nmb.conf asks for it and a login exists.
-iifname != "br-lan" tcp dport 8080 ip saddr { 10.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } accept comment "nmbd-ports: web UI from private IPv4 sources"
-iifname != "br-lan" tcp dport 8080 ip6 saddr { fc00::/7, fe80::/10 } accept comment "nmbd-ports: web UI from private IPv6 sources"
-iifname != "br-lan" meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 } drop comment "nmbd-ports: only from the LAN device br-lan"
+# TCP 8080 on the WAN device eth0.2 is left to zone wan (package RTIMG, owner decision 2026-12-05,
+# replacing decision B of RT-WEB-1): there the image's rule firewall.nmb_wan_admin lets in the
+# WAN's own private subnet only (/etc/hotplug.d/iface/60-nmb-wan-admin), and zone wan rejects
+# the rest. Devices are named, not a zone's device set: a zone without a device prints an empty
+# set, which nft refuses with the whole ruleset. nmbd opens 8080 only when nmb.conf asks for it
+# and a login exists.
+iifname != "br-lan" meta l4proto { tcp, udp } th dport { 80, 5201, 8443 } drop comment "nmbd-ports: only from the LAN device br-lan"
+iifname != { "br-lan", "eth0.2" } meta l4proto { tcp, udp } th dport 8080 drop comment "nmbd-ports: web UI from the LAN and the WAN zone's rule only"

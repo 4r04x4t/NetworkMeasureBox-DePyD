@@ -237,6 +237,28 @@ func TestMountChecks(t *testing.T) {
 	}
 }
 
+// RTIMG: the second file system type (the image's RAM store) is taken, and only when it is set.
+func TestMountAltFSType(t *testing.T) {
+	m, _ := mountFixture(t)
+	alt := m
+	alt.Ops, alt.Statfs, alt.AltFSType = &otherDevice{Ops: sysOps()}, fakeStatfs(TmpfsMagic), TmpfsMagic
+	if d, err := alt.Open(); err != nil {
+		t.Errorf("tmpfs with AltFSType: %v", err)
+	} else {
+		_ = d.Close()
+	}
+	alt.Ops, alt.AltFSType = &otherDevice{Ops: sysOps()}, 0
+	if d, err := alt.Open(); err == nil {
+		_ = d.Close()
+		t.Error("tmpfs without AltFSType: opened")
+	}
+	alt.Ops, alt.FSType, alt.AltFSType = &otherDevice{Ops: sysOps()}, 0, TmpfsMagic
+	if d, err := alt.Open(); err == nil {
+		_ = d.Close()
+		t.Error("AltFSType without FSType: opened")
+	}
+}
+
 // SPD1-R17: without a stick the counters are in memory (reset at a restart: the flag); when the
 // stick comes they are added to its file; no file is written anywhere else.
 func TestUsageMovesToStick(t *testing.T) {

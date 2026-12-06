@@ -14,6 +14,10 @@ var ErrNotMounted = errors.New("speedstore: the data stick is not mounted")
 // MsdosSuperMagic is the file system type of a vfat mount (MSDOS_SUPER_MAGIC, linux/magic.h).
 const MsdosSuperMagic = 0x4d44
 
+// TmpfsMagic is the file system type of a tmpfs mount (TMPFS_MAGIC, linux/magic.h): the router
+// image's RAM data store when no stick is plugged (package RTIMG).
+const TmpfsMagic = 0x01021994
+
 // FSTypeUnchecked in Mount.FSType skips the file system check. It is for tests and the trace
 // helper (the PC has no vfat stick) only: cmd/nmbd's source test refuses it in the product. A
 // zero FSType is a refusal, never "unchecked" (round 3, N1: a missing field must fail closed).
@@ -33,8 +37,11 @@ type Mount struct {
 	// FSType is the folder's file system type (MsdosSuperMagic); 0 refuses every folder;
 	// FSTypeUnchecked skips the check (tests only).
 	FSType int64
-	Ops    statefile.Ops               // nil: the real system calls
-	Statfs func(fd int) (int64, error) // nil: fstatfs(2)
+	// AltFSType is a second file system type the folder may be on (0: none). It never widens
+	// FSTypeUnchecked and is not checked when FSType is 0.
+	AltFSType int64
+	Ops       statefile.Ops               // nil: the real system calls
+	Statfs    func(fd int) (int64, error) // nil: fstatfs(2)
 }
 
 // Open opens the stick's folder as a checked handle, and only when it lies on another device
@@ -70,9 +77,12 @@ func (m Mount) Open() (*statefile.Dir, error) {
 	return dir, nil
 }
 
-// fsTypeOK: the folder's file system is the one wanted; a Mount without FSType takes none.
+// fsTypeOK: the folder's file system is one of those wanted; a Mount without FSType takes none.
 func (m Mount) fsTypeOK(got int64) bool {
-	return m.FSType == FSTypeUnchecked || m.FSType != 0 && got == m.FSType
+	if m.FSType == FSTypeUnchecked {
+		return true
+	}
+	return m.FSType != 0 && got != 0 && (got == m.FSType || got == m.AltFSType)
 }
 
 // fstatfsType is the file system type of a descriptor.

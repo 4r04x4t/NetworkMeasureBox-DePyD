@@ -1,0 +1,99 @@
+#!/bin/sh
+# NMB RAM data store (package RTIMG; brief RT-1043 "flash wear": the RAM ring in /tmp, a snapshot
+# at most rarely). The image runs without a data stick: when nothing is mounted at the stick's
+# mount point, a small tmpfs of user nmb is mounted there and nmbd keeps its data in it as on a
+# stick (nmbd takes vfat or tmpfs there). What must outlive a reboot (results, outages, usage) is
+# kept in one snapshot file on the flash overlay; the hourly minute files (pm-*) are not.
+#   mount     (root, boot, before nmbd) mount the tmpfs unless a stick is there; restore the snapshot
+#   prune     (user nmb, procd) every hour keep the newest PM_KEEP minute files of the store
+#   daily     (root, procd) a snapshot once a day
+#   snapshot  (root, the init's stop) write the snapshot when it changed
+# Root never opens a file of the store by name: user nmb writes and reads the archive (tar run
+# through start-stop-daemon -c), root only moves the archive's bytes between a pipe and its own
+# 0700 folder. So a link planted in the store cannot make root read or write anything else.
+# Flash writes: at most one file of at most SNAP_MAX bytes per day and one at a clean stop, and
+# none when nothing changed (the old and new archives are compared first).
+# Usage: nmb-ramdata mount|prune|daily|snapshot. Exit 0 done (or nothing to do), 1 failed, 2 usage.
+
+readonly MNT=/mnt/nmb-data
+readonly DATA=nmb
+readonly NMB_ID=372
+readonly SIZE=1536k
+readonly OPTS="size=$SIZE,mode=0700,uid=$NMB_ID,gid=$NMB_ID,nosuid,nodev,noexec,noatime"
+readonly SNAPDIR=/etc/nmb-snap
+readonly SNAP=$SNAPDIR/data.tar
+readonly SNAP_MAX=131072
+readonly PM_KEEP=48
+readonly RUNPID=/var/run/nmb-ramdata.tar.pid
+
+log() { logger -t nmb-ramdata -p "daemon.$1" "$2"; }
+
+# ours: the mount at $MNT is our tmpfs (a stick is vfat and is never touched here)
+ours() { awk -v p="$MNT" '$2 == p { t = $3 } END { exit (t == "tmpfs") ? 0 : 1 }' /proc/mounts; }
+mounted() { awk -v p="$MNT" '$2 == p { f = 1 } END { exit f ? 0 : 1 }' /proc/mounts; }
+
+# as_nmb ARGS: tar as user nmb in the store (start-stop-daemon in the foreground; the pid file is
+# never written, so no other process ever matches and the start is never refused)
+as_nmb() { start-stop-daemon -S -q -p "$RUNPID" -c nmb:nmb -x /bin/tar -- "$@"; }
+
+do_mount() {
+	if mounted; then
+		ours || return 0
+	else
+		mount -t tmpfs -o "$OPTS" nmb-ram "$MNT" || { log err "mounting the RAM store failed"; return 1; }
+	fi
+	[ -d "$MNT/$DATA" ] && return 0
+	# the folder is made by nmb in nmb's own tmpfs; the archive comes from root's folder by a pipe
+	start-stop-daemon -S -q -p "$RUNPID" -c nmb:nmb -x /bin/mkdir -- -m 0700 "$MNT/$DATA" || return 1
+	[ -f "$SNAP" ] && [ ! -L "$SNAP" ] || return 0
+	as_nmb -x -f - -C "$MNT/$DATA" <"$SNAP" || log warning "the snapshot was not restored whole"
+	log info "RAM store ready, snapshot restored"
+	return 0
+}
+
+do_snapshot() {
+	ours && [ -d "$MNT/$DATA" ] || return 0
+	[ -d "$SNAPDIR" ] && [ ! -L "$SNAPDIR" ] || mkdir -m 0700 "$SNAPDIR" || return 1
+	umask 077
+	new=$SNAPDIR/data.tar.new
+	rm -f "$new"
+	# every name but the minute files; nmb's tar reads, root writes only into its own folder
+	cd "$MNT/$DATA" 2>/dev/null || return 1
+	# shellcheck disable=SC2010 # names only, checked against nmbd's own pattern; never opened by root
+	names=$(ls -1A | grep -E '^[A-Za-z0-9_][A-Za-z0-9_.-]*$' | grep -v '^pm-')
+	cd /
+	[ -n "$names" ] || return 0
+	# shellcheck disable=SC2086 # one name per word, by the pattern above
+	(cd "$MNT/$DATA" && as_nmb -c -f - $names) | head -c "$((SNAP_MAX + 1))" >"$new"
+	size=$(wc -c <"$new")
+	if [ "$size" -gt "$SNAP_MAX" ] || [ "$size" -eq 0 ]; then
+		rm -f "$new"
+		log warning "snapshot not written (size $size, limit $SNAP_MAX)"
+		return 1
+	fi
+	if cmp -s "$new" "$SNAP"; then
+		rm -f "$new"
+		return 0
+	fi
+	mv -f "$new" "$SNAP" && sync
+}
+
+# do_prune runs as nmb on its own store: the tmpfs holds about a day of minute files
+do_prune() {
+	while sleep 3600; do
+		cd "$MNT/$DATA" 2>/dev/null || continue
+		# shellcheck disable=SC2010 # the names are nmbd's own pm-YYYYMMDDTHH[-2].txt
+		ls -1 | grep -E '^pm-[0-9T]+(-2)?\.txt$' | sort -r | tail -n "+$((PM_KEEP + 1))" | while read -r f; do
+			rm -f -- "./$f"
+		done
+		cd /
+	done
+}
+
+case "$1" in
+mount) do_mount ;;
+prune) do_prune ;;
+daily) while sleep 86400; do do_snapshot; done ;;
+snapshot) do_snapshot ;;
+*) echo 'usage: nmb-ramdata mount|prune|daily|snapshot' >&2; exit 2 ;;
+esac
