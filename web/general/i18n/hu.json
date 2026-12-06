@@ -158,6 +158,7 @@
   "code.reason.shutdown": "az eszköz éppen leállt",
   "code.reason.skipped": "semmit sem mért",
   "code.reason.stream_failed": "egy mérési adatfolyam meghiúsult",
+  "code.reason.memory_low": "leállítva: kevés a router memóriája",
   "code.reason.terms_required": "előbb el kell fogadni a mérőszolgáltatás feltételeit",
   "code.reason.timeout": "a mérés túl sokáig tartott",
   "code.reason.tls_failed": "a titkosított kapcsolat (TLS) meghiúsult",

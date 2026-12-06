@@ -140,9 +140,13 @@ type Result struct {
 	IPVersion  *int
 	ServerIP   string
 	ServerPort uint16
-	Usage      Usage
-	CPU        CPU
-	RawJSON    []byte
+	// ServerName and ServerLocation name the server when the engine knows them and the runner
+	// has no record parser for it (the router's brokered engines, RTHTTPS-2).
+	ServerName     string
+	ServerLocation string
+	Usage          Usage
+	CPU            CPU
+	RawJSON        []byte
 	// NoRow: the engine did not start because a gate only a person can open is closed (RTR's
 	// terms not accepted, brief M-08 4.8): no traffic, and the runner stores no row.
 	NoRow bool

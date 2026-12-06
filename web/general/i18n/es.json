@@ -158,6 +158,7 @@
   "code.reason.shutdown": "el equipo se estaba apagando",
   "code.reason.skipped": "no se midió nada",
   "code.reason.stream_failed": "un flujo de prueba falló",
+  "code.reason.memory_low": "detenido: poca memoria en el router",
   "code.reason.terms_required": "primero hay que aceptar las condiciones del servicio de prueba",
   "code.reason.timeout": "la prueba tardó demasiado",
   "code.reason.tls_failed": "la conexión cifrada (TLS) falló",

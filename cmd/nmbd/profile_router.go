@@ -343,12 +343,12 @@ func routerSpeed() routerd.SpeedDeps {
 // the unbound dialer of NET-min and the link facts of the kernel's files. An engine that cannot
 // be made leaves the runner out.
 func routerRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
-	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits())
+	e, err := guarded(iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits()))
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}}
+		Links: runner.SysLinks{Src: netx.SystemSources()}, Resolve: resolveDirect, General: runner.GeneralOptions{HTTP: libreSpeed(identity(read)), More: brokeredEngines()}}
 }
 
 // tcpRmemPath holds the kernel's receive-buffer autotuning limits (the ceiling the package's

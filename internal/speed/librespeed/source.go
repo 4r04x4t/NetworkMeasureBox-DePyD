@@ -62,10 +62,11 @@ func (e *Engine) selected(s Server) bool {
 }
 
 // loadList is the cached list when fresh, else a fetched one, else a stale cache up to 30 days,
-// else the built-in table. A failure never fails the run.
+// else the built-in table. A failure never fails the run. The router build (no TLS) uses the
+// built-in table only: the public list is HTTPS (RTPARITY; the fetch and cache code is not linked).
 func (r *run) loadList(ctx context.Context) []Server {
 	url := r.e.cfg.ListURL
-	if url == "" {
+	if url == "" || !tlsAvailable {
 		r.rec.ListSource = sourceBuiltin
 		return builtin()
 	}

@@ -61,7 +61,7 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 | Engine | On the router | Why |
 | :--- | :--- | :--- |
 | iPerf3 | yes | plain TCP to the iPerf3 servers in the settings |
-| LibreSpeed | being added (plain HTTP servers only) | the router's `nmbd` has no HTTPS |
+| LibreSpeed | yes, when a person starts a test (web page or `nmbd --speedtest`), after the iPerf3 servers; not in the schedule | plain HTTP only: the 8 bundled servers that answer over HTTP (Clouvider London, Frankfurt, Amsterdam, Atlanta, Los Angeles; CESNET and Turris Prague; SOX Belgrade; probed 2026-12-06) or the owner's own servers in the settings (`librespeed_servers`); the public list is HTTPS and is not fetched |
 | Cloudflare | only if it fits, through OpenWrt's own HTTPS tool, marked lower precision | needs HTTPS |
 | fast.com (Netflix) | only if it fits, as Cloudflare | needs HTTPS |
 | RTR (netztest.at) | no | needs HTTPS |
@@ -69,6 +69,22 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 
 HTTPS is not built into the router's `nmbd`: Go's TLS needs about 32 MB of memory on MIPS, more than the
 whole router has.
+
+### Memory and the number of streams
+
+The router has 24.9 MB of RAM for Linux and no swap; with NMB idle, about 6.7 MB is free for use
+(`MemAvailable`). A speed test's TCP buffers live in the kernel, not in `nmbd`, and grow with the
+speed: on 2026-12-06 an iPerf3 test with 2 streams took the last memory and the watchdog reset the
+router. `nmbd` now watches `MemAvailable` itself (package RTMEM):
+
+- below **5 MiB** a test does not start;
+- each stream beyond the first needs **2 MiB more**: at the idle 6.7 MB only **1 stream** runs, 2 streams
+  need 7 MiB, so `[iperf] parallel = 2` is cut to 1 on a normal router;
+- below **3 MiB** during a test the test is stopped.
+
+A refused or stopped test is stored with the reason **"stopped: router memory low"** (`memory_low`);
+what was measured before the stop is kept. **Safe setting: `parallel = 1`.** LibreSpeed uses its own
+stream count; it is refused and stopped by the same figures.
 
 ## 6. The speed limit of this router
 

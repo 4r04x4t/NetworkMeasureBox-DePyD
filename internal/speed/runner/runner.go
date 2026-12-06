@@ -179,7 +179,7 @@ func (r *Runner) SubmitFrom(origin budget.Origin) (int64, bool, error) {
 	if r.multi() {
 		return r.submitSet(origin)
 	}
-	if len(serversOf(r.o.Settings().Iperf)) == 0 {
+	if len(serversOf(r.o.Settings().Iperf)) == 0 && !r.extraFor(&job{origin: origin}) {
 		return 0, false, ErrNotConfigured
 	}
 	r.mu.Lock()

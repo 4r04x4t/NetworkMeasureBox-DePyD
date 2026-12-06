@@ -3,6 +3,9 @@
 package runner
 
 import (
+	"context"
+	"errors"
+	"net"
 	"time"
 
 	"nmb/internal/clock"
@@ -17,18 +20,25 @@ import (
 // one engine, iPerf3. Every type here is empty and every hook is the router's own behaviour, so
 // the router image keeps its size and gains no symbol.
 
-// GeneralOptions are the general build's options; none on the router.
-type GeneralOptions struct{}
+// GeneralOptions are the router's: one HTTP engine beside iPerf3 (LibreSpeed over plain HTTP,
+// package RTPARITY); nil: iPerf3 only.
+type GeneralOptions struct {
+	HTTP *EngineMaker
+	// More are the engines through the HTTPS broker (Cloudflare, fast.com; RTHTTPS-2), each run
+	// for a person's job when its code is in speedtest.mixed_engines.
+	More []*EngineMaker
+}
 
 // GeneralStatus are the general build's status members; none on the router.
 type GeneralStatus struct{}
 
 type generalState struct{}
 
-type jobGeneral struct{}
+// jobGeneral is the engine of the row being run: "" is iPerf3.
+type jobGeneral struct{ current, version string }
 
 // hasEngine: the runner needs its one engine.
-func (o *Options) hasEngine() bool { return o.Engine != nil }
+func (o *Options) hasEngine() bool { return o.Engine != nil || o.HTTP != nil || len(o.More) > 0 }
 
 // generalConfig keeps the router's schedule: iPerf3's servers and interval (brief M-04b R1).
 func (r *Runner) generalConfig(*sched.Config, *speedconf.Settings) {}
@@ -46,10 +56,20 @@ func (r *Runner) executeSet(*job, speedconf.Settings) bool { return false }
 func (r *Runner) emptyPlan(*speedconf.Settings) bool { return false }
 
 // codeOf is the engine code of a row of the job.
-func (r *Runner) codeOf(*job) string { return engineCode }
+func (r *Runner) codeOf(j *job) string {
+	if j.gen.current != "" {
+		return j.gen.current
+	}
+	return engineCode
+}
 
 // versionOf is the engine version of a row of the job.
-func (r *Runner) versionOf(*job) string { return r.o.EngineVersion }
+func (r *Runner) versionOf(j *job) string {
+	if j.gen.current != "" {
+		return j.gen.version
+	}
+	return r.o.EngineVersion
+}
 
 // keepRow: a scheduled iPerf3 run's busy or unreachable server writes no row (statusOf).
 func (r *Runner) keepRow(*job) bool { return false }
@@ -57,11 +77,31 @@ func (r *Runner) keepRow(*job) bool { return false }
 // routeOf is the link of the default route of the family: the router's runs are not bound.
 func (r *Runner) routeOf(family int) (string, error) { return r.o.Links.Route(family) }
 
-// runDial is the unbound dialer on the router.
-func (r *Runner) runDial() speed.DialFunc { return r.o.Dial }
+// runDial is the unbound dialer on the router; a name (LibreSpeed's servers) is resolved first
+// through Resolve, as an iPerf3 server's name is (RTPARITY).
+func (r *Runner) runDial() speed.DialFunc {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+		a, reason := r.resolve(ctx, host)
+		if reason != "" {
+			return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New(string(reason))}
+		}
+		return r.o.Dial(ctx, network, net.JoinHostPort(a.String(), port))
+	}
+}
 
-// rowExtras adds nothing on the router.
-func (r *Runner) rowExtras(*speedstore.Row, speed.Result, *job) {}
+// rowExtras names the server of a brokered engine's row (its engine cleaned the texts).
+func (r *Runner) rowExtras(row *speedstore.Row, res speed.Result, _ *job) {
+	if res.ServerName != "" {
+		row.ServerName = ptr(res.ServerName)
+	}
+	if res.ServerLocation != "" {
+		row.ServerLocation = ptr(res.ServerLocation)
+	}
+}
 
 // generalStatusLocked adds nothing on the router.
 func (r *Runner) generalStatusLocked(*Status) {}

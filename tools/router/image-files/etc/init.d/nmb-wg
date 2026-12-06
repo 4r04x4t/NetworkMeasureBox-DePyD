@@ -1,0 +1,27 @@
+#!/bin/sh /etc/rc.common
+# nmb-wg (RTHTTPS-2): the WireGuard link nmbwg0 of /usr/sbin/nmb-wg, made before netifd (20)
+# brings up its static interface nmbwg. The private key goes to the kernel from its root 0600
+# file (wg set ... private-key FILE), never through /etc/config or an argument value. Enabled
+# only by "nmb-wg apply" with enabled=1.
+# shellcheck disable=SC2034 # START and STOP are read by rc.common
+START=19
+STOP=90
+DIR=/etc/nmb/wg
+DEV=nmbwg0
+
+start() {
+	[ -s "$DIR/server.key" ] && [ -f "$DIR/runtime" ] || return 0
+	port=$(sed -n 's/^port=\([0-9]*\)$/\1/p' "$DIR/runtime")
+	[ -n "$port" ] || return 1
+	ip link show "$DEV" >/dev/null 2>&1 || ip link add "$DEV" type wireguard || return 1
+	wg set "$DEV" listen-port "$port" private-key "$DIR/server.key" || return 1
+	wg addconf "$DEV" "$DIR/peers.conf" 2>/dev/null
+	ip link set "$DEV" up
+	/usr/sbin/nmb-wg status >/dev/null 2>&1
+}
+
+stop() {
+	ip link del "$DEV" 2>/dev/null
+	/usr/sbin/nmb-wg status >/dev/null 2>&1
+	return 0
+}

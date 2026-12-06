@@ -24,7 +24,8 @@
     "reason.timeout": "no answer in time",
     "reason.cancelled": "cancelled",
     "reason.data_budget_reached": "the data budget was reached",
-    "reason.budget_undecided": "metered link, no decision yet"
+    "reason.budget_undecided": "metered link, no decision yet",
+    "reason.memory_low": "stopped: router memory low"
   },
   "hu": {
     "outage_start": "{name}: a vonal {time} UTC óta nem működik{cause}.",
@@ -51,7 +52,8 @@
     "reason.timeout": "nem jött válasz időben",
     "reason.cancelled": "megszakítva",
     "reason.data_budget_reached": "elfogyott az adatkeret",
-    "reason.budget_undecided": "forgalomdíjas kapcsolat, még nincs döntés"
+    "reason.budget_undecided": "forgalomdíjas kapcsolat, még nincs döntés",
+    "reason.memory_low": "leállítva: kevés a router memóriája"
   },
   "de": {
     "outage_start": "{name}: Leitung seit {time} UTC unterbrochen{cause}.",
@@ -78,7 +80,8 @@
     "reason.timeout": "keine Antwort in der Zeit",
     "reason.cancelled": "abgebrochen",
     "reason.data_budget_reached": "das Datenbudget war erreicht",
-    "reason.budget_undecided": "getaktete Verbindung, noch keine Entscheidung"
+    "reason.budget_undecided": "getaktete Verbindung, noch keine Entscheidung",
+    "reason.memory_low": "gestoppt: Router-Speicher knapp"
   },
   "fr": {
     "outage_start": "{name} : ligne coupée depuis {time} UTC{cause}.",
@@ -105,7 +108,8 @@
     "reason.timeout": "pas de réponse à temps",
     "reason.cancelled": "annulé",
     "reason.data_budget_reached": "le budget de données était atteint",
-    "reason.budget_undecided": "connexion facturée au volume, pas encore de décision"
+    "reason.budget_undecided": "connexion facturée au volume, pas encore de décision",
+    "reason.memory_low": "arrêté : mémoire du routeur faible"
   },
   "uk": {
     "outage_start": "{name}: лінія не працює з {time} UTC{cause}.",
@@ -132,7 +136,8 @@
     "reason.timeout": "відповідь не надійшла вчасно",
     "reason.cancelled": "скасовано",
     "reason.data_budget_reached": "вичерпано ліміт даних",
-    "reason.budget_undecided": "лімітоване з'єднання, рішення ще немає"
+    "reason.budget_undecided": "лімітоване з'єднання, рішення ще немає",
+    "reason.memory_low": "зупинено: мало пам’яті роутера"
   },
   "es": {
     "outage_start": "{name}: línea caída desde {time} UTC{cause}.",
@@ -159,7 +164,8 @@
     "reason.timeout": "sin respuesta a tiempo",
     "reason.cancelled": "cancelada",
     "reason.data_budget_reached": "se alcanzó el límite de datos",
-    "reason.budget_undecided": "conexión de uso medido, aún sin decisión"
+    "reason.budget_undecided": "conexión de uso medido, aún sin decisión",
+    "reason.memory_low": "detenido: poca memoria en el router"
   },
   "it": {
     "outage_start": "{name}: linea interrotta dalle {time} UTC{cause}.",
@@ -186,7 +192,8 @@
     "reason.timeout": "nessuna risposta in tempo",
     "reason.cancelled": "annullato",
     "reason.data_budget_reached": "raggiunto il limite di dati",
-    "reason.budget_undecided": "connessione a consumo, ancora nessuna decisione"
+    "reason.budget_undecided": "connessione a consumo, ancora nessuna decisione",
+    "reason.memory_low": "interrotto: memoria del router scarsa"
   },
   "pt": {
     "outage_start": "{name}: linha em baixo desde {time} UTC{cause}.",
@@ -213,7 +220,8 @@
     "reason.timeout": "sem resposta a tempo",
     "reason.cancelled": "cancelado",
     "reason.data_budget_reached": "o limite de dados foi atingido",
-    "reason.budget_undecided": "ligação com tráfego limitado, ainda sem decisão"
+    "reason.budget_undecided": "ligação com tráfego limitado, ainda sem decisão",
+    "reason.memory_low": "parado: pouca memória no router"
   },
   "pt_br": {
     "outage_start": "{name}: linha fora do ar desde {time} UTC{cause}.",
@@ -240,7 +248,8 @@
     "reason.timeout": "sem resposta a tempo",
     "reason.cancelled": "cancelado",
     "reason.data_budget_reached": "o limite de dados foi atingido",
-    "reason.budget_undecided": "conexão limitada, ainda sem decisão"
+    "reason.budget_undecided": "conexão limitada, ainda sem decisão",
+    "reason.memory_low": "interrompido: pouca memória no roteador"
   },
   "ro": {
     "outage_start": "{name}: linia nu funcționează de la {time} UTC{cause}.",
@@ -267,7 +276,8 @@
     "reason.timeout": "niciun răspuns la timp",
     "reason.cancelled": "anulat",
     "reason.data_budget_reached": "s-a atins limita de date",
-    "reason.budget_undecided": "conexiune contorizată, încă fără decizie"
+    "reason.budget_undecided": "conexiune contorizată, încă fără decizie",
+    "reason.memory_low": "oprit: memorie puțină pe router"
   },
   "zh": {
     "outage_start": "{name}：线路自 {time} UTC 起中断{cause}。",
@@ -294,6 +304,7 @@
     "reason.timeout": "未及时收到应答",
     "reason.cancelled": "已取消",
     "reason.data_budget_reached": "已达到流量限额",
-    "reason.budget_undecided": "按流量计费的连接，尚未作出决定"
+    "reason.budget_undecided": "按流量计费的连接，尚未作出决定",
+    "reason.memory_low": "已停止：路由器内存不足"
   }
 }

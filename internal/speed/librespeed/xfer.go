@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -266,7 +265,7 @@ func (st *xstream) upload(ctx context.Context, c *hconn) (bool, error) {
 	}
 	h, err := c.head(ctx)
 	st.status = h.Status
-	if h.Status == http.StatusRequestEntityTooLarge && st.blob > minUploadBlob {
+	if h.Status == statusTooLarge && st.blob > minUploadBlob {
 		// PERF: a server with a smaller body limit (nginx client_max_body_size; Clouvider
 		// Amsterdam answered 413 to 20 MiB) gets a quarter of the body on a new connection,
 		// down to minUploadBlob, instead of ending the stream
@@ -286,3 +285,7 @@ func eofOK(err error) error {
 	}
 	return err
 }
+
+// statusTooLarge is HTTP 413 (net/http's StatusRequestEntityTooLarge; the router build links no
+// net/http, RTPARITY).
+const statusTooLarge = 413

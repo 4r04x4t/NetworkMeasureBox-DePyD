@@ -44,6 +44,9 @@
 #                   first-boot firewall (fw-render.golden; router:hotplug proves the print equals
 #                   it) loaded with the PC's nft into a private network namespace: what each of the
 #                   four sides lets in must be the matrix of fw-netns.want
+#   router:fetch    fetch-selftest.sh: the HTTPS broker nmb-fetch (allow list, fixed argv, size and
+#                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS); and
+#                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys) with the rootfs's uci
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
 #                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
 #                   prints it and the PC's nft enforces it (uplink-selftest.sh; --rootfs)
@@ -74,12 +77,12 @@ set -euo pipefail
 # Measuring packages M-01 (ICMP probe), SPD-1 (speed foundation), M-09a (iPerf3) and M-04a (runner)
 # re-set it: measured 2026-11-24 on int/2 26e44df, go1.27.4: 5,046,463 B stripped, 1,239,820 B
 # xz -9e. Budget: that plus 10 %, rounded up to 64 KiB (5,570,560).
-# M-02a re-set the xz budget: measured 2026-11-26 (c057a88): 5,111,999 B stripped, 1,265,176 B
-# xz -9e; budget: plus about 5 %, rounded up to 64 KiB. An early warning; the hard limit is the
-# image size rule above (about 1 MB of room; the TLS engines need the owner's decision first).
-# RTIMG (2026-12-05, int/5 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
+# M-02a re-set the xz budget (2026-11-26, plus about 5 %); an early warning, the hard limit is the image
+# size rule above. RTIMG (2026-12-05, int/5 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
 readonly BUDGET_STRIPPED=6029312
-readonly BUDGET_XZ=1507328
+# RTPARITY (2026-12-06, LibreSpeed over HTTP, netx's UDP name stub): 1,508,604 B xz -9e after the
+# savings (no list fetch or cache on the router); 1,507,328 left no room: plus 4 %, up to 64 KiB.
+readonly BUDGET_XZ=1572864
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's
 # group_add, user_add and group_add_user wrote them: nmb is a member of its group).
@@ -451,6 +454,10 @@ step_hotplug() {
 	"$NMB_ROOT/tools/router/hotplug-selftest.sh" --rootfs "$rootfs"
 }
 
+step_fetch() {
+	"$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs"
+}
+
 step_nmbd_fw() {
 	"$NMB_ROOT/tools/router/nmbd-fw-selftest.sh" --rootfs "$rootfs"
 }
@@ -489,6 +496,7 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
 	NMB_STEP_TIMEOUT=${NMB_STEP_TIMEOUT:-16200} nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
+	nmb_run_step router:fetch "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips, fake uclient-fetch" step_fetch
 	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
 	nmb_run_step router:nmbd-fw "PC, user + network namespaces, chroot into a rootfs copy, OpenWrt 22.03.7 uci and utpl via binfmt qemu-mips, the PC's nft" step_nmbd_fw
 fi

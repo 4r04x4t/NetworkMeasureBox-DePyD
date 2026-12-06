@@ -147,12 +147,18 @@ type usageRun struct {
 // runEngine runs the engine on one target under a deadline, samples the link's counter, counts
 // the bytes and stores the row. It reports whether the job's context ended the run.
 func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) bool {
+	return r.runEngineWith(j, r.o.Engine, t, plan, deadlineOf(plan), v)
+}
+
+// runEngineWith is runEngine for engine e under its own deadline (the router's LibreSpeed runs
+// through it too, RTPARITY).
+func (r *Runner) runEngineWith(j *job, e speed.Engine, t target, plan speed.Plan, deadline time.Duration, v budget.Verdict) bool {
 	ts, m0 := r.o.Clock.Wall().UnixMilli(), r.o.Clock.Mono()
 	j.engines++
 	if j.origin != budget.OriginScheduled {
 		r.rebase(m0) // the engine's interval counts from any run of it (brief M-04b R12)
 	}
-	ctx, cancel := r.o.Clock.WithTimeout(j.ctx, deadlineOf(plan))
+	ctx, cancel := r.o.Clock.WithTimeout(j.ctx, deadline)
 	defer cancel()
 	stop := r.sample(t.link)
 	_, trig := triggerOf(j.origin)
@@ -160,7 +166,7 @@ func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) 
 		Link: speed.Link{Name: t.link}, Target: speed.Target{Host: t.addr.String(), Port: t.s.port}, Plan: plan,
 		Meter: &speed.Meter{}}
 	wan := r.wanStart(j.ctx)
-	res, ran := r.safeRun(ctx, req)
+	res, ran := r.safeRun(ctx, e, req)
 	samp := stop()
 	wan = r.wanEnd(j.ctx, wan)
 	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
@@ -187,14 +193,14 @@ func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) 
 // safeRun runs the engine; an error or a panic is an engine_error result (M-04 3.6.3: the job
 // goes on) whose bytes are not known (ran false: the row's bytes stay NULL, the usage is the
 // counter's delta).
-func (r *Runner) safeRun(ctx context.Context, req speed.Request) (res speed.Result, ran bool) {
+func (r *Runner) safeRun(ctx context.Context, e speed.Engine, req speed.Request) (res speed.Result, ran bool) {
 	defer func() {
 		if recover() != nil {
 			r.logq.add(logLine{level: levelWarn, event: "speed_engine_panic"})
 			res, ran = speed.Result{Reason: reasonEngineError}, false
 		}
 	}()
-	res, err := r.o.Engine.Run(ctx, req)
+	res, err := e.Run(ctx, req)
 	if err != nil {
 		return speed.Result{Reason: reasonEngineError}, false
 	}

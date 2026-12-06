@@ -48,8 +48,8 @@ func DefaultLimits() Limits {
 // limit, one CPU): at most 4 streams of 32 KiB buffers, 15 s, results up to 64 KiB (decision
 // D4 of docs/briefs/M-09a-notes.md, from the measured heap per stream). The download streams'
 // receive buffers autotune (RecvMemBudget 0) under the ceiling the package ships in
-// /etc/sysctl.d/90-nmb-rmem.conf (net.ipv4.tcp_rmem max 512 KiB): on the real router that
-// file alone lifted a 22 ms download from 19.87 to 31.79 Mbit/s, and autotuning takes the
+// /etc/sysctl.d/90-nmb-rmem.conf (net.ipv4.tcp_rmem max 256 KiB since RTHTTPS, tcp_mem 1 MiB in all; 512 KiB
+// lifted a 22 ms download from 19.87 to 31.79 Mbit/s on the real router), and autotuning takes the
 // memory only while the rate needs it, which a fixed SO_RCVBUF (FIX-rcvbuf round 1) held for
 // every download, and is not clamped by net.core.rmem_max (180224 there) as SO_RCVBUF is.
 func RouterLimits() Limits {

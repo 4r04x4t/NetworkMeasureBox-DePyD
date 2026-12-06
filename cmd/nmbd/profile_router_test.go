@@ -461,8 +461,12 @@ func TestIdentityAndRunWiring(t *testing.T) {
 		t.Errorf("no build info: %q", got)
 	}
 	rd := routerRun(rev("0123456789abcdef"))
-	if rd.Engine == nil || rd.Engine.Code() != "iperf3" || rd.Dial == nil || rd.Links == nil || rd.Resolve != nil {
+	if rd.Engine == nil || rd.Engine.Code() != "iperf3" || rd.Dial == nil || rd.Links == nil || rd.Resolve == nil {
 		t.Errorf("run deps %+v", rd)
+	}
+	// RTPARITY: LibreSpeed over plain HTTP beside iPerf3, the public HTTPS list never fetched
+	if h := rd.General.HTTP; h == nil || h.Code != "librespeed" || h.Make == nil || h.Bounds == nil {
+		t.Errorf("no LibreSpeed maker: %+v", rd.General)
 	}
 	// brief M-04b D8: the shipped profile has no shortened first wait (the tests' seam only)
 	if rd.FirstDelay != 0 {

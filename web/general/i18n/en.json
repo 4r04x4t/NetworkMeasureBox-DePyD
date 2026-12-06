@@ -158,6 +158,7 @@
   "code.reason.shutdown": "the box was shutting down",
   "code.reason.skipped": "nothing was measured",
   "code.reason.stream_failed": "a test stream failed",
+  "code.reason.memory_low": "stopped: router memory low",
   "code.reason.terms_required": "the test service's terms must be accepted first",
   "code.reason.timeout": "the test took too long",
   "code.reason.tls_failed": "the encrypted connection (TLS) failed",

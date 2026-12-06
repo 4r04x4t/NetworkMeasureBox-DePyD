@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
-	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
@@ -28,20 +27,6 @@ const engineAll = "all"
 
 // ErrEngineMissing is SubmitEngine's refusal of an engine that is not in this build's set.
 var ErrEngineMissing = errors.New("runner: the engine is not on this build")
-
-// EngineMaker is one engine of the set beside iPerf3.
-type EngineMaker struct {
-	Code    string // the engine code (F-04b): the row's engine
-	Version string // the row's engine_version
-	// Make makes the engine from a read of the settings (once per job); an error writes the
-	// engine's engine_config row (R14).
-	Make func(speedconf.Settings) (speed.Engine, error)
-	// Bounds are the engine's deadline and budget overshoot with these settings (D9).
-	Bounds func(speedconf.Settings) (deadline time.Duration, overshoot uint64)
-	// MinInterval, when set, is the least time between two attempts of a run a person did not
-	// start (Ookla's hourly rule); nil or 0 = none.
-	MinInterval func(speedconf.Settings) time.Duration
-}
 
 // LookupFunc looks a name up for one family ("ip4" or "ip6"; netx.Resolver.Lookup).
 type LookupFunc func(ctx context.Context, network, host string) ([]netip.Addr, error)
@@ -443,3 +428,9 @@ func (r *Runner) SubmitIperfServer(o budget.Origin, hostport string) (int64, boo
 	go r.person(j, w)
 	return j.id, w != nil, nil
 }
+
+// extraFor: the general build runs its other engines through executeSet.
+func (r *Runner) extraFor(*job) bool { return false }
+
+// runExtra: nothing after the iPerf3 servers on the general build.
+func (r *Runner) runExtra(*job, speedconf.Settings) {}

@@ -158,6 +158,7 @@
   "code.reason.shutdown": "das Gerät wurde gerade heruntergefahren",
   "code.reason.skipped": "es wurde nichts gemessen",
   "code.reason.stream_failed": "ein Teststrom ist fehlgeschlagen",
+  "code.reason.memory_low": "gestoppt: Router-Speicher knapp",
   "code.reason.terms_required": "die Bedingungen des Testdienstes müssen zuerst angenommen werden",
   "code.reason.timeout": "der Test hat zu lange gedauert",
   "code.reason.tls_failed": "die verschlüsselte Verbindung (TLS) ist fehlgeschlagen",

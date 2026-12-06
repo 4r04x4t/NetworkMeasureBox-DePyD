@@ -31,7 +31,7 @@ readonly IPKTOOL_REAL HERE TREE TSV
 unshare --map-auto --map-root-user true 2>/dev/null || { echo 'unshare --map-auto (subuid range) is needed' >&2; exit 2; }
 # never in the image (A3-R43, A3-R35): LTE modem modes, iPhone tethering, USB serial and
 # Ethernet adapters, the automounter, WireGuard (later)
-readonly NOT_IN_IMAGE='block-mount uqmi umbim kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim usb-modeswitch kmod-usb-net-ipheth usbmuxd kmod-usb-serial kmod-usb-acm kmod-usb-net-asix kmod-usb-net-rtl8152 kmod-wireguard wireguard-tools'
+readonly NOT_IN_IMAGE='block-mount uqmi umbim kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim usb-modeswitch kmod-usb-net-ipheth usbmuxd kmod-usb-serial kmod-usb-acm kmod-usb-net-asix kmod-usb-net-rtl8152'
 readonly SET_FILES='COMPLETE LOGIN-TEST SHA256SUMS build.log openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-factory.bin openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-sysupgrade.bin openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1.manifest'
 
 T=$(mktemp -d)

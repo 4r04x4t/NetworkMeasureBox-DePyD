@@ -15,13 +15,16 @@ dosfstools	add	fsck.fat -a repairs the dirty stick before the mount
 kmod-usb-net-rndis	add	USB tethering: Android phones, LTE sticks in network mode
 kmod-usb-net-cdc-ether	add	USB tethering: CDC-ECM devices; needed by rndis
 kmod-usb-net-cdc-ncm	add	USB tethering: newer phones and sticks over NCM
+uclient-fetch	add	HTTPS for outside services; nmbd links no TLS (RTHTTPS)
+libustream-mbedtls20201210	add	the TLS library of uclient-fetch, smaller than wolfSSL (RTHTTPS; the 22.03.7 package name carries its ABI version)
+kmod-wireguard	add	WireGuard tunnel (RTHTTPS)
+wireguard-tools	add	wg, key generation and status (RTHTTPS)
 procd-seccomp	remove	nmbd installs its own seccomp filter (B2)
 luci	remove	NMB has its own CLI; no web server of another project
 uhttpd	remove	no web server of another project
 opkg	remove	nothing is installed on the device; updates are whole images
-uclient-fetch	remove	sysupgrade takes a local file; nmbd links no TLS
-libustream-wolfssl	remove	no TLS user left
-ca-bundle	remove	no TLS user left
+ca-bundle	remove	the CA store is /etc/nmb/ca.pem, roots of the allowed hosts only (RTHTTPS)
+libustream-wolfssl	remove	mbedTLS is the one TLS library (227 KB against 528 KB ipk)
 ppp	remove	a probe behind the main router dials nothing
 ppp-mod-pppoe	remove	a probe behind the main router dials nothing
 dnsmasq	remove	the probe is a DHCP client and serves no DHCP or DNS (owner)
