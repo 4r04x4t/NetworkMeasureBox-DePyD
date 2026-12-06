@@ -47,6 +47,7 @@
 #   router:fetch    fetch-selftest.sh: the HTTPS broker nmb-fetch (allow list, fixed argv, size and
 #                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS); and
 #                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys) with the rootfs's uci
+#                   and fw4: the zone nmbwg as enforced (fw-netns.sh --wg, fw-netns-wg.want)
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
 #                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
 #                   prints it and the PC's nft enforces it (uplink-selftest.sh; --rootfs)

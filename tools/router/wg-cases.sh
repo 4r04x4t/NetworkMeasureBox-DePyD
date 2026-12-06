@@ -8,9 +8,29 @@ mkdir -p /tmp/nmb
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; }
 W=/usr/sbin/nmb-wg
+# render NAME: what the image's fw4 prints now (no ubus: every zone names its device), to /test/out
+render() {
+	echo 'Linux version 5.10.221 (builder@buildhost) (mips-openwrt-linux-musl-gcc (OpenWrt GCC 11.2.0) 11.2.0) #0 Mon Jul 15 22:16:20 2024' >/proc/version
+	mkdir -p /test/out
+	if ACTION=print utpl -S /usr/share/firewall4/main.uc >"/test/out/$1.nft" 2>"/test/out/$1.err" &&
+		grep -q '^table inet fw4 {$' "/test/out/$1.nft" && ! grep -q '^\[!\]' "/test/out/$1.err"; then
+		pass "render-$1"
+	else
+		fail "render-$1" "$(tr '\n' ' ' <"/test/out/$1.err")"
+	fi
+}
+: >/etc/config/firewall
+uci batch </test/fw.batch >/dev/null && uci commit firewall
+render fw-before
 
 printf 'enabled=1\nport=51820\nsubnet=10.8.0.1/24\nsubnet_ipv6=fd42:42:42::1/64\ndns=1.1.1.1\npublic_endpoint=vpn.example.org\n' >/etc/nmb/wireguard
 $W apply >/tmp/out 2>&1 && pass apply || fail apply "$(cat /tmp/out)"
+# netifd would tell fw4 the device of network nmbwg over ubus; without ubus the zone names it
+uci set firewall.nmbwg.device=nmbwg0 && uci commit firewall
+render fw-wg
+# the plant: the same zone with input REJECT (fw-netns must see nmbwg0 closed, or it proves nothing)
+uci set firewall.nmbwg.input=REJECT && render fw-wg-plant && uci set firewall.nmbwg.input=ACCEPT
+uci delete firewall.nmbwg.device && uci commit firewall
 [ "$(uci -q get network.nmbwg.device)" = nmbwg0 ] && [ "$(uci -q get network.nmbwg.ipaddr)" = 10.8.0.1/24 ] &&
 	[ "$(uci -q get network.nmbwg.ip6addr)" = fd42:42:42::1/64 ] && pass uci-network || fail uci-network "$(uci -q show network.nmbwg)"
 [ "$(uci -q get firewall.nmbwg.forward)" = REJECT ] && [ "$(uci -q get firewall.nmbwg_in.dest_port)" = 51820 ] &&

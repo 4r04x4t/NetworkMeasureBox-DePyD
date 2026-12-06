@@ -17,15 +17,22 @@
 # and TCP and UDP 80, 5201, 8080, 8443 (listeners of fw-netns-udp.py) on every side from a public,
 # a private and a link-local IPv4/IPv6 source, and from each uplink's peer to the LAN side's
 # public-like addresses (cross); a UDP probe is open when its datagram arrived within UDP_WAIT.
-# Usage: fw-netns.sh [--ports] [--want FILE] RULESET
+# --wg: a fifth cable nmbwg0 (the WireGuard zone of nmb-wg), for either matrix.
+# Usage: fw-netns.sh [--wg] [--ports] [--want FILE] RULESET
 #   prints the matrix, one line per probe; with --want it must equal FILE.
 # Exit: 0 printed (and equal), 1 not equal to FILE, 2 usage or "cannot run" (never a silent pass).
 # shellcheck disable=SC2015,SC2016 # "a && b || cannot"; the inner shell expands its own text
 set -euo pipefail
 
-readonly IFACES=(br-lan eth0.2 wlan0 mob0)
-readonly DOC4_ROUTER=(192.0.2.1 198.51.100.1 203.0.113.1 192.0.2.129)
-readonly DOC4_PEER=(192.0.2.2 198.51.100.2 203.0.113.2 192.0.2.130)
+IFACES=(br-lan eth0.2 wlan0 mob0)
+# --wg (RTFINAL): a fifth cable nmbwg0, the device of nmb-wg's zone nmbwg (a veth stands for the
+# WireGuard link: the ruleset sees only the device name); FW_NETNS_WG carries it into --inner
+if [ "${1:-}" = --wg ] || [ "${FW_NETNS_WG:-}" = 1 ]; then
+	IFACES+=(nmbwg0)
+fi
+readonly IFACES
+readonly DOC4_ROUTER=(192.0.2.1 198.51.100.1 203.0.113.1 192.0.2.129 198.51.100.129)
+readonly DOC4_PEER=(192.0.2.2 198.51.100.2 203.0.113.2 192.0.2.130 198.51.100.130)
 readonly DOC4_BITS=25
 # the kinds of source address, in the order of the matrix
 readonly KINDS=(public-v4 10/8 172.16/12 192.168/16 169.254/16 public-v6 unique-local-v6 link-local-v6)
@@ -42,7 +49,7 @@ UDP_PY="$(dirname -- "${BASH_SOURCE[0]}")/fw-netns-udp.py"
 readonly UDP_PY
 
 usage() {
-	echo 'usage: fw-netns.sh [--ports] [--want FILE] RULESET' >&2
+	echo 'usage: fw-netns.sh [--wg] [--ports] [--want FILE] RULESET' >&2
 	exit 2
 }
 cannot() {
@@ -50,7 +57,7 @@ cannot() {
 	exit 2
 }
 
-# addr WHO KIND K: the address of the router or the peer (WHO) on cable K (0-3) for a source kind
+# addr WHO KIND K: the address of the router or the peer (WHO) on cable K (0-4) for a source kind
 addr() {
 	local host=1 n=$(($3 + 1))
 	[ "$1" = router ] || host=2
@@ -311,6 +318,10 @@ if [ "${1:-}" = --inner ]; then
 	[ "$#" -eq 4 ] || usage
 	inner "$2" "$3" "$4"
 	exit 0
+fi
+if [ "${1:-}" = --wg ]; then
+	export FW_NETNS_WG=1
+	shift
 fi
 mode=zones
 if [ "${1:-}" = --ports ]; then
