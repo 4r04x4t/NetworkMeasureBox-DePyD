@@ -242,14 +242,18 @@ func printPlans(w io.Writer, l ScenarioList, steps bool) {
 			_, _ = fmt.Fprintf(w, "  preflight %-4s %s\n", x.Verdict, x.Check)
 		}
 		if steps {
-			for _, st := range s.Steps {
-				who := "box"
-				if st.Person {
-					who = "you"
-				}
-				_, _ = fmt.Fprintf(w, "  step %-12s (%s) %s\n", st.ID, who, st.Say)
-			}
+			printSteps(w, s.Steps)
 		}
+	}
+}
+
+func printSteps(w io.Writer, steps []scenario.Step) {
+	for _, st := range steps {
+		who := "box"
+		if st.Person {
+			who = "you"
+		}
+		_, _ = fmt.Fprintf(w, "  step %-12s (%s) %s\n", st.ID, who, st.Say)
 	}
 }
 

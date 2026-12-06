@@ -75,12 +75,7 @@ func (p Places) servicesDiag(clk clock.Clock) func(context.Context) any {
 	return func(ctx context.Context) any {
 		out := make(map[string]string, len(checks))
 		for _, c := range checks {
-			out[c.name] = c.state(ctx)
-			if c.last != nil {
-				if l := c.last(); l != "" {
-					out[c.name] += " (" + l + ")"
-				}
-			}
+			out[c.name] = c.summary(ctx)
 		}
 		return out
 	}

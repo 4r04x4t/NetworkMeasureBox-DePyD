@@ -75,6 +75,19 @@ type serviceCheck struct {
 	last  func() string // nil: the service has no last attempt to tell
 }
 
+// summary is the state with the last attempt in brackets when it did not end well (the AI
+// summary's and the diagnostics' one line per service).
+func (c serviceCheck) summary(ctx context.Context) string {
+	s := c.state(ctx)
+	if c.last == nil {
+		return s
+	}
+	if l := c.last(); l != "" {
+		s += " (" + l + ")"
+	}
+	return s
+}
+
 // socketState: running when the socket takes a connection; stopped when it is not there;
 // not_answering otherwise.
 func (p Places) socketState(clk clock.Clock, path string) func(ctx context.Context) string {

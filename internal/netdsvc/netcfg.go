@@ -10,7 +10,6 @@ import (
 	"nmb/internal/netd/geoip"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"nmb/internal/clock"
@@ -37,12 +36,6 @@ const (
 	OpNetGet     = "net.get"
 	OpNetSet     = "net.set"
 	OpNetConfirm = "net.confirm"
-	// OpNetRevert undoes a pending change at once (the guided self test's restore step).
-	OpNetRevert = "net.revert"
-	// ScenarioPrefix marks the guided self test's changes: only they may ask for a confirm time
-	// up to ScenarioDeadline (the Python scenario's 45-minute restore service).
-	ScenarioPrefix   = "selftest-"
-	ScenarioDeadline = 45 * time.Minute
 	// NetFile holds the values set from the web; NetPendingFile the values before an unconfirmed
 	// change.
 	NetFile        = "/var/lib/nmb-netd/network.json"
@@ -67,15 +60,6 @@ type NetRequest struct {
 	// DeadlineS is the confirm time in seconds (0: the default 300 s); other than 0 only for a
 	// ScenarioPrefix change, between 60 s and ScenarioDeadline.
 	DeadlineS int `json:"deadline_s,omitempty"`
-}
-
-// netDeadline is a request's confirm time; false: the request may not ask for it.
-func netDeadline(r NetRequest) (time.Duration, bool) {
-	if r.DeadlineS == 0 {
-		return mode.DefaultDeadline, true
-	}
-	d := time.Duration(r.DeadlineS) * time.Second
-	return d, strings.HasPrefix(r.ChangeID, ScenarioPrefix) && d >= mode.MinDeadline && d <= ScenarioDeadline
 }
 
 // NetReply answers a verb.
@@ -411,46 +395,6 @@ func (m *ModeCtl) reapply(ctx context.Context) error {
 		return nil
 	}
 	return m.ap.Apply(ctx, link.ModeRouter)
-}
-
-func (m *ModeCtl) netConfirm(r NetRequest) NetReply {
-	n := m.net
-	if n.pending == nil || n.pending.ChangeID != r.ChangeID {
-		return NetReply{Code: mode.CodeUnknownChange}
-	}
-	n.pending = nil
-	_ = n.store.savePending(nil)
-	return NetReply{Applied: true}
-}
-
-// netRevert undoes the pending change r names at once.
-func (m *ModeCtl) netRevert(ctx context.Context, r NetRequest) NetReply {
-	n := m.net
-	if n.pending == nil || n.pending.ChangeID != r.ChangeID {
-		return NetReply{Code: mode.CodeUnknownChange}
-	}
-	n.logf("netd net: change %s reverted on request", r.ChangeID)
-	m.netRestore(ctx)
-	return NetReply{Applied: true}
-}
-
-// netTick reverts a change whose confirm time ran out.
-func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) {
-	n := m.net
-	if n == nil || n.pending == nil || now.Before(n.deadline) {
-		return
-	}
-	n.logf("netd net: change %s not confirmed in time: reverting", n.pending.ChangeID)
-	m.netRestore(ctx)
-}
-
-// netRestore puts the values and the mode from before the pending change back.
-func (m *ModeCtl) netRestore(ctx context.Context) {
-	n := m.net
-	prev := n.pending.Previous
-	n.undoMode = n.pending.Mode
-	n.pending = nil
-	m.netUndo(ctx, prev, "")
 }
 
 func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) NetReply {
