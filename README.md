@@ -24,30 +24,45 @@ is not yet. See [What works today](#what-works-today) and [What is not there yet
 
 ## What works today
 
-| Area | What it does |
-| :--- | :--- |
-| Ping probe | Pings 4 public resolvers (1.1.1.1, 8.8.8.8, 9.9.9.9, 185.222.222.222) every 500 ms; one summary per minute (sent, lost, min/avg/max/p95 round-trip time, jitter) |
-| Outages | An outage starts when every target is lost for 15 seconds; start, end and length are stored. A ping that cannot even be sent counts as loss |
-| Speed test | iPerf3 against a server you choose, on a schedule and on demand; daily data limit; flags a result that the receive window or the CPU limited |
-| Web page | Port 8080, behind a password login: dashboard, speed results, outages, live updates, 11 languages; start a speed test and change the speed-test settings from the page |
-| Command line | `nmbd --status`, `--results`, `--outages`, `--speedtest`, `--speedtest-cancel`, `--web-password` |
-| Sandbox | Runs as its own user `nmbd`, no root and no capabilities, seccomp system-call filter always on (it refuses to start without it), hardened systemd unit |
-| Crash evidence | A crash is recorded at the next start and counted as an unclean restart |
+Code and tests of each row are on `main`. **PC/Pi** = general build (x86-64, arm64); **router** =
+the TP-Link TL-WR1043ND v1 image (OpenWrt, MIPS, 25 MB RAM), which carries a slim measuring subset.
 
-Measured on real machines (December 2026): about 10 MB of memory on a PC and on a Raspberry Pi 4; iPerf3
-up to 888 Mbit/s on a gigabit cable against a nearby server.
+| Area | What it does | Builds |
+| :--- | :--- | :--- |
+| Ping probe | 4 public resolvers every 500 ms; one summary per minute (loss, min/avg/max/p95, jitter) | PC/Pi, router |
+| Outages | Start, end and length when every target is lost for 15 s; an unsendable ping counts as loss | PC/Pi, router |
+| iPerf3 | Speed test against a server you choose, on a schedule and on demand, daily data limit; own iPerf3 server | PC/Pi, router (client) |
+| Other speed engines | Cloudflare, LibreSpeed, fast.com, RTR-Netztest, Ookla (after you accept its terms), mixed schedules | PC/Pi; router: LibreSpeed, Cloudflare and fast.com (download only) |
+| History | SQLite database with retention, import of a Python NMB database | PC/Pi |
+| Exports and reports | CSV (ping, speed, outages), SLA dossier with charts, signed report, AI summary, e-mail | PC/Pi |
+| Web page | Port 8080, password login (forced change), 11 languages, settings pages for every area below | PC/Pi; router: dashboard, results, outages, settings |
+| Command line | `nmbd --status/--results/--outages/--speedtest`; `nmb-cli` for the rest | PC/Pi; router: `nmbd` only |
+| Telegram bot | `nmb-bot`: alerts and commands, pairing confirmed by the owner | PC/Pi |
+| Network | `nmb-netd`: modes, DHCP, PPPoE, firewall, Wi-Fi client and access point, failover | PC/Pi |
+| Remote access | WireGuard (`nmb-wg`), OpenVPN (`nmb-ovpn`), Tailscale, DynDNS, proxy (`nmb-proxy`) | PC/Pi |
+| Diagnostics | DNS blocker (`nmb-adblock`), traceroute, port check, packet capture, OONI | PC/Pi |
+| System | Signed updates with rollback, backup and restore, self-healing, self-test, log collector | PC/Pi |
+| Sandbox | Own user per program, no root at run time, seccomp filter always on, hardened units | PC/Pi; router: ujail |
+
+Measured on real machines (December 2026): on a PC, a Raspberry Pi 4 and a server, Cloudflare,
+fast.com, Ookla, iPerf3, LibreSpeed and RTR-Netztest all give results (iPerf3 up to 888 Mbit/s on a
+gigabit cable); about 10 MB of memory for `nmbd`. The router image (flashed 2026-12-07) measures
+ping, outages and iPerf3.
 
 ## What is not there yet
 
-Being built or planned, package by package (state in [`WORK_STATUS.md`](WORK_STATUS.md)):
+Missing or partial (state in [`WORK_STATUS.md`](WORK_STATUS.md) and
+[`docs/GAPS_2026-12-05.md`](docs/GAPS_2026-12-05.md)):
 
-- Other speed engines: Cloudflare (in progress), LibreSpeed, fast.com, RTR-Netztest, Ookla, M-Lab NDT7
-- History database, retention, import of a Python NMB database
-- CSV exports (in progress), reports (SLA dossier, charts), e-mail
-- Full web interface with every settings page, `nmb-cli`, Telegram bot commands
-- Network modes (router, bridge, passthrough), DHCP, PPPoE, firewall, Wi-Fi, VPN (WireGuard, OpenVPN,
-  Tailscale), DynDNS, DNS blocker, diagnostics (traceroute, port check, DNS audit)
-- Signed updates with rollback, backup and restore, watchdog, self-test
+- M-Lab NDT7: not started.
+- Router: Cloudflare and fast.com are built (download only, via a broker) but not yet measured on
+  the device; RTR, Ookla, database, reports, bot, VPN and the network daemon do not fit its 25 MB
+  of RAM ([`docs/router-parity.md`](docs/router-parity.md)).
+- Telegram: some commands only show a status (`/vpn`, `/dyndns`, `/adblock`, `/wifi`); `/reboot`,
+  CPU temperature, low disk and data cap alerts are missing.
+- Web: live WAN rate, purge of old data and logs, diagnostic `.tar.gz`, data-cap usage view.
+- Network: link aggregation, LAN IPv6 (DHCPv6-PD), backup WAN as PPPoE or static.
+- Reports: offline report command line (`--html`, `--csv-dir`); today from the web page only.
 
 [`docs/PYTHON_VS_DEPYD.md`](docs/PYTHON_VS_DEPYD.md) lists the differences to the Python version.
 
