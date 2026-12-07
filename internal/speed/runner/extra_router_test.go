@@ -108,7 +108,7 @@ func TestRouterScheduleNoLibreSpeed(t *testing.T) {
 	f := newFixture(t)
 	e := &libreFake{}
 	withHTTP(t, f, e, nil)
-	if f.r.extraFor(&job{origin: budget.OriginScheduled}) {
+	if f.r.extraFor(&job{origin: budget.OriginScheduled}, f.settings()) {
 		t.Fatal("scheduled job runs LibreSpeed")
 	}
 	if len(e.calls()) != 0 {

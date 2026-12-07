@@ -10,28 +10,60 @@ import (
 	"nmb/internal/speed/budget"
 )
 
-// The router's further engines (packages RTPARITY, RTHTTPS-2): a job a person started runs
-// LibreSpeed over plain HTTP after the iPerf3 servers, then each engine of More whose code is in
-// speedtest.mixed_engines (Cloudflare and fast.com through the HTTPS broker). The schedule stays
-// iPerf3 only, so the data budget of the automatic runs does not change.
+// The router's further engines (packages RTPARITY, RTHTTPS-2, RTFIX3): a job a person started
+// runs exactly the engines whose codes are in speedtest.mixed_engines, one after the other: the
+// iPerf3 servers, LibreSpeed over plain HTTP, then Cloudflare and fast.com through the HTTPS
+// broker. Before each further engine the runner settles (Settle: memory back to the system and a
+// wait for MemAvailable), so one engine's buffers are gone before the next starts (fault 6). The
+// schedule stays iPerf3 only, so the data budget of the automatic runs does not change.
 
-// extraFor: a person's job has the HTTP engines to run, even with no iPerf3 server.
-func (r *Runner) extraFor(j *job) bool {
-	return (r.o.HTTP != nil || len(r.o.More) > 0) && j.origin != budget.OriginScheduled
+// iperfCode is iPerf3's code in speedtest.mixed_engines.
+const iperfCode = "iperf3"
+
+// wanted: a person's job on the router runs an engine only when mixed_engines names it.
+func wanted(conf speedconf.Settings, code string) bool {
+	return slices.Contains(conf.Speedtest.MixedEngines, code)
+}
+
+// personServers are the iPerf3 servers of the job: a person's job has none unless iperf3 is in
+// mixed_engines (RTFIX3: mixed_engines = cloudflare ran iPerf3 and LibreSpeed as well).
+func (r *Runner) personServers(j *job, conf speedconf.Settings, servers []server) []server {
+	if j.origin == budget.OriginScheduled || wanted(conf, iperfCode) {
+		return servers
+	}
+	return nil
+}
+
+// extraFor: a person's job has a further engine to run, even with no iPerf3 server.
+func (r *Runner) extraFor(j *job, conf speedconf.Settings) bool {
+	if j.origin == budget.OriginScheduled {
+		return false
+	}
+	return slices.ContainsFunc(r.extras(), func(m *EngineMaker) bool { return wanted(conf, m.Code) })
+}
+
+// extras are the further engines in their order.
+func (r *Runner) extras() []*EngineMaker {
+	all := make([]*EngineMaker, 0, 1+len(r.o.More))
+	if r.o.HTTP != nil {
+		all = append(all, r.o.HTTP)
+	}
+	return append(all, r.o.More...)
 }
 
 // runExtra runs the further engines of a person's job in order; a stopped job runs nothing more.
 func (r *Runner) runExtra(j *job, conf speedconf.Settings) {
-	if !r.extraFor(j) {
+	if !r.extraFor(j, conf) {
 		return
 	}
-	if r.o.HTTP != nil {
-		r.runMaker(j, r.o.HTTP, conf)
-	}
-	for _, m := range r.o.More {
-		if slices.Contains(conf.Speedtest.MixedEngines, m.Code) {
-			r.runMaker(j, m, conf)
+	for _, m := range r.extras() {
+		if !wanted(conf, m.Code) || j.ctx.Err() != nil {
+			continue
 		}
+		if r.o.Settle != nil {
+			r.o.Settle(j.ctx)
+		}
+		r.runMaker(j, m, conf)
 	}
 }
 

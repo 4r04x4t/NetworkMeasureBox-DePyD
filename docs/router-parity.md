@@ -86,14 +86,39 @@ twice. No way below starts a Go process:
 - **Shell, as root:** `nmb-speedtest` (or `nmb-speedtest stop`). The busybox script writes the request
   file `/tmp/nmb/nmbd/speed.ask` (`id=…`, `verb=run|stop`); nmbd reads it at its next tick (5 s), only
   as a regular root-owned file of one link, at most 64 bytes, removes it, and does what `speed.run` /
-  `speed.stop` do (a person's job: iPerf3, LibreSpeed, and Cloudflare / fast.com as
-  `speedtest.mixed_engines` says, the same queue, caps and refusals). The answer `speed.ans` (nmbd's
+  `speed.stop` do (a person's job: the engines of `speedtest.mixed_engines` among iPerf3,
+  LibreSpeed, Cloudflare and fast.com, RTFIX3; the same queue, caps and refusals). The answer `speed.ans` (nmbd's
   own 0640 file, at most 8 KiB) holds the job as `speed.job` shows it and is rewritten until the job is
   done; the script prints it as one JSON line and exits 0 when the job's outcome is ok.
 
 The HTTPS broker's spool is `/tmp/nmb-fetch` (root makes it, nmb owns it), not below `/tmp/nmb`: nmbd's
 init script mounts its own 64 KiB, 32-inode tmpfs on `/tmp/nmb` after the broker's script, which hid
 the spool (RTFIX2, fault 4), and a broker answer of up to 1 MiB would not fit that mount.
+
+## A person's job runs only the engines of mixed_engines (RTFIX3, 2026-12-08)
+
+Fault 6 (image-rtfix2, 2026-12-07 23:27Z): with `speedtest.mixed_engines = cloudflare` a person's
+job ran iPerf3 (error, timeout, 44 s), LibreSpeed (skipped_busy, cycle_deadline, 109 s, 3.9 MB moved)
+and then Cloudflare (1 MiB probe, then timeout, 144 s); nmbd 67 % CPU, 100 % sys, kswapd busy,
+`MemAvailable` down to 3.8 MB, load 4.5: page-cache thrash with nmbd as the load. Causes in the code:
+
+- The router runner ran the iPerf3 servers and LibreSpeed for every person's job and only checked
+  `mixed_engines` for the brokered engines. The key means "the engines of a person-started run"
+  (spec/config/keys.json, owner decision 26): now a person's job on the router runs exactly the
+  engines it names, in the order iPerf3, LibreSpeed, Cloudflare, fast.com, one at a time; a list
+  with none of them is refused as not configured. The schedule stays iPerf3 only.
+- The memory guard cut only a plan's explicit stream count; LibreSpeed's plan has 0 (its default,
+  6 download streams, 6 × 64 KiB read buffers and 6 sockets' kernel buffers), so it ran with 6.
+  The guard now scales a plan of 0 too: at the idle 5.8 MB one stream.
+- LibreSpeed's per-stream buffer and upload block are 16 KiB on the router (64 KiB general).
+- Before each engine after iPerf3 nmbd settles: `debug.FreeOSMemory`, then up to 20 s (1 s steps)
+  until `MemAvailable` is at the guard's start level (5 MiB); the engine's guard then decides.
+- The broker's status file is looked at once a second (was 200 ms); a fetch's time is the
+  broker's own `/proc/uptime` figure, so the rate does not change.
+
+The person's iPerf3 run and the scheduled one use the same plan (`planOf(conf.Iperf)`: the [iperf]
+section's duration, parallel, direction); there is no separate person plan. Its timeout on
+2026-12-07 is not explained by the code; to be seen again with iPerf3 alone in mixed_engines.
 
 ## Memory under a speed test, HTTPS and WireGuard (RTHTTPS, 2026-12-06)
 

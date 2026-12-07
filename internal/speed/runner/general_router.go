@@ -27,6 +27,9 @@ type GeneralOptions struct {
 	// More are the engines through the HTTPS broker (Cloudflare, fast.com; RTHTTPS-2), each run
 	// for a person's job when its code is in speedtest.mixed_engines.
 	More []*EngineMaker
+	// Settle runs before each further engine of a person's job (RTFIX3): it gives memory back
+	// and waits, bounded by ctx and its own cap, for MemAvailable; nil: no wait.
+	Settle func(context.Context)
 }
 
 // GeneralStatus are the general build's status members; none on the router.

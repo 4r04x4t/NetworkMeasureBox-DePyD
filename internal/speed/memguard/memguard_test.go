@@ -76,7 +76,8 @@ func TestStreamsScaled(t *testing.T) {
 		{7 * mib, 2, 2},
 		{7 * mib, 4, 2},
 		{100 * mib, 4, 4},
-		{9 * mib, 0, 0}, // the engine's own default is left alone
+		{9 * mib, 0, 3},    // the engine's own default (0) is scaled too (RTFIX3)
+		{6700 << 10, 0, 1}, // LibreSpeed's 6 default streams on the idle router: one
 	}
 	for _, c := range cases {
 		f := &fake{}
