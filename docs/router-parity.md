@@ -116,6 +116,12 @@ and then Cloudflare (1 MiB probe, then timeout, 144 s); nmbd 67 % CPU, 100 % sys
 - The broker's status file is looked at once a second (was 200 ms); a fetch's time is the
   broker's own `/proc/uptime` figure, so the rate does not change.
 
+Cloudflare by hand on the router (2026-12-08, nmbd running): `uclient-fetch` of 25 MB three times
+took 22.7–24.9 s, 8.0–8.8 Mbit/s (TLS 1.2, colo BUD), `MemAvailable` steady at 5.3–5.4 MB. So TLS in
+the broker is CPU-bound at about 8 Mbit/s on the 24Kc and light on memory; the thrash of fault 6 was
+nmbd's. The brokered sizing holds: the 1 MiB probe (about 1–2 s with the handshake) sizes the second
+fetch to about 8 s (about 8 MB at this rate), well inside the broker's 60 s cap and the 3 min bound.
+
 The person's iPerf3 run and the scheduled one use the same plan (`planOf(conf.Iperf)`: the [iperf]
 section's duration, parallel, direction); there is no separate person plan. Its timeout on
 2026-12-07 is not explained by the code; to be seen again with iPerf3 alone in mixed_engines.
