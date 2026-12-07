@@ -19,7 +19,7 @@
 # HOSTS: one host per line, or "*.SUFFIX" for one more label in front of SUFFIX.
 # Functions share their variables (busybox ash, no local). Usage: nmb-fetch serve. Exit 2 usage; serve runs until killed.
 
-readonly SPOOL="${NMB_FETCH_SPOOL:-/tmp/nmb/fetch}"
+readonly SPOOL="${NMB_FETCH_SPOOL:-/tmp/nmb-fetch}"
 readonly HOSTS="${NMB_FETCH_HOSTS:-/etc/nmb/fetch-hosts}"
 readonly CA="${NMB_FETCH_CA:-/etc/nmb/ca.pem}"
 readonly FETCH="${NMB_FETCH_BIN:-/bin/uclient-fetch}"

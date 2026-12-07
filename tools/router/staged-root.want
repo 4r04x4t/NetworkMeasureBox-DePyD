@@ -49,5 +49,6 @@ usr/libexec/nmb-ssh-guard f
 usr/libexec/nmb-wifi-state f
 usr/sbin d
 usr/sbin/nmb-guest-probe f
+usr/sbin/nmb-speedtest f
 usr/sbin/nmb-wg f
 usr/sbin/nmb-wifi f

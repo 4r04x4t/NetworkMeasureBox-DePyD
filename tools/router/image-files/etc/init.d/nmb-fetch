@@ -1,31 +1,24 @@
 #!/bin/sh /etc/rc.common
 # NMB fetch broker (package RTHTTPS step 2; /usr/libexec/nmb-fetch says what it does). Root makes
-# the spool below /tmp/nmb before nmbd (99) starts; procd runs the broker through ujail as user
+# the spool /tmp/nmb-fetch before nmbd (99) starts; procd runs the broker through ujail as user
 # nmb, no capability, no_new_privs, no namespace (as nmbd), with its own small limits.
+# The spool is not below nmbd's run root /tmp/nmb (RTFIX2, fault 4): nmbd's init script mounts a
+# fresh 64 KiB, 32-inode tmpfs there after this script, which hid a spool made before it, and an
+# answer of the broker (up to 1 MiB) would not fit that cap anyway.
 # shellcheck disable=SC2034 # read by /etc/rc.common
 START=98
 STOP=11
 USE_PROCD=1
 
-readonly ROOT=/tmp/nmb
-readonly SPOOL=$ROOT/fetch
+readonly SPOOL=/tmp/nmb-fetch
 
-# root_owned PATH: PATH itself belongs to uid 0 (busybox find, as nmb-wg; the image's busybox
-# has no stat applet: RTFIX1, fault 1).
-root_owned() {
-	[ -n "$(find "$1" -maxdepth 0 -user 0)" ]
-}
-
-# spool_ready: /tmp/nmb is root's folder (made here when missing); the spool is made new each
-# start, every part while the folder is still root's, and handed to nmb last.
+# spool_ready: the spool is made new each start by root in the sticky /tmp (whatever was at the
+# path is removed first; rm never follows a link, mkdir without -p fails if something appeared
+# since), every part while it is still root's 0700 folder, and handed to nmb last.
 spool_ready() {
-	[ -e "$ROOT" ] || mkdir -m 0755 -- "$ROOT" || return 1
-	if [ -L "$ROOT" ] || [ ! -d "$ROOT" ] || ! root_owned "$ROOT"; then
-		echo "nmb-fetch: $ROOT is not root's folder; not started" >&2
-		return 1
-	fi
 	rm -rf -- "$SPOOL"
-	mkdir -m 0700 -- "$SPOOL" "$SPOOL/req" "$SPOOL/out" || return 1
+	mkdir -m 0700 -- "$SPOOL" || return 1
+	mkdir -m 0700 -- "$SPOOL/req" "$SPOOL/out" || return 1
 	mkfifo -m 0600 -- "$SPOOL/wake" || return 1
 	chown nmb:nmb -- "$SPOOL/req" "$SPOOL/out" "$SPOOL/wake" "$SPOOL"
 }

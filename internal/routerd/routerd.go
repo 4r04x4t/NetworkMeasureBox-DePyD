@@ -130,6 +130,8 @@ type daemon struct {
 	pid     int
 	started clock.Mono
 	marker  runMarker
+	// ask is the speed-test request file's state (speedask.go).
+	ask askPart
 	// What count found and wrote: the counters (counted: the boot is known), the restart
 	// reason, and the lines of marker writes that failed before there was a logger.
 	counts   startCounts
@@ -343,6 +345,7 @@ func (dm *daemon) run() int {
 			dm.ticks++
 			dm.onTick()
 			dm.speedTick()
+			dm.askTick()
 			dm.webTick()
 		}
 	}

@@ -4,6 +4,7 @@
 # busybox (qemu-mips through binfmt) in a copy of the rootfs entered with chroot inside a user
 # namespace; the cases are fetch-cases.sh, uclient-fetch is a fake that never touches the network.
 # RTFIX1: the init script's spool_ready runs there too, by the same busybox.
+# RTFIX2: nmbd's init script too: both booted in START order (the spool after nmbd's tmpfs).
 # Usage: tools/router/fetch-selftest.sh --rootfs DIR. Exit 0 all passed, 1 a case failed, 2 usage.
 set -uo pipefail
 if [ "$#" -ne 2 ] || [ "$1" != --rootfs ]; then
@@ -24,6 +25,8 @@ A=$T/add
 mkdir -p -- "$A/test" "$A/usr/libexec" "$A/etc/nmb" "$A/etc/init.d"
 cp -- "$HERE/image-files/usr/libexec/nmb-fetch" "$A/usr/libexec/nmb-fetch"
 cp -- "$HERE/image-files/etc/init.d/nmb-fetch" "$A/etc/init.d/nmb-fetch"
+cp -- "$HERE/files/etc/init.d/nmbd" "$A/etc/init.d/nmbd"
+mkdir -p -- "$A/usr/sbin" && cp -- "$HERE/image-files/usr/sbin/nmb-speedtest" "$A/usr/sbin/nmb-speedtest"
 cp -- "$HERE/image-files/etc/nmb/ca.pem" "$A/etc/nmb/ca.pem"
 cp -- "$HERE/fetch-cases.sh" "$A/test/cases.sh"
 cat >"$A/test/fake-fetch" <<'E'
@@ -41,7 +44,7 @@ E
 chmod 0755 -- "$A/test/fake-fetch"
 # the rootfs's files belong to uids of the namespace: copy it from inside
 unshare --map-auto --map-root-user sh -c 'cp -a -- "$1" "$2" && cp -a -- "$3/." "$2/"' sh "$ROOTFS" "$R" "$A" || exit 2
-out=$(unshare --map-auto --map-root-user --mount sh -c 'mount --rbind /dev "$1/dev" && chroot "$1" /bin/sh /test/cases.sh' sh "$R" 2>&1)
+out=$(unshare --map-auto --map-root-user --mount sh -c 'mount --rbind /dev "$1/dev" && mount --rbind /proc "$1/proc" && chroot "$1" /bin/sh /test/cases.sh' sh "$R" 2>&1)
 printf '%s\n' "$out"
 if printf '%s\n' "$out" | grep -q '^FAIL' || [ "$(printf '%s\n' "$out" | grep -c '^PASS')" -lt 30 ]; then
 	echo 'fetch-selftest: FAILED'

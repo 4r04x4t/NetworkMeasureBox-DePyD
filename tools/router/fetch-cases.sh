@@ -1,5 +1,5 @@
 #!/bin/sh
-# shellcheck disable=SC2015,SC2016,SC2086,SC1091 # the init script is the chroot's; "a && pass || fail" lines; a literal $(id) path; ids without spaces
+# shellcheck disable=SC2015,SC2016,SC2086,SC1090,SC1091 # the init script is the chroot's; "a && pass || fail" lines; a literal $(id) path; ids without spaces
 # fetch-cases.sh (RTHTTPS): the cases of /usr/libexec/nmb-fetch, run inside the 22.03.7 rootfs by
 # fetch-selftest.sh (busybox ash under qemu-mips). uclient-fetch is /test/fake-fetch: it writes
 # its argv to /test/argv and answers as /test/mode says. Prints PASS/FAIL lines.
@@ -139,20 +139,69 @@ ask f1 ok m=GET h=speed.cloudflare.com p=/ n=10
 kill $BROKER
 
 # RTFIX1 fault 1: the init script's spool_ready under this busybox (it had called stat, which
-# this busybox does not have): a spool for nmb in root's /tmp/nmb, and a /tmp/nmb of another
-# owner refused.
+# this busybox does not have): a spool of nmb's in root's sticky /tmp, made new over whatever
+# was at the path (here a link to a folder that must stay untouched).
 grep -q '^nmb:' /etc/passwd || echo 'nmb:x:372:372:nmb:/var:/bin/false' >>/etc/passwd
 grep -q '^nmb:' /etc/group || echo 'nmb:x:372:' >>/etc/group
-rm -rf /tmp/nmb
-if (. /etc/init.d/nmb-fetch && spool_ready) 2>/test/init.err && [ -p /tmp/nmb/fetch/wake ] &&
-	[ "$(find /tmp/nmb/fetch -maxdepth 0 -user 372 -perm 0700)" = /tmp/nmb/fetch ]; then
+rm -rf /tmp/nmb /tmp/nmb-fetch /test/keep
+mkdir /test/keep && : >/test/keep/x && ln -s /test/keep /tmp/nmb-fetch
+if (. /etc/init.d/nmb-fetch && spool_ready) 2>/test/init.err && [ -p /tmp/nmb-fetch/wake ] &&
+	[ "$(find /tmp/nmb-fetch -maxdepth 0 -type d -user 372 -perm 0700)" = /tmp/nmb-fetch ] && [ -e /test/keep/x ]; then
 	pass init-spool-ready
 else
 	fail init-spool-ready "$(cat /test/init.err)"
 fi
-chown 372 /tmp/nmb
-if (. /etc/init.d/nmb-fetch && spool_ready) 2>/test/init.err; then
-	fail init-root-owner 'a /tmp/nmb of uid 372 was taken'
+
+# RTFIX2 fault 4: the init scripts of the broker and of nmbd booted in their START order (each
+# script's spool or run-folder step, as start_service runs it first): nmbd's own tmpfs on
+# /tmp/nmb must not hide the spool, and the spool must still be there after nmbd's step.
+rm -rf /tmp/nmb /tmp/nmb-fetch
+: >/test/boot.err
+for f in $(grep -l '^START=' /etc/init.d/nmb-fetch /etc/init.d/nmbd | while read -r g; do
+	echo "$(sed -n 's/^START=//p' "$g") $g"; done | sort -n | cut -d' ' -f2); do
+	case "$f" in
+	*/nmb-fetch) (. "$f" && spool_ready) 2>>/test/boot.err || echo "spool_ready failed" >>/test/boot.err ;;
+	*/nmbd) (. "$f" && rundir_ready) 2>>/test/boot.err || echo "rundir_ready failed" >>/test/boot.err ;;
+	esac
+done
+if [ ! -s /test/boot.err ] && grep -q ' /tmp/nmb tmpfs ' /proc/mounts && [ -p /tmp/nmb-fetch/wake ] &&
+	[ -d /tmp/nmb-fetch/req ] && [ -d /tmp/nmb-fetch/out ] && [ -d /tmp/nmb/nmbd ]; then
+	pass boot-order-spool
 else
-	grep -q 'not root' /test/init.err && pass init-root-owner || fail init-root-owner "$(cat /test/init.err)"
+	fail boot-order-spool "$(cat /test/boot.err) $(grep ' /tmp/nmb ' /proc/mounts)"
 fi
+umount /tmp/nmb 2>/dev/null
+
+# RTFIX2 fault 5: /usr/sbin/nmb-speedtest (no Go process) against a stand-in for nmbd's tick: it
+# takes speed.ask, answers queued, then done; a stop; a wrong verb.
+D=/test/run && mkdir -p $D
+export NMB_SPEED_DIR=$D NMB_SPEED_WAIT=20
+fake_nmbd() {
+	i=0
+	while [ $i -lt 15 ]; do
+		if [ -f $D/speed.ask ]; then
+			id=$(sed -n 's/^id=//p' $D/speed.ask) verb=$(sed -n 's/^verb=//p' $D/speed.ask)
+			rm -f $D/speed.ask
+			if [ "$verb" = stop ]; then
+				echo "{\"id\":\"$id\",\"code\":\"stopped\",\"stopped\":[4]}" >$D/speed.ans
+				return
+			fi
+			echo "{\"id\":\"$id\",\"code\":\"accepted\",\"job\":{\"job_id\":4,\"state\":\"queued\",\"rows\":[]}}" >$D/speed.ans
+			sleep 3
+			echo "{\"id\":\"$id\",\"code\":\"accepted\",\"job\":{\"job_id\":4,\"state\":\"done\",\"outcome\":\"ok\",\"rows\":[]}}" >$D/speed.ans
+			return
+		fi
+		sleep 1
+		i=$((i + 1))
+	done
+}
+fake_nmbd &
+out=$(/bin/sh /usr/sbin/nmb-speedtest run)
+case "$?:$out" in 0:*'"state":"done","outcome":"ok"'*) pass speedtest-file-run ;; *) fail speedtest-file-run "$out" ;; esac
+wait
+fake_nmbd &
+out=$(/bin/sh /usr/sbin/nmb-speedtest stop)
+case "$?:$out" in 0:*'"code":"stopped"'*) pass speedtest-file-stop ;; *) fail speedtest-file-stop "$out" ;; esac
+wait
+/bin/sh /usr/sbin/nmb-speedtest bogus 2>/dev/null
+[ $? = 2 ] && pass speedtest-file-usage || fail speedtest-file-usage "no usage exit"

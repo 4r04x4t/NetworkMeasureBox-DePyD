@@ -34,7 +34,7 @@ const (
 	maxPath        = 1024
 	maxHost        = 253
 	// DefaultDir is the spool the init script /etc/init.d/nmb-fetch makes.
-	DefaultDir = "/tmp/nmb/fetch"
+	DefaultDir = "/tmp/nmb-fetch"
 	// statusMax: "rc=NNN\n".
 	statusMax = 16
 )

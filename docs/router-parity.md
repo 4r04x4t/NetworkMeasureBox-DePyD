@@ -62,7 +62,7 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 | DynDNS | needs HTTPS (`uclient-fetch` + TLS, about 250 KB) | not done |
 | nmb-adblock | cannot fit / conflicts | no dnsmasq in the image (the LAN is a DHCP client) |
 | nmb-netd, nmb-proxy, nmb-ovpn, nmb-capture, nmb-ooni, nmb-ookla, nmb-collector | cannot fit | RAM, TLS, or the router's own OpenWrt does the job |
-| nmb-cli | partly | `nmbd --status/--results/--outages/--speedtest` |
+| nmb-cli | partly | `nmbd --status/--results/--outages/--speedtest` (a second Go process: too slow on the flashed router); `nmb-speedtest` (busybox, RTFIX2) |
 | add-ons and themes (P-09) | cannot fit | RAM and flash |
 
 ## Throughput: the router's ceiling
@@ -74,6 +74,26 @@ throughput run is made on the router. Expected ceiling of the AR9132 at 400 MHz 
 100–200 Mbit/s ([manual/router-tplink.md](manual/router-tplink.md), section 6). 1 Gbit/s needs a
 multi-core ARM router with 256–512 MB RAM or the Pi 4 / a PC (Python repository
 `docs/ROUTER_PORTING_AND_DEPYTHONIZATION_PLAN.md`, section 1.4).
+
+## Starting a person's speed test on the router (RTFIX2, 2026-12-07)
+
+On the flashed image (idle `MemAvailable` about 4.4–5.6 MB, load about 2) a second Go process does not
+start in time: `nmbd --status` took 63 s to start and `nmbd --speedtest` ended `speedtest_unreachable`
+twice. No way below starts a Go process:
+
+- **Web page** (port 8080, when the settings open it and a login is set): the page's start button is
+  handled inside the running nmbd (`internal/routerd/webactions.go`, origin web), no new process.
+- **Shell, as root:** `nmb-speedtest` (or `nmb-speedtest stop`). The busybox script writes the request
+  file `/tmp/nmb/nmbd/speed.ask` (`id=…`, `verb=run|stop`); nmbd reads it at its next tick (5 s), only
+  as a regular root-owned file of one link, at most 64 bytes, removes it, and does what `speed.run` /
+  `speed.stop` do (a person's job: iPerf3, LibreSpeed, and Cloudflare / fast.com as
+  `speedtest.mixed_engines` says, the same queue, caps and refusals). The answer `speed.ans` (nmbd's
+  own 0640 file, at most 8 KiB) holds the job as `speed.job` shows it and is rewritten until the job is
+  done; the script prints it as one JSON line and exits 0 when the job's outcome is ok.
+
+The HTTPS broker's spool is `/tmp/nmb-fetch` (root makes it, nmb owns it), not below `/tmp/nmb`: nmbd's
+init script mounts its own 64 KiB, 32-inode tmpfs on `/tmp/nmb` after the broker's script, which hid
+the spool (RTFIX2, fault 4), and a broker answer of up to 1 MiB would not fit that mount.
 
 ## Memory under a speed test, HTTPS and WireGuard (RTHTTPS, 2026-12-06)
 
@@ -120,8 +140,8 @@ about 5,990 kB to about 5,870 kB, above the 5 MiB (5,120 kB) floor. Not measured
 **The fetch broker (built, owner decision 2026-12-06).** nmbd keeps its execve block and its proof.
 `/usr/libexec/nmb-fetch` (busybox ash, started by `/etc/init.d/nmb-fetch` through ujail as user
 `nmb`, no capability, no_new_privs) is the only program that runs `uclient-fetch`. nmbd
-(`internal/fetchspool`) writes a request into `/tmp/nmb/fetch/req` (method, host, path, answer limit),
-a POST body as a 0600 file next to it, and wakes the broker through the FIFO `/tmp/nmb/fetch/wake`.
+(`internal/fetchspool`) writes a request into `/tmp/nmb-fetch/req` (method, host, path, answer limit),
+a POST body as a 0600 file next to it, and wakes the broker through the FIFO `/tmp/nmb-fetch/wake`.
 The broker checks the host against `/etc/nmb/fetch-hosts` (exact name, or `*.SUFFIX` for one label),
 the path against a fixed character set, runs `uclient-fetch -q -T 20 -Y off
 --ca-certificate=/etc/nmb/ca.pem -O - [--post-file=BODY] https://HOST/PATH` (no shell, no other

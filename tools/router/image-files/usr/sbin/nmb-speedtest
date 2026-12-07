@@ -1,0 +1,63 @@
+#!/bin/sh
+# nmb-speedtest (package RTFIX2, fault 5): a person's speed test on the router with no new Go
+# process (a second nmbd, as nmbd --speedtest, cannot start in the router's RAM). Root writes the
+# request file speed.ask into nmbd's run folder; the running nmbd reads it at its next tick (5 s),
+# starts the job as speed.run does (iPerf3, LibreSpeed and, per the settings, Cloudflare and
+# fast.com through the HTTPS broker) and keeps its answer speed.ans up to date until the job is
+# done (internal/routerd/speedask.go). This script prints that answer, one JSON line.
+# Usage: nmb-speedtest [run|stop]. Exit 0 done and ok (or stopped), 1 refused, failed or no
+# answer in time, 2 usage.
+
+readonly DIR="${NMB_SPEED_DIR:-/tmp/nmb/nmbd}"
+# a job waits at most 600 s for the lock and runs at most 1,800 s (as nmbd --speedtest)
+readonly WAIT="${NMB_SPEED_WAIT:-2460}"
+readonly ACCEPT=30
+
+verb=${1:-run}
+case "$verb" in run | stop) ;; *)
+	echo 'usage: nmb-speedtest [run|stop]' >&2
+	exit 2
+	;;
+esac
+[ "$(id -u)" = 0 ] || {
+	echo 'nmb-speedtest: only root may ask for a speed test' >&2
+	exit 1
+}
+if [ ! -d "$DIR" ] || [ -L "$DIR" ]; then
+	echo "nmb-speedtest: $DIR is missing: is nmbd running?" >&2
+	exit 1
+fi
+id=$(tr -dc 'a-z0-9' </proc/sys/kernel/random/uuid | cut -c1-16)
+tmp=$DIR/speed.ask.$$
+trap 'rm -f -- "$tmp"' EXIT
+printf 'id=%s\nverb=%s\n' "$id" "$verb" >"$tmp" && mv -f -- "$tmp" "$DIR/speed.ask" || exit 1
+
+# answer: the answer file when it names this request
+answer() {
+	a=$(cat -- "$DIR/speed.ans" 2>/dev/null)
+	case "$a" in *"\"id\":\"$id\""*) return 0 ;; esac
+	return 1
+}
+
+s=0
+while [ "$s" -lt "$WAIT" ]; do
+	sleep 2
+	s=$((s + 2))
+	if ! answer; then
+		[ "$s" -lt "$ACCEPT" ] && continue
+		echo "nmb-speedtest: nmbd did not take the request in $ACCEPT s" >&2
+		rm -f -- "$DIR/speed.ask"
+		exit 1
+	fi
+	case "$a" in
+	*'"code":"stopped"'*) echo "$a" && exit 0 ;;
+	*'"code":"accepted"'* | *'"code":"answer_too_long"'*) ;;
+	*) echo "$a" && exit 1 ;;
+	esac
+	case "$a" in *'"state":"done"'*) ;; *) continue ;; esac
+	echo "$a"
+	case "$a" in *'"state":"done","outcome":"ok"'*) exit 0 ;; esac
+	exit 1
+done
+echo "nmb-speedtest: the job did not end in $WAIT s" >&2
+exit 1
