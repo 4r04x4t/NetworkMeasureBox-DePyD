@@ -1,5 +1,5 @@
 #!/bin/sh
-# shellcheck disable=SC2015,SC2016,SC2086 # "a && pass || fail" lines; a literal $(id) path; ids without spaces
+# shellcheck disable=SC2015,SC2016,SC2086,SC1091 # the init script is the chroot's; "a && pass || fail" lines; a literal $(id) path; ids without spaces
 # fetch-cases.sh (RTHTTPS): the cases of /usr/libexec/nmb-fetch, run inside the 22.03.7 rootfs by
 # fetch-selftest.sh (busybox ash under qemu-mips). uclient-fetch is /test/fake-fetch: it writes
 # its argv to /test/argv and answers as /test/mode says. Prints PASS/FAIL lines.
@@ -7,7 +7,13 @@
 S=/test/spool
 export NMB_FETCH_SPOOL=$S NMB_FETCH_HOSTS=/test/hosts NMB_FETCH_CA=/etc/nmb/ca.pem
 export NMB_FETCH_BIN=/test/fake-fetch NMB_FETCH_TMAX=3 NMB_FETCH_UPTIME=/test/uptime
+export NMB_FETCH_MEMINFO=/test/meminfo
 echo "1234.56 99.00" >/test/uptime
+mem() { printf 'MemTotal:          24900 kB
+MemFree:            1844 kB
+MemAvailable:       %s kB
+' "$1" >/test/meminfo; }
+mem 6000
 mkdir -m 0700 $S $S/req $S/out && mkfifo -m 0600 $S/wake
 printf '%s\n' '# comment' speed.cloudflare.com '*.oca.nflxvideo.net' >/test/hosts
 /bin/sh /usr/libexec/nmb-fetch serve &
@@ -100,6 +106,27 @@ ask g4 ok m=POST h=speed.cloudflare.com p=/ n=10 d=1
 ask g5 ok m=GET h=speed.cloudflare.com p=/ n=10 d=2
 [ "$st" = rc=100 ] && pass count-bad-value || fail count-bad-value "$st"
 
+# RTFIX1: nmbd's stop file, before the fetch and during it; the broker's own memory floor
+: >$S/req/s1.stop
+ask s1 ok m=GET h=speed.cloudflare.com p=/ n=10
+[ "$st" = rc=103 ] && [ ! -e /test/argv ] && [ ! -e $S/req/s1.stop ] && pass stop-queued || fail stop-queued "$st"
+(sleep 1 && : >$S/req/s2.stop) &
+ask s2 slow m=GET h=speed.cloudflare.com p=/ n=10 d=1
+[ "$st" = rc=103 ] && [ ! -e $S/req/s2.stop ] && pass stop-running || fail stop-running "$st"
+mem 5000
+ask s3 ok m=GET h=speed.cloudflare.com p=/ n=10 d=1
+[ "$st" = rc=104 ] && [ ! -e /test/argv ] && pass memory-start-refused || fail memory-start-refused "$st"
+ask s4 ok m=GET h=speed.cloudflare.com p=/ n=10
+[ "$st" = rc=0 ] && pass memory-start-count-only || fail memory-start-count-only "$st"
+mem 6000
+(sleep 1 && mem 2000) &
+ask s5 slow m=GET h=speed.cloudflare.com p=/ n=10 d=1
+[ "$st" = rc=104 ] && pass memory-floor-stop || fail memory-floor-stop "$st"
+rm -f /test/meminfo
+ask s6 ok m=GET h=speed.cloudflare.com p=/ n=10 d=1
+[ "$st" = rc=104 ] && pass meminfo-missing-refused || fail meminfo-missing-refused "$st"
+mem 6000
+
 ln -s /etc/passwd $S/req/e1
 echo e1 >&4
 i=0
@@ -110,3 +137,22 @@ echo 'AB' >&4
 ask f1 ok m=GET h=speed.cloudflare.com p=/ n=10
 [ "$st" = rc=0 ] && [ ! -e $S/out/../x.st ] && pass bad-id-ignored || fail bad-id-ignored "$st"
 kill $BROKER
+
+# RTFIX1 fault 1: the init script's spool_ready under this busybox (it had called stat, which
+# this busybox does not have): a spool for nmb in root's /tmp/nmb, and a /tmp/nmb of another
+# owner refused.
+grep -q '^nmb:' /etc/passwd || echo 'nmb:x:372:372:nmb:/var:/bin/false' >>/etc/passwd
+grep -q '^nmb:' /etc/group || echo 'nmb:x:372:' >>/etc/group
+rm -rf /tmp/nmb
+if (. /etc/init.d/nmb-fetch && spool_ready) 2>/test/init.err && [ -p /tmp/nmb/fetch/wake ] &&
+	[ "$(find /tmp/nmb/fetch -maxdepth 0 -user 372 -perm 0700)" = /tmp/nmb/fetch ]; then
+	pass init-spool-ready
+else
+	fail init-spool-ready "$(cat /test/init.err)"
+fi
+chown 372 /tmp/nmb
+if (. /etc/init.d/nmb-fetch && spool_ready) 2>/test/init.err; then
+	fail init-root-owner 'a /tmp/nmb of uid 372 was taken'
+else
+	grep -q 'not root' /test/init.err && pass init-root-owner || fail init-root-owner "$(cat /test/init.err)"
+fi

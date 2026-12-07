@@ -10,11 +10,17 @@ USE_PROCD=1
 readonly ROOT=/tmp/nmb
 readonly SPOOL=$ROOT/fetch
 
+# root_owned PATH: PATH itself belongs to uid 0 (busybox find, as nmb-wg; the image's busybox
+# has no stat applet: RTFIX1, fault 1).
+root_owned() {
+	[ -n "$(find "$1" -maxdepth 0 -user 0)" ]
+}
+
 # spool_ready: /tmp/nmb is root's folder (made here when missing); the spool is made new each
 # start, every part while the folder is still root's, and handed to nmb last.
 spool_ready() {
 	[ -e "$ROOT" ] || mkdir -m 0755 -- "$ROOT" || return 1
-	if [ -L "$ROOT" ] || [ ! -d "$ROOT" ] || [ "$(stat -c %u -- "$ROOT")" != 0 ]; then
+	if [ -L "$ROOT" ] || [ ! -d "$ROOT" ] || ! root_owned "$ROOT"; then
 		echo "nmb-fetch: $ROOT is not root's folder; not started" >&2
 		return 1
 	fi
@@ -34,7 +40,11 @@ start_service() {
 	procd_set_param no_new_privs 1
 	procd_set_param capabilities /etc/capabilities/nmb-fetch.json
 	procd_set_param limits core="0 0" nofile="32 32" fsize="1048576 1048576"
-	procd_add_jail nmb-fetch-jail procfs requirejail
+	# no namespace option (procfs, log, ubus, ...): with a mount namespace ujail mounts only the
+	# command's ELF file and its libraries, so /usr/libexec/nmb-fetch, run by /bin/sh, was missing
+	# there (RTFIX1, fault 2); without one the broker reads the host's /proc/uptime and
+	# /proc/meminfo. tools/router/shell-tools.sh refuses an option here.
+	procd_add_jail nmb-fetch-jail requirejail
 	procd_set_param stderr 1
 	procd_close_instance
 }

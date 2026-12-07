@@ -319,7 +319,7 @@ func TestRealBinaryNeverStartsTheDaemonWithoutTheFilter(t *testing.T) {
 			t.Errorf("%q with %v: exit %d (%v), want %s\nstdout %q\nstderr %q", r.args, r.env, res.ExitCode, res.Err, r.want, stdout, stderr)
 		}
 		for _, trace := range []string{`"event"`, "run_dir_refused", "already_running", "internal_error", "nmbd: panic", "not enforced",
-			"daemon: ", `"known"`, "status_unreachable", "output_failed"} {
+			"daemon: ", `"known"`, "status_unreachable", "output_failed", "memory_low"} {
 			if strings.Contains(stdout+stderr, trace) {
 				t.Errorf("%q with %v: the daemon body or the status client was reached: %q in the output\nstdout %q\nstderr %q", r.args, r.env, trace, stdout, stderr)
 			}

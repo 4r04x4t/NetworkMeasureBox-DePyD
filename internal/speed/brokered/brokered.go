@@ -157,8 +157,10 @@ var errFormat = errors.New("brokered: unexpected answer")
 
 func reasonOf(err error) speed.Reason {
 	switch {
-	case errors.Is(err, context.Canceled):
+	case errors.Is(err, context.Canceled), errors.Is(err, fetchspool.ErrStopped):
 		return speed.ReasonCancelled
+	case errors.Is(err, fetchspool.ErrMemory):
+		return speed.ReasonMemoryLow
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, fetchspool.ErrLate), errors.Is(err, fetchspool.ErrNoAns):
 		return speed.ReasonTimeout
 	case errors.Is(err, fetchspool.ErrRefused), errors.Is(err, fetchspool.ErrRequest):

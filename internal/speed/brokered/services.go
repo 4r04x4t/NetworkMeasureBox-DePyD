@@ -1,6 +1,7 @@
 package brokered
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -46,7 +47,7 @@ func fastcomServer(ctx context.Context, f Fetcher) (server, error) {
 	if err != nil {
 		return server{}, err
 	}
-	script, ok := between(string(page), `src="/app-`, `.js"`)
+	script, ok := between(page, `src="/app-`, `.js"`)
 	if !ok || !alnum(script) {
 		return server{}, errFormat
 	}
@@ -54,7 +55,7 @@ func fastcomServer(ctx context.Context, f Fetcher) (server, error) {
 	if err != nil {
 		return server{}, err
 	}
-	tok, ok := between(string(js), `token:"`, `"`)
+	tok, ok := between(js, `token:"`, `"`)
 	if !ok || !alnum(tok) || len(tok) > tokenMaxLen {
 		return server{}, errFormat
 	}
@@ -95,14 +96,16 @@ func fastTarget(api []byte) (server, error) {
 		path: func(n int) string { return "/speedtest/range/0-" + strconv.Itoa(n-1) + "?" + query }}, nil
 }
 
-// between is the text after the first open and before the next close.
-func between(s, open, close string) (string, bool) {
-	_, rest, ok := strings.Cut(s, open)
+// between is the text after the first open and before the next close. It works on the answer's
+// bytes: the fast.com app script is about 130 KB, and a string copy of it doubled what nmbd held
+// on the router (RTFIX1).
+func between(b []byte, open, close string) (string, bool) {
+	_, rest, ok := bytes.Cut(b, []byte(open))
 	if !ok {
 		return "", false
 	}
-	v, _, ok := strings.Cut(rest, close)
-	return v, ok && v != ""
+	v, _, ok := bytes.Cut(rest, []byte(close))
+	return string(v), ok && len(v) > 0
 }
 
 func alnum(s string) bool {

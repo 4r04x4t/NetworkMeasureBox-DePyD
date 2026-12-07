@@ -269,7 +269,7 @@ var reviewedFiles = map[string]struct {
 		"nmb/internal/speed", "nmb/internal/speed/brokered", "nmb/internal/speed/librespeed", "nmb/internal/speed/memguard", "nmb/internal/speed/runner", "nmb/internal/statefile/kernrand", "time"}},
 	"profile_router.go": {"router", []string{"fmt", "io", "net", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
 		"nmb/internal/netx", "nmb/internal/probe/echo", "nmb/internal/probe/engine", "nmb/internal/probe/sock",
-		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speed/iperf3", "nmb/internal/speed/runner",
+		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speed/iperf3", "nmb/internal/speed/memguard", "nmb/internal/speed/runner",
 		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "nmb/internal/web/login", "nmb/internal/web/ui", "os", "runtime/debug",
 		"strconv", "strings", "time"}},
 }

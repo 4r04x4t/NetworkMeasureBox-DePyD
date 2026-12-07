@@ -33,6 +33,7 @@ import (
 const (
 	codeStatusUnreachable = "status_unreachable"
 	codeOutputFailed      = "output_failed"
+	codeMemoryLow         = "memory_low"
 )
 
 // StatusDeps is everything the status client uses.
@@ -52,6 +53,12 @@ type StatusDeps struct {
 	JSON bool
 	// Scrubber masks the answer; nil: a scrubber of profile log without needles.
 	Scrubber *redact.Scrubber
+	// Avail reads the machine's MemAvailable in bytes; nil: no memory check (the PC builds).
+	// Below MinAvail, or unreadable, the client asks nothing and ends with the code memory_low
+	// (RTFIX1: on the 25 MB router three status clients beside nmbd and a speed test ran the
+	// machine out of memory and the kernel killed nmbd).
+	Avail    func() (int64, error)
+	MinAvail int64
 }
 
 // Status is "nmbd --status": it asks the daemon for its status record and prints it. Its first
@@ -81,6 +88,10 @@ func statusBody(d StatusDeps) (code int) {
 	if d.Clock == nil {
 		d.Clock = clock.New(d.Boot, nil)
 	}
+	if !d.roomToAsk() {
+		refuse(d.Clock, d.Stderr, nil, codeMemoryLow, "")
+		return ExitFailure
+	}
 	view, why := askDaemon(d.Clock, d.Folder)
 	// The reader's own stamp is taken with the answer, before the scrubber is built (the slow
 	// step): the age that is printed is the record's, not this command's.
@@ -102,6 +113,15 @@ func statusBody(d StatusDeps) (code int) {
 		return ExitOK
 	}
 	return ExitFailure
+}
+
+// roomToAsk: there is no memory check, or MemAvailable is readable and at least MinAvail.
+func (d StatusDeps) roomToAsk() bool {
+	if d.Avail == nil {
+		return true
+	}
+	avail, err := d.Avail()
+	return err == nil && avail >= d.MinAvail
 }
 
 // askDaemon asks the daemon of the folder for its record and judges it. When the daemon could

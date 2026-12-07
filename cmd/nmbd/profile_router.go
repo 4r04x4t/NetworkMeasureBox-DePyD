@@ -22,6 +22,7 @@ import (
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
 	"nmb/internal/speed/iperf3"
+	"nmb/internal/speed/memguard"
 	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
@@ -431,7 +432,8 @@ func startSpeedDirect(_ sandbox.Outcome, _, stderr io.Writer) int {
 // statusDeps wires the status client to the machine: the same folder and boot source as the
 // daemon's, so that the record's boot stamp and the reader's compare.
 func statusDeps(asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
-	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: routerFolder(), Out: stdout, Stderr: stderr, JSON: asJSON}
+	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: routerFolder(), Out: stdout, Stderr: stderr, JSON: asJSON,
+		Avail: memguard.ProcAvailable, MinAvail: memguard.RouterLimits().Floor}
 }
 
 // routerBotUID is user nmbbot, the Telegram bot's own user (package RT-BOT-1, brief D3, D4): a

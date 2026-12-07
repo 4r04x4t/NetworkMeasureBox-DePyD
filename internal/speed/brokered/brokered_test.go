@@ -100,4 +100,12 @@ func TestRefusedAnswers(t *testing.T) {
 	if res, _ := NewFastcom(f).Run(context.Background(), speed.Request{}); res.Reason != speed.ReasonTimeout || res.DownBps != nil {
 		t.Errorf("late: %+v", res)
 	}
+	// RTFIX1: the broker's own memory floor and a stop are memory_low and cancelled
+	for err, want := range map[error]speed.Reason{fetchspool.ErrMemory: speed.ReasonMemoryLow, fetchspool.ErrStopped: speed.ReasonCancelled} {
+		f = fastFake()
+		f.err = err
+		if res, _ := NewFastcom(f).Run(context.Background(), speed.Request{}); res.Reason != want || res.DownBps != nil {
+			t.Errorf("%v: %+v", err, res)
+		}
+	}
 }

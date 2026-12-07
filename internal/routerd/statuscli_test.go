@@ -372,6 +372,30 @@ func TestStatusClientOnItsOwnClockAndScrubber(t *testing.T) {
 	}
 }
 
+// RTFIX1: below MinAvail, or with MemAvailable unreadable, the client asks nothing: one line with
+// the code memory_low, no answer, exit 1; at MinAvail it asks as before.
+func TestStatusClientNeedsMemory(t *testing.T) {
+	b := newBed(t)
+	done := b.start()
+	asked := 0
+	avail := func(n int64, err error) func() (int64, error) {
+		return func() (int64, error) { asked++; return n, err }
+	}
+	for _, a := range []func() (int64, error){avail(3<<20-1, nil), avail(0, errors.New("no meminfo"))} {
+		code, out, errOut := b.askWith(StatusDeps{Folder: b.folder(), Avail: a, MinAvail: 3 << 20})
+		if code != ExitFailure || out != "" || !strings.Contains(errOut, "memory_low") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+	}
+	code, out, _ := b.askWith(StatusDeps{Folder: b.folder(), Avail: avail(3<<20, nil), MinAvail: 3 << 20})
+	if code != ExitFailure || out != "daemon: unknown\nreason: boot_unknown\n" || asked != 3 {
+		t.Fatalf("at the floor: exit %d, %q, %d reads", code, out, asked)
+	}
+	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+}
+
 func symlink(t *testing.T, target, name string) {
 	t.Helper()
 	if err := os.Symlink(target, name); err != nil {

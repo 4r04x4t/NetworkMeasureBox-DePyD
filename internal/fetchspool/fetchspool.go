@@ -44,7 +44,13 @@ const (
 	codeRefused = 100
 	codeCut     = 101
 	codeLate    = 102
+	codeStopped = 103
+	codeMemory  = 104
 )
+
+// stopGrace is how long Do waits for the broker to see a stop file before the request's files
+// are removed (the broker looks once a second).
+const stopGrace = 3 * time.Second
 
 // Errors of Do.
 var (
@@ -54,6 +60,8 @@ var (
 	ErrLate    = errors.New("fetchspool: the broker's time cap ended the fetch")
 	ErrFetch   = errors.New("fetchspool: uclient-fetch failed")
 	ErrNoAns   = errors.New("fetchspool: no status from the broker in time")
+	ErrStopped = errors.New("fetchspool: the broker stopped the fetch on request")
+	ErrMemory  = errors.New("fetchspool: the broker refused or stopped the fetch, memory low")
 )
 
 // Request is one HTTPS request: GET when Body is nil, POST otherwise.
@@ -133,6 +141,7 @@ func (c Client) Do(ctx context.Context, r Request) ([]byte, error) {
 	}
 	code, err := c.await(ctx, paths.status)
 	if err != nil {
+		c.stop(paths)
 		return nil, err
 	}
 	ansMax := r.Max
@@ -200,7 +209,7 @@ func newID() (string, error) {
 }
 
 type spoolPaths struct {
-	req, reqTmp, body, answer, status string
+	req, reqTmp, body, stop, answer, status string
 }
 
 func (c Client) paths(id string) spoolPaths {
@@ -209,13 +218,14 @@ func (c Client) paths(id string) spoolPaths {
 		req:    filepath.Join(dir, "req", id),
 		reqTmp: filepath.Join(dir, "req", id+".tmp"),
 		body:   filepath.Join(dir, "req", id+".b"),
+		stop:   filepath.Join(dir, "req", id+".stop"),
 		answer: filepath.Join(dir, "out", id),
 		status: filepath.Join(dir, "out", id+".st"),
 	}
 }
 
 func (p spoolPaths) remove() {
-	for _, f := range []string{p.req, p.reqTmp, p.body, p.answer, p.status} {
+	for _, f := range []string{p.req, p.reqTmp, p.body, p.stop, p.answer, p.status} {
 		_ = os.Remove(f) // a file the broker already removed is fine
 	}
 }
@@ -272,6 +282,18 @@ func (c Client) wake(id string) error {
 	return err
 }
 
+// stop asks the broker to end a fetch nobody waits for any more (RTFIX1: a guard's cancel or a
+// run's end left it fetching up to the broker's time cap) and waits up to stopGrace for its
+// status, so the stop file is not removed before the broker saw it.
+func (c Client) stop(p spoolPaths) {
+	if writeNew(p.stop, nil) != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), stopGrace)
+	defer cancel()
+	_, _ = c.await(ctx, p.status) // only the wait matters
+}
+
 // await polls for the status file until ctx ends and returns its code.
 func (c Client) await(ctx context.Context, status string) (int, error) {
 	poll := c.Poll
@@ -316,18 +338,32 @@ func readAnswer(name string, max, code int) ([]byte, error) {
 		return nil, ErrCut
 	case code == codeLate:
 		return nil, ErrLate
+	case code == codeStopped:
+		return nil, ErrStopped
+	case code == codeMemory:
+		return nil, ErrMemory
 	case code != 0:
 		return nil, fmt.Errorf("%w: code %d", ErrFetch, code)
 	}
 	return readMost(name, max)
 }
 
-// readMost reads at most max bytes of name, never through a link.
+// readMost reads at most max bytes of name, never through a link. The buffer is sized from the
+// file once (RTFIX1: io.ReadAll grew it step by step, about twice a 130 KB answer at its peak).
 func readMost(name string, max int) ([]byte, error) {
 	f, err := os.OpenFile(filepath.Clean(name), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }() // read-only
-	return io.ReadAll(io.LimitReader(f, int64(max)))
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	b := make([]byte, min(st.Size(), int64(max)))
+	n, err := io.ReadFull(f, b)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		err = nil // the file was shorter than its size said: what is there is the answer
+	}
+	return b[:n], err
 }

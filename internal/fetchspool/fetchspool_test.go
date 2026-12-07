@@ -87,7 +87,7 @@ func TestPostBodyIsAFileNotInTheRequest(t *testing.T) {
 }
 
 func TestBrokerCodes(t *testing.T) {
-	for code, want := range map[int]error{100: ErrRefused, 101: ErrCut, 102: ErrLate, 4: ErrFetch} {
+	for code, want := range map[int]error{100: ErrRefused, 101: ErrCut, 102: ErrLate, 103: ErrStopped, 104: ErrMemory, 4: ErrFetch} {
 		dir := spool(t, func(string, []byte) (int, string) { return code, "x" })
 		_, err := Client{Dir: dir, Poll: time.Millisecond}.Do(ctx(t), Request{Host: "a.example", Path: "/", Max: 10})
 		if !errors.Is(err, want) {
@@ -184,5 +184,35 @@ func TestCountRefusals(t *testing.T) {
 		if _, err := parseCounted([]byte(ans)); err == nil {
 			t.Errorf("%q accepted", ans)
 		}
+	}
+}
+
+// RTFIX1: a request nmbd stops waiting for gets the stop file, which the broker sees before the
+// request's files are removed; then no spool file is left.
+func TestGivenUpRequestIsStopped(t *testing.T) {
+	var dir string
+	saw := make(chan bool, 1)
+	dir = spool(t, func(string, []byte) (int, string) {
+		for range 200 {
+			if stops, _ := filepath.Glob(filepath.Join(dir, "req", "*.stop")); len(stops) == 1 {
+				saw <- true
+				return codeStopped, ""
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		saw <- false
+		return 0, ""
+	})
+	c, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := (Client{Dir: dir, Poll: time.Millisecond}).Do(c, Request{Host: "a.example", Path: "/", Max: 1}); !errors.Is(err, ErrNoAns) {
+		t.Fatal(err)
+	}
+	if !<-saw {
+		t.Fatal("the broker never saw the stop file")
+	}
+	left, _ := filepath.Glob(filepath.Join(dir, "*", "*"))
+	if len(left) != 0 {
+		t.Fatalf("spool files left: %v", left)
 	}
 }

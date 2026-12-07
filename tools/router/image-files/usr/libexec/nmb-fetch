@@ -9,7 +9,9 @@
 # argv (no shell, no secret on the command line: only the URL, which carries none), caps the
 # answer at n bytes (at most NMAX) and the time at TMAX s, deletes req/ID and req/ID.b, and
 # writes out/ID (the answer) and then out/ID.st (one line "rc=N"; N 0 ok, 1-99 uclient-fetch's
-# own code, 100 refused, 101 cut at n bytes, 102 time cap). An ID is 1-16 of [a-z0-9].
+# own code, 100 refused, 101 cut at n bytes, 102 time cap, 103 stopped by nmbd, 104 memory low).
+# An ID is 1-16 of [a-z0-9]. nmbd stops a request it no longer waits for with the empty file
+# req/ID.stop (RTFIX1: before, a fetch nmbd had given up on ran on for up to TMAX seconds).
 # Count mode (a GET with the line d=1, RTHTTPS-2 speed tests): the answer's bytes go to a pipe
 # that counts and drops them (at most n, n up to CMAX), so they never sit in a file, in RAM or in
 # nmbd; out/ID is then three lines b=BYTES, t0=, t1= (/proc/uptime before and after the fetch, in
@@ -23,6 +25,16 @@ readonly CA="${NMB_FETCH_CA:-/etc/nmb/ca.pem}"
 readonly FETCH="${NMB_FETCH_BIN:-/bin/uclient-fetch}"
 readonly UPTIME="${NMB_FETCH_UPTIME:-/proc/uptime}"
 readonly TMAX="${NMB_FETCH_TMAX:-60}"
+readonly MEMINFO="${NMB_FETCH_MEMINFO:-/proc/meminfo}"
+# MemAvailable in KiB (RTFIX1, as nmbd's guard internal/speed/memguard RouterLimits): a counted
+# fetch starts at MEM_START_KB or more, and every fetch is stopped below MEM_FLOOR_KB. The guard
+# in nmbd cannot stop a fetch here: these bytes, the TLS of uclient-fetch and its socket are
+# this process's, so the broker watches the memory itself.
+readonly MEM_START_KB=5120
+readonly MEM_FLOOR_KB=3072
+# uclient-fetch runs below the system's services (TLS on the 400 MHz CPU): procd, netifd and
+# dropbear keep their share while a test runs.
+readonly NICE=10
 readonly IDLE=20
 readonly NMAX=1048576
 readonly PMAX=1024
@@ -61,9 +73,43 @@ uptime_cs() {
 	echo "${up%.*}${up#*.}"
 }
 
+# mem_ok KB: /proc/meminfo's MemAvailable is at least KB; unreadable counts as too little.
+mem_ok() {
+	[ -r "$MEMINFO" ] || return 1
+	while read -r key kb _; do
+		[ "$key" = MemAvailable: ] || continue
+		case "$kb" in '' | *[!0-9]*) return 1 ;; esac
+		[ "$kb" -ge "$1" ]
+		return
+	done <"$MEMINFO"
+	return 1
+}
+
+# watch PID: once a second until the fetch of the current request (id, o) ends; at the time cap,
+# at nmbd's stop file req/ID.stop or below MEM_FLOOR_KB it writes the code to o.end and stops
+# the fetch and the pipe PID.
+watch() {
+	s=0
+	while sleep 1; do
+		s=$((s + 1))
+		if [ "$s" -ge "$TMAX" ]; then
+			echo 102 >"$o.end"
+		elif [ -e "$SPOOL/req/$id.stop" ]; then
+			echo 103 >"$o.end"
+		elif ! mem_ok "$MEM_FLOOR_KB"; then
+			echo 104 >"$o.end"
+			log notice "request $id: stopped, memory low"
+		else
+			continue
+		fi
+		kill "$(cat -- "$o.pid" 2>/dev/null)" "$1" 2>/dev/null
+		return
+	done
+}
+
 # finish ID RC: the answer file is complete; the status file appears last, by rename.
 finish() {
-	rm -f -- "$SPOOL/req/$1" "$SPOOL/req/$1.b"
+	rm -f -- "$SPOOL/req/$1" "$SPOOL/req/$1.b" "$SPOOL/req/$1.stop"
 	[ -f "$SPOOL/out/$1" ] || : >"$SPOOL/out/$1"
 	printf 'rc=%s\n' "$2" >"$SPOOL/out/$1.st.tmp" && mv -f -- "$SPOOL/out/$1.st.tmp" "$SPOOL/out/$1.st"
 }
@@ -105,25 +151,30 @@ handle() {
 		finish "$id" 100
 		return
 	fi
-	rm -f -- "$o" "$o.rc" "$o.pid" "$o.late" "$o.cnt"
+	if [ -e "$r.stop" ]; then
+		finish "$id" 103
+		return
+	fi
+	if [ -n "$d" ] && ! mem_ok "$MEM_START_KB"; then
+		log notice "request $id: too little memory to start"
+		finish "$id" 104
+		return
+	fi
+	rm -f -- "$o" "$o.rc" "$o.pid" "$o.end" "$o.cnt"
 	t0=$(uptime_cs)
 	# the fetch's own pid goes to o.pid, so the time cap can stop it and not only the pipe's end
 	{
 		if [ -n "$body" ]; then
-			"$FETCH" -q -T "$IDLE" -Y off --ca-certificate="$CA" --post-file="$body" -O - "https://$h$p" 2>/dev/null &
+			nice -n "$NICE" "$FETCH" -q -T "$IDLE" -Y off --ca-certificate="$CA" --post-file="$body" -O - "https://$h$p" 2>/dev/null &
 		else
-			"$FETCH" -q -T "$IDLE" -Y off --ca-certificate="$CA" -O - "https://$h$p" 2>/dev/null &
+			nice -n "$NICE" "$FETCH" -q -T "$IDLE" -Y off --ca-certificate="$CA" -O - "https://$h$p" 2>/dev/null &
 		fi
 		echo $! >"$o.pid"
 		wait $!
 		echo $? >"$o.rc"
 	} | if [ -n "$d" ]; then head -c "$n" | wc -c >"$o.cnt"; else head -c "$n" >"$o"; fi &
 	pid=$!
-	(
-		sleep "$TMAX"
-		: >"$o.late"
-		kill "$(cat -- "$o.pid" 2>/dev/null)" "$pid" 2>/dev/null
-	) &
+	watch "$pid" &
 	w=$!
 	wait "$pid"
 	kill "$w" 2>/dev/null
@@ -137,14 +188,15 @@ handle() {
 	rc=$(cat -- "$o.rc" 2>/dev/null)
 	case "$rc" in '' | *[!0-9]*) rc=99 ;; esac
 	[ "$rc" -le 99 ] || rc=99
-	if [ -e "$o.late" ]; then
-		rc=102
+	end=$(cat -- "$o.end" 2>/dev/null)
+	if [ -n "$end" ]; then
+		rc=$end
 	elif [ "$rc" -ne 0 ] && [ -z "$d" ] && [ "$(wc -c <"$o")" -ge "$n" ]; then
 		rc=101
 	elif [ "$rc" -ne 0 ] && [ -n "$d" ] && [ "$got" -ge "$n" ]; then
 		rc=0 # count mode: n bytes counted is the asked size, the cut pipe is the normal end
 	fi
-	rm -f -- "$o.rc" "$o.late" "$o.pid" "$o.cnt"
+	rm -f -- "$o.rc" "$o.end" "$o.pid" "$o.cnt"
 	finish "$id" "$rc"
 }
 
