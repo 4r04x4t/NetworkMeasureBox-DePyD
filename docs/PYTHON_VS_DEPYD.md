@@ -1,4 +1,4 @@
-# Python version and DePyD: what differs (state 2026-11-30)
+# Python version and DePyD: what differs (state 2026-12-07)
 
 The Python version (`NetworkMeasureBox`) is the finished product that runs on the owner's Raspberry Pi.
 DePyD (`NetworkMeasureBox-DePyD`) is its rewrite in Go without Python, so that NMB also runs on routers and
@@ -14,40 +14,41 @@ as its own small firmware. DePyD is **not finished**: this page says what it alr
 | Runs on | Raspberry Pi / Debian with Python | PC (amd64), Pi (arm64), arm v7, MIPS routers (TL-WR1043ND v1 today) |
 | Processes | several services (probe, speed, netd, web, bot …) | one `nmbd` (multi-call), helpers only where a separate user or TLS is needed (`nmb-bot`) |
 | Sandboxing | systemd units | own user per program, seccomp filter, jail (ujail on OpenWrt), no root at run time |
-| Storage | SQLite database | text/JSON-lines files on the stick or disk (database C-02 planned for the general build) |
+| Storage | SQLite database | SQLite database on the general build; text/JSON-lines month files on the router |
 | Rules of behaviour | in the code | written first in `spec/` with test vectors, shared by every code base |
 | Known Python faults | — | 510 recorded in `KNOWN_PYTHON_FAULTS.md`; each one fixed in DePyD gets a test |
 
 ## 2. What DePyD does today
 
-Running on the TP-Link router since 2026-11-28:
+General build (PC x86-64, Raspberry Pi arm64), code and tests on `main`, installed on a PC, a Pi 4 and
+a server:
 
-- **Ping probe** to 4 targets every 500 ms, minute summaries.
-- **Outages**: start, end, length; a ping that cannot be sent (EPERM) counts as loss, not as "not measured" (Python counted every send error as loss).
-- **iPerf3 speed test**, on a schedule, with daily data cap and a check that the receive window did not limit the result.
-- **Command line**: `nmbd --status`, `--results`, `--outages`, `--speedtest`.
-- **Web page** (read-only dashboard, speed, outages; 11 languages, live updates) behind a password login.
+- **Measuring**: ping probe and outages; speed engines iPerf3 (client and server), Cloudflare,
+  LibreSpeed, fast.com, RTR-Netztest and Ookla, each measured on the real machines; mixed schedules.
+- **Data**: SQLite database with retention; import of the Python database; CSV exports.
+- **Reports**: SLA dossier with charts, signed report, AI (LLM) summary, e-mail.
+- **Surfaces**: web interface with settings pages in 11 languages, `nmb-cli`, Telegram bot with alerts
+  and commands, log collector (`nmb-collector`).
+- **Network**: `nmb-netd` with modes, DHCP, PPPoE, firewall, Wi-Fi client and access point, failover.
+- **Remote access and tools**: WireGuard, OpenVPN, Tailscale, DynDNS, proxy, DNS blocker, traceroute,
+  port check, packet capture, OONI.
+- **System**: signed updates with rollback, backup and restore, self-healing, self-test.
 
-Built and tested on the PC, not yet on a device: Telegram bot step 1 (`nmb-bot`, notifications only),
-clock-sync fix for busybox ntpd. Being built now: web actions (start a test, change settings), CSV
-export and report page, LibreSpeed engine, memory guard for speed tests.
+TP-Link router (NMB image flashed 2026-12-07): ping probe, outages, iPerf3 client, web page and
+`nmbd` command line. Cloudflare and fast.com (download only) are being built for it.
 
 ## 3. What the Python version has and DePyD does not have yet
 
-Of the 82 work packages of the plan, 6 are accepted, 18 partly built, 45 have only a design brief and 13
-have nothing yet (map of 2026-11-30). Not in DePyD yet:
+The field-by-field list is [`GAPS_2026-12-05.md`](GAPS_2026-12-05.md). In short:
 
-- **Speed engines**: Ookla, Cloudflare, fast.com, RTR-Netztest, M-Lab NDT7 (LibreSpeed in progress).
-- **Database** with history, retention and import of the Python database.
-- **Network daemon**: modes (router, bridge, passthrough), DHCP, PPPoE, firewall per mode, automatic mode.
-- **Wi-Fi**: client, access point, guest Wi-Fi, radio telemetry.
-- **VPN and remote access**: WireGuard, OpenVPN, Tailscale, DynDNS.
-- **DNS blocker**, traceroute, port check, packet capture, DNS audit, STUN/NAT, OONI.
-- **Reports**: SLA dossier and charts, LLM diagnostic bundle, e-mail.
-- **Full Web UI and API** (all pages and settings), `nmb-cli`, Telegram commands, collector.
-- **System**: self-healing watchdog, signed updates with rollback, backup and restore, self-test, licences page.
-
-Until each of these passes its tests in DePyD, the Python version keeps doing it on the Pi.
+- **Speed engine** M-Lab NDT7.
+- **Telegram**: full `/vpn`, `/dyndns`, `/adblock`, `/wifi` and `/backup send`, `/reboot`; CPU
+  temperature, low disk and data cap alerts.
+- **Web**: live WAN rate, purge of old data and logs, diagnostic `.tar.gz`, data-cap usage view.
+- **Network**: link aggregation, LAN IPv6 from the delegated prefix, backup WAN as PPPoE or static.
+- **Reports**: offline report command line (`--html`, `--csv-dir`, `--send-email`).
+- **Router**: every engine but iPerf3 (Cloudflare and fast.com in progress), database, reports,
+  bot and VPN; most do not fit 25 MB of RAM.
 
 ## 4. What is different on purpose
 
