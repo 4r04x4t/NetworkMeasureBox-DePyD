@@ -2217,6 +2217,7 @@
   "components.r_backup": "已拒绝：无法创建备份。",
   "components.r_not_installed": "未安装。",
   "components.r_no_service": "没有可开关的服务。",
+  "components.r_needs_secret": "机器人需要先设置令牌：在 系统 > Telegram 机器人 中设置，然后再开启。",
   "components.r_stale": "请求过旧，未执行。",
   "components.r_failed": "操作失败；请查看系统日志。",
   "components.c_iperf3_client": "iPerf3 客户端",

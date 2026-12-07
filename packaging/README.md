@@ -304,8 +304,8 @@ become the same request the page writes and go through the same checks, audit li
 
 ## Install kit (general build, package COMP slice 2)
 
-`install/` installs the general build on x86-64 and arm64 (tested: Ubuntu 26.04, Bazzite, Fedora,
-AlmaLinux 10, RHEL 10). `DIR` holds the built binaries (`nmbd`, `nmb-components-apply` and the
+`install/` installs the general build on x86-64 and arm64 (tested: Ubuntu 26.04, Debian 13, Bazzite,
+Fedora, AlmaLinux 10, RHEL 10). `DIR` holds the built binaries (`nmbd`, `nmb-components-apply` and the
 parts' binaries: `nmb-bot`, `nmb-iperf3`, `nmb-adblock`, `nmb-wg`, `nmb-ovpn`, `nmb-proxy`).
 
 - `sudo install/install.sh --bin-dir DIR (--components a,b | --recommended | --none) [--no-start]`:
@@ -315,10 +315,22 @@ parts' binaries: `nmb-bot`, `nmb-iperf3`, `nmb-adblock`, `nmb-wg`, `nmb-ovpn`, `
   the kit `<lib>/kit/{bin,units,sysusers}` with every part whose files are in the kit
   (`<lib>` is `/usr/lib/nmbd`, on ostree `/usr/local/lib/nmbd` with binaries in `/usr/local/bin`
   and the units' paths rewritten), `nmb-components-apply` in `<lib>`, `nmb-components.path`/
-  `.service`, `/var/lib/nmbd/components` (nmbd, 0700) and `/var/lib/nmb-components`. After the
+  `.service`, `/var/lib/nmbd/components` (nmbd, 0700) and `/var/lib/nmb-components`; the base
+  services exactly as their manual steps above (package INSTFIX2): the root helpers
+  `nmb-sysact-apply`, `nmb-botact-apply`, `nmb-maint-apply`, `nmb-update-apply` in `<lib>` with
+  their request folders `/var/lib/nmbd/{sysact,botact,maint,update}` (nmbd, 0700), units and
+  enabled path/timer units; `nmb-netd` (binary, `sysusers.d/nmb-netd.conf` in `/usr/lib/sysusers.d`,
+  `/etc/sysusers.d` on ostree, unit enabled and started); the Ookla runner `nmb-ookla` (binary,
+  sysusers, `/var/lib/nmb-ookla{,/1.2.0}` root 0755, `nmb-ookla{,-install,-withdraw}.service`
+  placed, never enabled: the owner accepts the terms on `/speed/engines`); and
+  `tmpfiles.d/nmb-helpers.conf` with `systemd-tmpfiles --create`. A base binary missing from `DIR`
+  is skipped with a warning. A rerun over an older record adds the new paths to that record so
+  `uninstall.sh` removes them too. After the
   start it waits for nmbd to measure and checks port 22; a failure runs `uninstall.sh`. Then each
   chosen part goes through `nmb-components-apply install ID` and `enable ID` (as the web page);
-  a refused part is listed and the exit is 4, nmbd keeps measuring. On a terminal without a
+  a refused part is listed and the exit is 4, nmbd keeps measuring. The bot is not switched on
+  while `/etc/nmb/bot-secret` is missing: the run says it needs its token (System > Telegram bot),
+  and the helper refuses that enable with `needs_secret`, not a failure. On a terminal without a
   choice option a checklist from `components.tsv` opens (recommended parts ticked); headless
   runs without one are refused. Ookla is chosen on its terms page only. The Tailscale part runs
   `tailscale/install-tailscale.sh` first when `tailscale` is missing. No password is asked or set:
@@ -333,8 +345,8 @@ parts' binaries: `nmb-bot`, `nmb-iperf3`, `nmb-adblock`, `nmb-wg`, `nmb-ovpn`, `
   placed, and proves each recorded path is back to its pre-install state (distro packages stay).
 
 The scripts only look at the remote login service (`systemctl is-active`, port 22); they never
-change it, the packet filter or a network setting. Tests: `internal/components/installer_test.go`
-(fake tree, stub commands), `shellcheck -x packaging/install/*.sh`.
+change it, the packet filter or a network setting. Tests: `internal/components/installer_test.go`,
+`installer_base_test.go` (fake tree, stub commands), `shellcheck -x packaging/install/*.sh`.
 
 ## Add-on checker (general build, package P-09s)
 

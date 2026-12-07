@@ -24,6 +24,7 @@ echo "systemctl $*" >>"$STUB_LOG"`,
 	"ss":               `case "$*" in *":22"*) echo "LISTEN 0 128 0.0.0.0:22 0.0.0.0:*" ;; esac`,
 	"systemd-sysusers": `echo "systemd-sysusers $*" >>"$STUB_LOG"`,
 	"systemd-analyze":  `echo "systemd-analyze $*" >>"$STUB_LOG"`,
+	"systemd-tmpfiles": `echo "systemd-tmpfiles $*" >>"$STUB_LOG"`,
 	"sysctl":           `echo "sysctl $*" >>"$STUB_LOG"`,
 	"userdel":          `echo "userdel $*" >>"$STUB_LOG"`,
 	"groupdel":         `echo "groupdel $*" >>"$STUB_LOG"`,
@@ -199,7 +200,7 @@ func (r *kitRun) noPassword(t *testing.T) {
 	if strings.Contains(r.out, "--web-password") {
 		t.Error("the run set a web password")
 	}
-	for _, s := range []string{"install.sh", "install-steps.sh", "enable.sh", "update.sh", "lib.sh", "choose.sh"} {
+	for _, s := range []string{"install.sh", "install-steps.sh", "base-steps.sh", "enable.sh", "update.sh", "lib.sh", "choose.sh"} {
 		b, _ := os.ReadFile(filepath.Join(installDir, s)) // #nosec G304 -- a test fixture path (the test's temp folder or a repository file)
 		if strings.Contains(string(b), "--web-password") || strings.Contains(string(b), "read -rs") {
 			t.Errorf("%s sets or asks for a password", s)
@@ -235,7 +236,8 @@ func TestInstallerTestedOS(t *testing.T) {
 	for rel, ok := range map[string]bool{
 		"ID=almalinux\nVERSION_ID=\"10.1\"\n": true, "ID=rhel\nVERSION_ID=\"10.0\"\n": true,
 		"ID=fedora\nVERSION_ID=43\n": true, ubuntu: true, "ID=bazzite\nVERSION_ID=45\n": true,
-		"ID=debian\nVERSION_ID=\"12\"\n": false, "ID=almalinux\nVERSION_ID=\"9.5\"\n": false,
+		"PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\nVERSION_ID=\"13\"\n": true,
+		"ID=debian\nVERSION_ID=\"12\"\n":                                               false, "ID=almalinux\nVERSION_ID=\"9.5\"\n": false,
 	} {
 		r := newKitTree(t, rel, allBins...)
 		r.install(t, "--none", "--dry-run")

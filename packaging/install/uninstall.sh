@@ -59,8 +59,8 @@ remove_parts() {
 }
 remove_parts
 
-# 2. stop and disable (only these units).
-for u in "$COMP_PATH_UNIT" "$UNIT"; do
+# 2. stop and disable (only these units: nmbd's, the kit's and the base services').
+for u in $(base_enabled) $(base_units) "$COMP_PATH_UNIT" "$UNIT"; do
 	if systemctl is-active --quiet "$u" 2>/dev/null; then act systemctl stop "$u"; fi
 	if systemctl is-enabled --quiet "$u" 2>/dev/null; then act systemctl disable "$u"; fi
 done
@@ -80,6 +80,15 @@ fi
 if [ -n "$(group_line nmbd)" ] && ! grep -q '^group:nmbd:' "$ROOT$BK/users.txt"; then
 	if [ "$FAKE" = 1 ]; then act groupdel --root "$ROOT" nmbd; else act groupdel nmbd; fi
 fi
+
+# 4a. the base services' users (nmb-netd, nmb-ookla), when the pre-install passwd lacked them.
+for n in nmb-netd nmb-ookla; do
+	if [ -z "$(user_line "$n")" ] || grep -q "^$n:" "$ROOT$BK/files/etc/passwd" 2>/dev/null; then continue; fi
+	if [ "$FAKE" = 1 ]; then act userdel --root "$ROOT" "$n"; else act userdel "$n"; fi
+	if [ -n "$(group_line "$n")" ]; then
+		if [ "$FAKE" = 1 ]; then act groupdel --root "$ROOT" "$n"; else act groupdel "$n"; fi
+	fi
+done
 
 # 4b. the local SELinux rule of install.sh (selinux_step).
 if [ "$FAKE" = 0 ] && command -v semanage >/dev/null 2>&1 && semanage fcontext -l -C 2>/dev/null | grep -q "^${BINDIR}/nmbd[[:space:]]"; then

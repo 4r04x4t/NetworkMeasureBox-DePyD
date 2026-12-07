@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
 # Install the NetworkMeasureBox measuring daemon nmbd (general build, x86-64 or arm64) as the
-# systemd service nmbd.service, the kit of optional parts with its root helper, and the parts
-# the owner chooses. Idempotent: a second run keeps the first run's backup and pre-install record
+# systemd service nmbd.service, the kit of optional parts with its root helper, the base services
+# (root helpers nmb-sysact/botact/maint/update-apply, nmb-netd, the Ookla runner's units, not
+# enabled), and the parts the owner chooses. Idempotent: a second run keeps the first run's backup and pre-install record
 # and only puts the files in place again.
 #
 # Usage:  sudo ./install.sh --bin-dir DIR CHOICE [--dry-run] [--no-start]
@@ -28,6 +29,8 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/choose.sh"
 # shellcheck source=install-steps.sh
 . "$HERE/install-steps.sh"
+# shellcheck source=base-steps.sh
+. "$HERE/base-steps.sh"
 
 USAGE='usage: install.sh --bin-dir DIR (--components a,b | --recommended | --none) [--dry-run] [--no-start]'
 ROOT='' DRY=0 FAKE=0 BINSRC='' START=1 MODE=ask LIST=''
@@ -61,6 +64,7 @@ run_checks
 make_record
 install_nmbd
 install_kit
+install_base
 install_addons
 enable_units
 if [ "$START" = 1 ]; then start_and_check; fi

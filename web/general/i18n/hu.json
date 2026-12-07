@@ -2217,6 +2217,7 @@
   "components.r_backup": "Elutasítva: a mentés nem készült el.",
   "components.r_not_installed": "Nincs telepítve.",
   "components.r_no_service": "Nincs kapcsolható szolgáltatása.",
+  "components.r_needs_secret": "A botnak előbb kell a tokenje: add meg a Rendszer > Telegram bot oldalon, aztán kapcsold be.",
   "components.r_stale": "A kérés túl régi volt, nem hajtottuk végre.",
   "components.r_failed": "A művelet nem sikerült; lásd a rendszernaplót.",
   "components.c_iperf3_client": "iPerf3 kliens",
