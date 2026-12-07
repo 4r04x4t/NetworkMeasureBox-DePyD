@@ -9,7 +9,18 @@
       "desc": "the 8 columns of the event CSV",
       "expect": {
         "output": {
-          "columns": ["event_id", "time_iso", "time_ms", "time_zone", "severity", "source", "kind", "detail", "time_local", "time_zone_local"],
+          "columns": [
+            "event_id",
+            "time_iso",
+            "time_ms",
+            "time_zone",
+            "severity",
+            "source",
+            "kind",
+            "detail",
+            "time_local",
+            "time_zone_local"
+          ],
           "count": 10
         }
       },
