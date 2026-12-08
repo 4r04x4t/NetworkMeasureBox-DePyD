@@ -153,7 +153,7 @@ wifi_variants() {
 	wvariant lib.yes-is-off "s/ || nmb_ws_has \"wireless\.\$1\.disabled='true'\"\$/& || nmb_ws_has \"wireless.\$1.disabled='yes'\"/" "$l"
 	wvariant lib.type-not-checked "s/^\tnmb_ws_has 'wireless\.nmb_uplink=wifi-iface' \&\& nmb_ws_radio \&\&\$/\tnmb_ws_radio \&\&/" "$l"
 	wvariant lib.name-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.ssid / /' "$l"
-	wvariant lib.key-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.key$//' "$l"
+	wvariant lib.key-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.key; }/; }/' "$l"
 	wvariant lib.radio-not-looked-up 's/^\t\[ -n "\$nmb_ws_r" \] \&\& nmb_ws_has "wireless\.\$nmb_ws_r=wifi-device" \&\& return 0$/\t[ -n "$nmb_ws_r" ] \&\& return 0/' "$l"
 	wvariant lib.reads-waiting 's/^\tnmb_ws=\$(uci -q -X show \/etc\/config\/wireless 2>\/dev\/null) || nmb_ws=..$/\tnmb_ws=$(uci -q -X show wireless) || nmb_ws=""/' "$l"
 	wvariant hook.ssid 's/^set wireless\.nmb_uplink\.disabled=.1.$/&\nset wireless.nmb_uplink.ssid='"'"'example-net'"'"'/' "$h"
