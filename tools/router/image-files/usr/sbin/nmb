@@ -237,12 +237,11 @@ do_set() {
 
 do_password() {
 	if [ -t 0 ]; then
-		stty -echo
+		# busybox ash read -s: the image has no stty
 		printf 'New web password: '
-		read -r pw
+		read -rs pw
 		printf '\nAgain: '
-		read -r pw2
-		stty echo
+		read -rs pw2
 		echo
 		[ "$pw" = "$pw2" ] || die 'the two passwords differ'
 	else
