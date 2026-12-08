@@ -23,6 +23,9 @@ import (
 // from the page must check the resolved address where it resolves.
 type WebLimits struct {
 	MaxDuration, MaxStreams int64
+	// Engines: the table has the engine switches (mixed_engines, package RTUI2), the router's
+	// page. The general build leaves it out: its own settings pages write that key.
+	Engines bool
 }
 
 // The web's own refusal codes of a value, beside those of types.go.
@@ -225,8 +228,12 @@ func newWebTable(lim WebLimits, table keyTable) *WebTable {
 	fields := fieldTable(nil)
 	specs := webSpecs()
 	specs[webDuration].hi, specs[webStreams].hi = lim.MaxDuration, lim.MaxStreams
-	t := &WebTable{rows: make([]webRow, webCount)}
-	for i := range specs {
+	count := webCount
+	if !lim.Engines {
+		count = webMixed // the last row
+	}
+	t := &WebTable{rows: make([]webRow, count)}
+	for i := range t.rows {
 		r, ok := &t.rows[i], false
 		r.webSpec = specs[i]
 		r.row, ok = table.Lookup(r.name)

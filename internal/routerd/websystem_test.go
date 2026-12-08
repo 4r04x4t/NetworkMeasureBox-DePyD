@@ -69,7 +69,9 @@ func sysBed(t *testing.T, conf string) (*actBed, *fakeHelper) {
 	return b, h
 }
 
-func sig() string { return base64.StdEncoding.EncodeToString(append([]byte("Ed"), make([]byte, 72)...)) }
+func sig() string {
+	return base64.StdEncoding.EncodeToString(append([]byte("Ed"), make([]byte, 72)...))
+}
 
 func (b *actBed) sys(kind int, session uint64, pw string, pairs ...string) lite.ActionAnswer {
 	var fields []lite.Field

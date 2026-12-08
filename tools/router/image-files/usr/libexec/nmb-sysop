@@ -42,6 +42,7 @@ readonly MEMINFO="${NMB_SYSOP_MEMINFO:-/proc/meminfo}"
 readonly DROP="${NMB_SYSOP_DROP:-/proc/sys/vm/drop_caches}"
 readonly MOUNTS="${NMB_SYSOP_MOUNTS:-/proc/mounts}"
 readonly STICK="${NMB_SYSOP_STICK:-/mnt/nmb-data}"
+readonly DF="${NMB_SYSOP_DF:-df}"
 readonly PUB="${NMB_SYSOP_PUB:-/etc/nmb/rtimg.pub}"
 readonly INITD="${NMB_SYSOP_INITD:-/etc/init.d}"
 readonly SYSUPGRADE="${NMB_SYSOP_SYSUPGRADE:-/sbin/sysupgrade}"
@@ -122,7 +123,7 @@ drop_caches() {
 stick_room() {
 	# a real stick only (vfat): on the RAM-only image /mnt/nmb-data is a small tmpfs (nmb-ramdata)
 	awk -v p="$STICK" '$2 == p && $3 == "vfat" { f = 1 } END { exit !f }' "$MOUNTS" 2>/dev/null || return 1
-	free=$(df -Pk "$STICK" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	free=$("$DF" -Pk "$STICK" 2>/dev/null | awk 'NR == 2 { print $4 }')
 	case "$free" in '' | *[!0-9]*) return 1 ;; esac
 	[ "$free" -ge "$1" ]
 }
@@ -139,12 +140,12 @@ clean() {
 	img='' sha='' version=''
 }
 
-# fail CODE: the way back of an update.
+# fail CODE [STATE]: the way back of an update; the state is failed unless given (a cancel: idle).
 fail() {
 	clean
 	restart_services
 	memkb=$(mem_kb)
-	set_state failed "$1"
+	set_state "${2:-failed}" "$1"
 	log notice "firmware update ended: $1"
 }
 
@@ -282,9 +283,7 @@ handle() {
 	prepare:idle | prepare:failed) prepare ;;
 	flash:verified) flash ;;
 	cancel:ready | cancel:verified | cancel:failed | cancel:idle)
-		fail canceled
-		state=idle
-		answer
+		fail canceled idle
 		;;
 	factory:idle | factory:failed) factory ;;
 	status:*) answer ;;

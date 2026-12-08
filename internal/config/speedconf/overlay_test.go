@@ -14,7 +14,7 @@ import (
 // set, and the page's override read over root's file (brief D1-D3).
 
 // routerLimits are the router engine's limits (iperf3.RouterLimits: 4 streams, 15 s), no resolver.
-func routerLimits() WebLimits { return WebLimits{MaxDuration: 15, MaxStreams: 4} }
+func routerLimits() WebLimits { return WebLimits{MaxDuration: 15, MaxStreams: 4, Engines: true} }
 
 const webOn = "[web]\nenabled = true\n"
 
@@ -144,7 +144,7 @@ func TestCheckWebValue(t *testing.T) {
 // name is refused, also the ones that name the box itself. A name could resolve to loopback or
 // to another address at every test; an IP literal cannot.
 func TestNoNameIsAServerFromTheWeb(t *testing.T) {
-	if n := reflect.TypeOf(WebLimits{}).NumField(); n != 2 {
+	if n := reflect.TypeOf(WebLimits{}).NumField(); n != 3 { // the two engine limits and Engines (RTUI2: the engine switches, no name)
 		t.Fatalf("WebLimits has %d fields: a new one must not let names in without a check of the resolved address", n)
 	}
 	for _, lim := range []WebLimits{routerLimits(), {MaxDuration: 60, MaxStreams: 16}, {}} {

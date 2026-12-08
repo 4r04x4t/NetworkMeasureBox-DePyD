@@ -19,7 +19,10 @@ done
 printf '#!/bin/sh\necho "sysupgrade $*" >>%s\n[ "$1" != -T ] || [ ! -e /test/notest ]\n' "$L" >$F/sysupgrade
 printf '#!/bin/sh\necho "firstboot $*" >>%s\n' "$L" >$F/firstboot
 printf '#!/bin/sh\necho reboot >>%s\n' "$L" >$F/reboot
-chmod 0755 $F/initd/* $F/sysupgrade $F/firstboot $F/reboot
+# df of the chroot cannot see the test's mount table: the stick's free room is a fixed figure
+printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "/dev/sda1 1000000 0 900000 0%% $2"\n' >$F/df
+chmod 0755 $F/initd/* $F/sysupgrade $F/firstboot $F/reboot $F/df
+export NMB_SYSOP_DF=$F/df
 : >/test/sysmounts
 mem() { printf 'MemTotal: 24900 kB\nMemAvailable: %s kB\n' "$1" >/test/sysmem; }
 mem 20000
