@@ -49,8 +49,7 @@ The field-by-field list is [`GAPS_2026-12-05.md`](GAPS_2026-12-05.md). In short:
 - **Network**: link aggregation, LAN IPv6 from the delegated prefix, backup WAN as PPPoE or static.
 - **Reports**: offline report command line (`--html`, `--csv-dir`, `--send-email`).
 - **Router**: every engine but iPerf3 (Cloudflare and fast.com removed: results not sufficient),
-  database, reports,
-  bot and VPN; most do not fit 25 MB of RAM.
+  database, reports, bot and VPN; most do not fit 25 MB of RAM.
 
 ## 4. What is different on purpose
 
