@@ -15,8 +15,10 @@ import (
 
 // Transfer limits (brief M-17 5); bufSize is per build (bufsize_*.go, RTFIX3).
 const (
-	overAsked  = 64 << 10 // a download body may pass ckSize MiB by this much
-	maxStreamF = 2        // a stream ends after its second failure (one reconnect)
+	overAsked   = 64 << 10 // a download body may pass ckSize MiB by this much
+	maxStreamF  = 2        // a stream ends after its second failure (one reconnect)
+	stallEarly  = 1 << 20  // grace bytes from which a stall is judged
+	stallFactor = 8        // the grace's rate over the window's that is a stall
 )
 
 // dirResult is one direction's outcome.
@@ -25,6 +27,8 @@ type dirResult struct {
 	streams   int
 	counted   uint64
 	length    time.Duration
+	early     uint64        // bytes before the counted window (the grace)
+	grace     time.Duration // the grace those bytes came in
 	reason    speed.Reason
 	refused   *speed.Refused
 	perStream []uint64
@@ -90,9 +94,23 @@ func (r *run) window(ctx context.Context, res *dirResult, total *atomic.Uint64, 
 		return
 	}
 	a, ta := total.Load(), clk.Mono()
+	res.early, res.grace = a, grace
 	_ = clk.Sleep(ctx, window-grace)
 	b, tb := total.Load(), clk.Mono()
 	res.counted, res.length = b-a, min(tb.Sub(ta), window-grace)
+}
+
+// stalled: the streams carried at least stallEarly bytes in the grace, then the window's rate
+// fell under 1/stallFactor of the grace's. That is the measuring device, not the line: on the
+// TL-WR1043ND (RTDONE, row 100) one stream took 6.97 MB in the 1.5 s grace and then 189 KB in
+// 8.5 s while nmbd stood at 100 % CPU, and 0.18 Mbit/s was stored for a 40 Mbit/s line.
+func (d *dirResult) stalled() bool {
+	if d.early < stallEarly || d.grace <= 0 || d.length <= 0 {
+		return false
+	}
+	early := float64(d.early) / d.grace.Seconds()
+	counted := float64(d.counted) / d.length.Seconds()
+	return counted*stallFactor < early
 }
 
 // judge sets the direction's rate and reason.
@@ -115,6 +133,9 @@ func (r *run) judge(ctx context.Context, res *dirResult, streams []*xstream) {
 	if res.counted > 0 && res.length > 0 {
 		v := float64(res.counted) * 8 / res.length.Seconds()
 		res.rate = &v
+	}
+	if res.rate != nil && res.stalled() {
+		res.rate, res.reason = nil, ReasonDeviceStalled
 	}
 	if res.rate == nil && res.reason == "" {
 		res.reason = streamReason(first)

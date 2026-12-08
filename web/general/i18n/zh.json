@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com 拒绝了测试",
   "code.reason.fastcom_token_missing": "fast.com 未发送访问令牌",
   "code.reason.fastcom_unauthorized": "fast.com 拒绝了访问令牌",
+  "code.reason.device_stalled": "设备跟不上线路速度，因此不保留该结果",
   "code.reason.impossible_result": "结果不合理，未保留",
   "code.reason.link_missing": "缺少测试所需的网络连接",
   "code.reason.metered_undecided": "尚未确定此连接是否按流量计费",

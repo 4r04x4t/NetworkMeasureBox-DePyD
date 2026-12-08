@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com відхилив тест",
   "code.reason.fastcom_token_missing": "fast.com не надіслав токен доступу",
   "code.reason.fastcom_unauthorized": "fast.com відхилив токен доступу",
+  "code.reason.device_stalled": "пристрій не встигав за лінією, тому результат не збережено",
   "code.reason.impossible_result": "результат неможливий, його не збережено",
   "code.reason.link_missing": "мережевого з’єднання для тесту немає",
   "code.reason.metered_undecided": "не вирішено, чи це з’єднання з лімітом трафіку",

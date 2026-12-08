@@ -173,3 +173,22 @@ button[type="submit"]:disabled { color: var(--nmb-text_muted); background: var(-
 .kv { display: grid; grid-template-columns: minmax(10rem, max-content) 1fr; gap: .125rem 1rem; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* history charts (package RTDONE): SVG drawn by web/pages/history */
+.chart { width: 100%; height: auto; }
+.chart .axis { stroke: var(--nmb-border); }
+.chart .tick { fill: var(--nmb-text_muted); font-size: 11px; text-anchor: middle; }
+.chart .tick.end { text-anchor: end; }
+.chart polyline { fill: none; stroke-width: 1.5; }
+.chart .rtt { stroke: var(--nmb-accent); fill: var(--nmb-accent); }
+.chart rect.loss, .chart text.loss { fill: var(--nmb-warn); }
+.chart rect.down { fill: var(--nmb-fail); }
+.chart .e0 { stroke: var(--nmb-accent); fill: var(--nmb-accent); }
+.chart .e1 { stroke: var(--nmb-ok); fill: var(--nmb-ok); }
+.chart .e2 { stroke: var(--nmb-info); fill: var(--nmb-info); }
+.chart .e3 { stroke: var(--nmb-warn); fill: var(--nmb-warn); }
+.chart polyline.up { stroke-dasharray: 4 3; }
+.legend { margin-right: var(--nmb-gap); }
+.legend.e0 { color: var(--nmb-accent); }
+.legend.e1 { color: var(--nmb-ok); }
+.legend.e2 { color: var(--nmb-info); }
+.legend.e3 { color: var(--nmb-warn); }

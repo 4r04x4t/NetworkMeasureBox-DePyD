@@ -21,6 +21,9 @@ const (
 const (
 	ReasonTLSFailed       speed.Reason = "tls_failed"
 	ReasonRedirectRefused speed.Reason = "redirect_refused"
+	// ReasonDeviceStalled: the box stopped reading after the grace (dirResult.stalled); the
+	// window's rate is the box's, not the line's, and is not kept (RTDONE).
+	ReasonDeviceStalled speed.Reason = "device_stalled"
 )
 
 // failure is a failed step with its reason code and, for 429/503, the refusal.

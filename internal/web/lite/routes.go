@@ -54,6 +54,7 @@ func routes() []routeEntry {
 		{path: "/api/session", method: methodGet, serve: (*Server).session},
 		{path: "/api/status", method: methodGet, serve: func(s *Server, x exchange) bool { s.status(x.w, x.req); return false }},
 		{path: "/api/outages", method: methodGet, serve: (*Server).outages},
+		{path: "/api/history", method: methodGet, serve: func(s *Server, x exchange) bool { s.history(x.w, x.req); return false }},
 		{path: "/api/settings", method: methodGet, serve: plainAction(ActionSettings)},
 		{path: "/api/settings/save", method: methodPost, body: maxSaveBody, serve: (*Server).settingsSave},
 		{path: "/api/settings/reset", method: methodPost, body: maxResetBody, serve: (*Server).settingsReset},

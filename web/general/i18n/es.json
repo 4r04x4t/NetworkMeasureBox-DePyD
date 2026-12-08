@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com rechazó la prueba",
   "code.reason.fastcom_token_missing": "fast.com no envió ningún token de acceso",
   "code.reason.fastcom_unauthorized": "fast.com rechazó el token de acceso",
+  "code.reason.device_stalled": "el equipo no pudo seguir la línea, por eso el resultado no se guarda",
   "code.reason.impossible_result": "el resultado era imposible y no se guarda",
   "code.reason.link_missing": "falta el enlace de red para la prueba",
   "code.reason.metered_undecided": "no está decidido si esta conexión tiene datos limitados",

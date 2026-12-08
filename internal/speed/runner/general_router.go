@@ -4,6 +4,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"time"
@@ -93,8 +94,22 @@ func (r *Runner) runDial() speed.DialFunc {
 	}
 }
 
-// rowExtras names the server of a further engine's row (its engine cleaned the texts).
+// rowExtras names the server of a further engine's row (its engine cleaned the texts) and
+// keeps LibreSpeed's ping and jitter, which its record carries under the column names (RTDONE:
+// row 100 had ping_us 16398 in raw_json and no ping in the row).
 func (r *Runner) rowExtras(row *speedstore.Row, res speed.Result, _ *job) {
+	var rec struct {
+		PingUs   *int64 `json:"ping_us"`
+		JitterUs *int64 `json:"jitter_us"`
+	}
+	if len(res.RawJSON) > 0 && json.Unmarshal(res.RawJSON, &rec) == nil {
+		if rec.PingUs != nil && *rec.PingUs >= 0 {
+			row.PingUs = rec.PingUs
+		}
+		if rec.JitterUs != nil && *rec.JitterUs >= 0 {
+			row.JitterUs = rec.JitterUs
+		}
+	}
 	if res.ServerName != "" {
 		row.ServerName = ptr(res.ServerName)
 	}

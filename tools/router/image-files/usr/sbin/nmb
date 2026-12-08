@@ -1,0 +1,295 @@
+#!/bin/sh
+# nmb (package RTDONE): the router's command line for root, busybox only, no Go process. It
+# reads what the running nmbd already writes (its run folder and the data store) and wraps the
+# root tools that exist: nmb-speedtest for a speed test, the init script for a restart and
+# nmbd --web-password while nmbd is stopped (so never a second nmbd beside the first).
+# Files of the data store are nmbd's (user nmb): only regular files, never links, are read, each
+# through tail or head with a bound, and every printed field is cut to printable characters.
+# Settings: only the keys of SAFE, each value checked before nmb.conf is touched; the old file
+# is kept as nmb.conf.cli-bak, the new one replaces it atomically, then nmbd restarts.
+# Usage: nmb help. Exit 0 done, 1 failed or refused, 2 usage.
+
+RUN=${NMB_RUN_DIR:-/tmp/nmb/nmbd}
+DATA=${NMB_DATA_DIR:-/mnt/nmb-data/nmb}
+CONF=${NMB_CONF:-/etc/nmb/nmb.conf}
+INIT=${NMB_INIT:-/etc/init.d/nmbd}
+SPEEDTEST=${NMB_SPEEDTEST:-/usr/sbin/nmb-speedtest}
+NMBD=${NMB_NMBD:-/usr/sbin/nmbd}
+MEMINFO=${NMB_MEMINFO:-/proc/meminfo}
+readonly RUN DATA CONF INIT SPEEDTEST NMBD MEMINFO
+readonly MAX_ROWS=100
+readonly LINE_MAX=8192
+# the keys "nmb settings set" may change: section.key and the check of its value
+readonly SAFE='iperf.automated_enabled:bool iperf.duration:int:3:60 iperf.parallel:int:1:16
+iperf.auto_direction:enum:both,download,upload speedtest.schedule_mode:enum:scheduled,manual
+speedtest.iperf3_interval_min:int:0:10080 speedtest.daily_data_limit_mb:int:0:100000000
+speedtest.mixed_engines:engines speedtest.librespeed_server:server speedtest.librespeed_streams:int:1:8
+web.enabled:bool'
+
+usage() {
+	cat <<'EOF'
+nmb - the NetworkMeasureBox router's command line (root only)
+
+  nmb status                 nmbd running?, its start, the last probe minute per target,
+                             open outage, memory, the last speed test answer
+  nmb results [N]            the newest N speed test rows (default 10, at most 100)
+  nmb outages [N]            the newest N outages (default 10, at most 100) and an open one
+  nmb speedtest run|stop     start a speed test and wait for its result, or stop it
+  nmb settings show          the settings nmb may change, with their values
+  nmb settings set KEY VALUE change one of them (checked, backup nmb.conf.cli-bak, nmbd restart)
+  nmb web-password           set the web page's password (read from the terminal or standard
+                             input; nmbd is stopped meanwhile and started again)
+  nmb help                   this text
+
+Times are UTC. Speeds are Mbit/s, ping in ms.
+EOF
+}
+
+die() {
+	echo "nmb: $*" >&2
+	exit 1
+}
+
+# clean: printable ASCII, tab and newline only (no terminal control from a data file)
+clean() { tr -cd '\11\12\40-\176'; }
+
+# readable FILE: a regular file that is no link
+readable() { [ -f "$1" ] && [ ! -L "$1" ]; }
+
+# rows N: N checked as a row count (default 10)
+rows() {
+	n=${1:-10}
+	case "$n" in '' | *[!0-9]*) die "N must be a number from 1 to $MAX_ROWS" ;; esac
+	if [ "$n" -lt 1 ] || [ "$n" -gt "$MAX_ROWS" ]; then die "N must be a number from 1 to $MAX_ROWS"; fi
+	echo "$n"
+}
+
+utc() { date -u -d "@$1" '+%Y-%m-%d %H:%M' 2>/dev/null || echo '?'; }
+
+# jget FILE KEY: a top-level number or plain-word string of a one-line JSON file
+jget() {
+	readable "$1" || return 1
+	head -c "$LINE_MAX" -- "$1" | awk -v k="$2" '{
+		if (match($0, "\"" k "\":\"[A-Za-z0-9_.:-]*\"")) { v = substr($0, RSTART + length(k) + 4, RLENGTH - length(k) - 5); print v; exit }
+		if (match($0, "\"" k "\":-?[0-9.]+")) { print substr($0, RSTART + length(k) + 3, RLENGTH - length(k) - 3); exit }
+	}'
+}
+
+do_status() {
+	pid=$(pidof nmbd)
+	if [ -n "$pid" ]; then echo "nmbd:        running (pid $pid)"; else echo 'nmbd:        not running'; fi
+	if st=$(jget "$RUN/run.json" started_ts) && [ -n "$st" ]; then
+		echo "started:     $(utc $((st / 1000))) UTC"
+	fi
+	avail=$(awk '/^MemAvailable:/ { print $2 }' "$MEMINFO")
+	echo "memory:      ${avail:-?} kB available"
+	if readable "$DATA/open_outages.json" && grep -q '"start_ts"' "$DATA/open_outages.json"; then
+		echo "outage:      OPEN since $(utc $(($(jget "$DATA/open_outages.json" start_ts) / 1000))) UTC"
+	else
+		echo 'outage:      none open'
+	fi
+	if readable "$RUN/probe.txt"; then
+		echo 'last probe minute (target: sent lost avg_ms):'
+		tail -n 64 -- "$RUN/probe.txt" | awk '!/^#/ && NF == 14 { last[$2] = $0; t[$2] = $1 }
+			END { for (k in last) { split(last[k], f, " "); a = (f[10] == "-") ? "-" : sprintf("%.1f", f[10] / 1000); printf "  %-16s %s %s %s\n", k, f[3], f[4], a } }' | clean
+	else
+		echo 'last probe minute: none yet'
+	fi
+	if readable "$RUN/speed.ans"; then
+		echo 'last speed test answer:'
+		head -c "$LINE_MAX" -- "$RUN/speed.ans" | clean
+		echo
+	fi
+}
+
+# row LINE: one results row as text
+row_fmt() {
+	awk 'function g(k,  v) {
+		if (match($0, "\"" k "\":\"[A-Za-z0-9_.:-]*\"")) return substr($0, RSTART + length(k) + 4, RLENGTH - length(k) - 5)
+		if (match($0, "\"" k "\":-?[0-9.]+")) return substr($0, RSTART + length(k) + 3, RLENGTH - length(k) - 3)
+		return ""
+	}
+	function mbit(v) { return v == "" ? "-" : sprintf("%.2f", v / 1e6) }
+	{
+		st = g("status"); r = g("reason_code"); if (r != "") st = st "(" r ")"
+		p = g("ping_us"); p = (p == "") ? "-" : sprintf("%.1f", p / 1000)
+		print g("id") "\t" g("ts") "\t" g("engine") "\t" st "\t" mbit(g("down_bps")) "\t" mbit(g("up_bps")) "\t" p "\t" g("server_host")
+	}'
+}
+
+do_results() {
+	n=$(rows "$1") || exit 2
+	tmp=$(mktemp) || die 'no temporary file'
+	for f in "$DATA"/results.*.jsonl; do
+		readable "$f" && tail -n "$n" -- "$f" | cut -c "1-$LINE_MAX"
+	done | row_fmt | sort -n | tail -n "$n" >"$tmp"
+	if [ ! -s "$tmp" ]; then
+		echo 'no speed test rows'
+	else
+		printf '%-5s %-16s %-10s %-26s %8s %8s %7s %s\n' id 'time (UTC)' engine status down up ping server
+		while IFS="$(printf '\t')" read -r id ts eng st down up ping srv; do
+			printf '%-5s %-16s %-10s %-26s %8s %8s %7s %s\n' "$id" "$(utc $((ts / 1000)))" "$eng" "$st" "$down" "$up" "$ping" "$srv"
+		done <"$tmp" | clean
+	fi
+	rm -f -- "$tmp"
+}
+
+do_outages() {
+	n=$(rows "$1") || exit 2
+	if readable "$DATA/open_outages.json" && grep -q '"start_ts"' "$DATA/open_outages.json"; then
+		echo "OPEN since $(utc $(($(jget "$DATA/open_outages.json" start_ts) / 1000))) UTC"
+	fi
+	out=$(for f in "$DATA"/outages-*.txt; do readable "$f" && tail -n "$n" -- "$f" | cut -c "1-$LINE_MAX"; done |
+		awk 'function g(k) { if (match($0, "\"" k "\":(\"[a-z_]*\"|[0-9]+)")) { v = substr($0, RSTART + length(k) + 3, RLENGTH - length(k) - 3); gsub(/"/, "", v); return v } return "" }
+		/^\{/ { print g("start_ts") "\t" g("duration_ms") "\t" g("cause") "\t" g("end") }' | sort -n | tail -n "$n")
+	if [ -z "$out" ]; then
+		echo 'no outage recorded'
+		return 0
+	fi
+	printf '%-16s %10s %s\n' 'start (UTC)' duration cause
+	printf '%s\n' "$out" | while IFS="$(printf '\t')" read -r start ms cause end; do
+		s=$((ms / 1000))
+		printf '%-16s %7sm%02ds %s%s\n' "$(utc $((start / 1000)))" $((s / 60)) $((s % 60)) "$cause" "${end:+ ($end)}"
+	done | clean
+}
+
+# spec KEY: the check of a safe key ("" when the key is not one)
+spec() {
+	for s in $SAFE; do
+		case "$s" in "$1":*) echo "${s#*:}" && return 0 ;; esac
+	done
+	return 1
+}
+
+# valid SPEC VALUE: the value passes the key's check
+valid() {
+	v=$2
+	case "$v" in *[!A-Za-z0-9.,_-]*) return 1 ;; esac
+	case "$1" in
+	bool) [ "$v" = true ] || [ "$v" = false ] ;;
+	int:*)
+		lo=${1#int:} hi=${lo#*:} lo=${lo%%:*}
+		case "$v" in '' | *[!0-9]* | 0?*) return 1 ;; esac
+		[ "${#v}" -le 9 ] && [ "$v" -ge "$lo" ] && [ "$v" -le "$hi" ]
+		;;
+	enum:*) case ",${1#enum:}," in *",$v,"*) [ -n "$v" ] ;; *) return 1 ;; esac ;;
+	engines)
+		[ -z "$v" ] && return 0
+		for e in $(echo "$v" | tr ',' ' '); do
+			case "$e" in iperf3 | librespeed) ;; *) return 1 ;; esac
+		done
+		case "$v" in ,* | *, | *,,*) return 1 ;; esac
+		;;
+	server) [ "${#v}" -le 255 ] && case "$v" in *,*) false ;; *) true ;; esac ;;
+	*) return 1 ;;
+	esac
+}
+
+# conf_get SECTION KEY: the value in nmb.conf ("" with status 1 when not set)
+conf_get() {
+	awk -v sec="[$1]" -v key="$2" '
+		/^[ \t]*\[/ { gsub(/[ \t]/, ""); in_sec = ($0 == sec); next }
+		in_sec { line = $0; sub(/^[ \t]+/, "", line); n = index(line, "=")
+			if (n) { k = substr(line, 1, n - 1); sub(/[ \t]+$/, "", k)
+				if (k == key) { v = substr(line, n + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); print v; found = 1 } } }
+		END { exit found ? 0 : 1 }' "$CONF"
+}
+
+do_show() {
+	readable "$CONF" || die "$CONF is missing"
+	for s in $SAFE; do
+		k=${s%%:*}
+		if v=$(conf_get "${k%%.*}" "${k#*.}"); then
+			printf '%-32s = %s\n' "$k" "$v"
+		else
+			printf '%-32s   (default)\n' "$k"
+		fi
+	done | clean
+}
+
+do_set() {
+	[ "$#" -eq 2 ] || {
+		usage >&2
+		exit 2
+	}
+	key=$1 val=$2
+	sp=$(spec "$key") || die "$key is not a setting nmb may change (nmb settings show lists them)"
+	valid "$sp" "$val" || die "$val is not a valid value of $key (${sp})"
+	readable "$CONF" || die "$CONF is missing"
+	sec=${key%%.*} k=${key#*.}
+	tmp="$CONF.cli-new.$$"
+	trap 'rm -f -- "$tmp"' EXIT
+	# a copy keeps the mode and owner of nmb.conf (the router's busybox has no stat)
+	cp -p -- "$CONF" "$tmp" || die 'copying nmb.conf failed'
+	awk -v sec="[$sec]" -v key="$k" -v val="$val" '
+		function put() { print key " = " val; done = 1 }
+		/^[ \t]*\[/ { h = $0; gsub(/[ \t]/, "", h); if (in_sec && !done) put(); in_sec = (h == sec); print; next }
+		in_sec { line = $0; sub(/^[ \t]+/, "", line); n = index(line, "=")
+			if (n) { kk = substr(line, 1, n - 1); sub(/[ \t]+$/, "", kk); if (kk == key) { if (!done) put(); next } } }
+		{ print }
+		END { if (!done) { if (!in_sec) { print ""; print sec } put() } }' "$CONF" >"$tmp" || die 'writing the new settings failed'
+	cp -p -- "$CONF" "$CONF.cli-bak" || die 'the backup failed'
+	mv -f -- "$tmp" "$CONF" || die 'replacing nmb.conf failed'
+	echo "$key = $val (backup: $CONF.cli-bak)"
+	"$INIT" restart || die 'nmbd did not restart'
+	echo 'nmbd restarted'
+}
+
+do_password() {
+	if [ -t 0 ]; then
+		stty -echo
+		printf 'New web password: '
+		read -r pw
+		printf '\nAgain: '
+		read -r pw2
+		stty echo
+		echo
+		[ "$pw" = "$pw2" ] || die 'the two passwords differ'
+	else
+		read -r pw || [ -n "$pw" ] || die 'no password on standard input'
+	fi
+	[ -n "$pw" ] || die 'the password is empty'
+	"$INIT" stop || die 'nmbd did not stop'
+	printf '%s\n' "$pw" | "$NMBD" --web-password
+	rc=$?
+	pw='' pw2=''
+	"$INIT" start || echo 'nmb: nmbd did not start again' >&2
+	[ "$rc" -eq 0 ] || die 'nmbd refused the password'
+	echo 'web password set'
+}
+
+[ "$(id -u)" = 0 ] || die 'only root may use nmb'
+cmd=${1:-help}
+[ "$#" -gt 0 ] && shift
+case "$cmd" in
+status) [ "$#" -eq 0 ] || {
+	usage >&2
+	exit 2
+} && do_status ;;
+results) do_results "$@" ;;
+outages) do_outages "$@" ;;
+speedtest)
+	case "$1" in run | stop) exec "$SPEEDTEST" "$1" ;; esac
+	usage >&2
+	exit 2
+	;;
+settings)
+	case "$1" in
+	show) do_show ;;
+	set)
+		shift
+		do_set "$@"
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	;;
+web-password) do_password ;;
+help | -h | --help) usage ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac

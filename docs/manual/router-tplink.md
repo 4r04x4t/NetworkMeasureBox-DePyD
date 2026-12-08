@@ -96,6 +96,28 @@ board; it is the hardware, not the language.
 
 - A result taken while the router's processor was full is marked **"limited by the box (CPU)"** (being
   added), so it is never read as the speed of the line.
+- LibreSpeed: when the router reads about 7 MB in the first 1.5 s and then almost nothing (the router,
+  not the line, stalled: seen on 2026-12-08, nmbd at 100 % CPU), the download is not kept: reason
+  **`device_stalled`**, the row is `partial` (package RTDONE). The same code measured 48.2 Mbit/s down and
+  46.9 Mbit/s up a few minutes later.
+
+### Command line and history (package RTDONE)
+
+`nmb` is a busybox command for root over SSH; it starts no second Go process:
+
+```sh
+nmb status                     # nmbd running?, last probe minute per target, open outage, memory
+nmb results 20                 # the newest speed test rows
+nmb outages                    # the newest outages
+nmb speedtest run              # a speed test (nmb-speedtest), waits for its result
+nmb settings show              # the settings nmb may change
+nmb settings set speedtest.mixed_engines iperf3,librespeed   # checked, nmb.conf.cli-bak, nmbd restart
+nmb web-password               # stops nmbd, sets the password, starts nmbd
+```
+
+The web page **History** (`/history`) draws the ping round trip and loss per 5 minutes (day) or 30 minutes
+(week) from the minute files, the speed results per engine and the outages. The router keeps only the last
+48 hours of minutes, so the week chart of ping has at most two days.
 - The switch chip passes 1 Gbit/s between ports, but only in hardware (section 3); NMB cannot measure it.
 
 **To measure a 1 Gbit/s line:** use the Raspberry Pi 4 or a PC with the general build (900+ Mbit/s
