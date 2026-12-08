@@ -127,7 +127,7 @@ EOF
 
 # fixture: everything as a converged image leaves it
 fixture() {
-	rm -rf /etc/config/wireless /etc/board.json /etc/owner.nft /etc/dropbear /etc/nmb-guard /rom /var/run/nmb-guard /tmp/.uci "$LOG" /test/keys.elsewhere /test/kd
+	rm -rf /etc/config/wireless /etc/board.json /etc/owner.nft /etc/dropbear /etc/nmb-guard /rom /var/run/nmb-guard /tmp/.uci "$LOG" /test/keys.elsewhere /test/kd /etc/nmb/login-mode
 	net_good
 	fw_good
 	mkdir -p /rom/etc/config /rom/etc/dropbear
@@ -377,6 +377,38 @@ c_wireless() {
 	fi
 }
 
+# fixture_public: the public image (imagebuilder.sh --public-login) as it boots: password login on
+# in the image's dropbear file (image-public's) and in use, no key file in the image or in use,
+# the marker in /rom and, as the overlay shows it, in /etc
+fixture_public() {
+	fixture
+	cp /test/dropbear.public /rom/etc/config/dropbear
+	cp /rom/etc/config/dropbear /etc/config/dropbear
+	chmod 0644 /etc/config/dropbear
+	touch -d '2026-01-01 00:00:00' /etc/config/dropbear
+	rm -f /rom/etc/dropbear/authorized_keys /etc/dropbear/authorized_keys
+	mkdir -p /rom/etc/nmb /etc/nmb
+	echo public >/rom/etc/nmb/login-mode
+	echo public >/etc/nmb/login-mode
+}
+k_public() { db_is_rom && [ "$(u dropbear.@dropbear[0].PasswordAuth)" = on ] && [ ! -e /etc/dropbear/authorized_keys ]; }
+k_public_w() { k_public && k_w600; }
+k_public_fix() { k_public && fix_default; }
+k_db_on() { [ "$(u dropbear.@dropbear[0].RootPasswordAuth)" = on ]; }
+c_public() {
+	fixture_public
+	guard_case public-password-login-kept '' k_public
+	fixture_public; uci set dropbear.@dropbear[0].RootPasswordAuth=on; uci set dropbear.@dropbear[0].Port=2222; uci commit dropbear
+	guard_case public-owner-dropbear-not-touched '' k_db_on
+	fixture_public; printf "config wifi-device 'radio0'\n" >/etc/config/wireless; chmod 0644 /etc/config/wireless
+	guard_case public-wireless-still-repaired wireless k_public_w
+	fixture_public; uci -q delete network.lanfix; uci commit network
+	guard_case public-lanfix-still-repaired lanfix k_public_fix
+	# the image's mode counts, not one written into the overlay
+	fixture; mkdir -p /etc/nmb; echo public >/etc/nmb/login-mode; uci set dropbear.@dropbear[0].PasswordAuth=on; uci commit dropbear
+	guard_case public-mode-from-the-overlay-ignored dropbear db_is_rom
+}
+
 k_net_same() { [ "$(md5sum </etc/config/network)" = "$net_sum" ]; }
 k_all() { fix_default && db_is_rom && key_ok && ssh_ok; }
 k_fix_nofw() { fix_default && grep -q '^could not repair ssh$' "$LOG"; }
@@ -427,7 +459,7 @@ c_never_stops() {
 # shellcheck source=tools/router/guard-render-cases.sh
 . "${0%/*}/guard-render.sh"
 
-for c in all_good lanfix ssh render dropbear key wireless never_stops; do
+for c in all_good lanfix ssh render dropbear key wireless public never_stops; do
 	"c_$c" >>"$RESULT"
 done
 echo 'DONE all' >>"$RESULT"

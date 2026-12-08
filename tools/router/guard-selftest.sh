@@ -388,14 +388,19 @@ cp -- "$HERE/guard-board.json" "$R/test/board.json"
 cp -- "$HOOK" "$R/test/mob.orig"
 cp -- "$GUARD" "$R/test/guard.orig"
 cp -- "$FILES/etc/config/dropbear" "$R/test/dropbear.orig"
+cp -- "$HERE/image-public/etc/config/dropbear" "$R/test/dropbear.public"
 cp -- "$HERE/mob-a33.plant" "$R/test/mob.a33"
 plant mob.nodriver "$HOOK" '/^case "\${drv##\*\/}" in$/,/^esac$/d'
 plant mob.noname "$HOOK" "s/^'' | mob0 | \*\[!A-Za-z0-9_.-\]\*) exit 0 ;;$/'' | mob0) exit 0 ;;/"
 plant mob.nolen "$HOOK" '/^\[ "\${#INTERFACE}" -le 15 \] || exit 0$/d'
 plant guard.nolanfix "$GUARD" 's/^\t\t\tcheck_lanfix "\$net" "\$dev"$/\t\t\t:/'
 plant guard.nossh "$GUARD" 's/^\t\t\tcheck_ssh "\$dev"$/\t\t\t:/'
-plant guard.nodropbear "$GUARD" 's/^\tcheck_dropbear$/\t:/'
-plant guard.nokey "$GUARD" 's/^\tcheck_key$/\t:/'
+plant guard.nodropbear "$GUARD" 's/^\t\tcheck_dropbear$/\t\t:/'
+plant guard.nokey "$GUARD" 's/^\t\tcheck_key$/\t\t:/'
+# the public image's mode ignored (key and dropbear repairs undo its password login), or read
+# from the overlay
+plant guard.nomode "$GUARD" 's/ != public ]; then$/ != never ]; then/'
+plant guard.overlaymode "$GUARD" 's|^readonly G_MODE="\$G_ROM/etc|readonly G_MODE="/etc|'
 plant guard.nowireless "$GUARD" 's/^\tcheck_wireless$/\t:/'
 plant guard.keyoverwrite "$GUARD" 's/^\t\tprintf .%s\\n. "\$line" >>"\$G_KEYS" || ok=0$/\t\tprintf "%s\\n" "$line" >"$G_KEYS" || ok=0/'
 plant guard.stops "$GUARD" 's/^exit 0$/exit 1/'
@@ -441,6 +446,8 @@ planted guard guard.nolanfix 'all-good-writes-nothing lanfix-missing-is-made-aga
 planted guard guard.nossh 'all-good-writes-nothing ssh-include-missing ssh-file-other-rule ssh-include-disabled ssh-folder-a-link' 'ssh-file-other-rule ssh-folder-a-link ssh-include-disabled ssh-include-missing' || rc=1
 planted guard guard.nodropbear 'all-good-writes-nothing dropbear-with-interface dropbear-password-on dropbear-file-missing' 'dropbear-file-missing dropbear-password-on dropbear-with-interface' || rc=1
 planted guard guard.nokey 'all-good-writes-nothing key-file-missing key-file-mode key-extra-owner-line-kept' 'key-file-missing key-file-mode' || rc=1
+planted guard guard.nomode 'all-good-writes-nothing public-password-login-kept public-owner-dropbear-not-touched public-wireless-still-repaired' 'public-owner-dropbear-not-touched public-password-login-kept public-wireless-still-repaired' || rc=1
+planted guard guard.overlaymode 'all-good-writes-nothing public-password-login-kept public-mode-from-the-overlay-ignored' 'public-mode-from-the-overlay-ignored' || rc=1
 planted guard guard.nowireless 'all-good-writes-nothing wireless-0644 wireless-absent-stays-absent' 'wireless-0644' || rc=1
 planted guard guard.keyoverwrite 'key-file-missing key-without-the-image-line key-owner-line-without-newline' 'key-owner-line-without-newline key-without-the-image-line' || rc=1
 planted guard guard.stops 'all-good-writes-nothing network-unreadable-repairs-nothing' 'all-good-writes-nothing network-unreadable-repairs-nothing' || rc=1

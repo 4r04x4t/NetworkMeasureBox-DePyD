@@ -18,6 +18,8 @@
 #              folder; the line is added and the modes set, the owner's other lines are kept. A link
 #              in place of the folder, or a folder in place of the file, is not touched (logged)
 #   wireless   /etc/config/wireless, when it is a file, is root 0600 (a link is not followed)
+# The public image (imagebuilder.sh --public-login; /rom/etc/nmb/login-mode says "public") logs in
+# like stock OpenWrt, with a password and no built-in key: there dropbear and key are not checked.
 # Only what fails is repaired: one log line (tag nmb-guard) and one word in
 # /var/run/nmb-guard/repaired per repair; when everything holds nothing is written. A uci repair
 # counts only when its commit left no change pending (a flash that takes no write is a failure).
@@ -39,6 +41,7 @@ readonly G_FIXADDR='192.168.243.1'
 readonly G_FIXMASK='255.255.255.0'
 readonly G_NFTDIR=/etc/nmb-guard
 readonly G_NFT="$G_NFTDIR/lan-ssh.nft"
+readonly G_MODE="$G_ROM/etc/nmb/login-mode"
 
 # repaired WORD: one log line and one word in the run folder
 repaired() {
@@ -375,8 +378,11 @@ main() {
 			drop_ssh
 		fi
 	fi
-	check_dropbear
-	check_key
+	# the image's mode, not one the overlay could change
+	if [ "$(cat "$G_MODE" 2>/dev/null)" != public ]; then
+		check_dropbear
+		check_key
+	fi
 	check_wireless
 }
 
