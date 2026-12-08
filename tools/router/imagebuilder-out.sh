@@ -15,7 +15,7 @@
 # On a failure or signal: before the old set is touched nothing in --out changes; once its
 # removal has begun the run removes the rest of it and what it renamed (COMPLETE first), so the
 # folder ends empty; once the new COMPLETE is in place the set is finished and stays.
-# Uses the recipe's die, inside, TREE, ib, out, stage, man, PROFILE, login_result.
+# Uses the recipe's die, inside, TREE, ib, out, stage, man, PROFILE, login_result, public.
 set -euo pipefail
 
 readonly STAGE_PATTERN=nmb-ib-stage
@@ -189,5 +189,9 @@ publish() {
 	published=()
 	old_going=0
 	rm -f -- "$out/$FAILED_LOG"
-	printf 'images in %s (they hold the ssh key: delete them after flashing); the set is listed in %s\n' "$out" "$SET_SUMS"
+	if [ "$public" -eq 1 ]; then
+		printf 'images in %s (public: no key, root without a password until set); the set is listed in %s\n' "$out" "$SET_SUMS"
+	else
+		printf 'images in %s (they hold the ssh key: delete them after flashing); the set is listed in %s\n' "$out" "$SET_SUMS"
+	fi
 }

@@ -283,6 +283,7 @@ case_public() {
 	bad=$(public_files_bad "$T/seen")
 	[ "$rc" -eq 0 ] && [ -z "$bad" ] && pass public-login-files || fail public-login-files "rc $rc:$bad $(head -c 300 "$T/run.out")"
 	login_line "$T/out-public" 'skipped (public)' && [ ! -e "$T/make.login" ] && ! /usr/bin/grep -q WARNING "$T/run.out" &&
+		/usr/bin/grep -qF '(public: no key' "$T/run.out" &&
 		pass public-login-no-test || fail public-login-no-test "rc $rc: $(tail -n 2 "$T/run.out")"
 	public_args "$T/out-public-key"
 	recipe -- "$RECIPE" "${a[@]}" --ssh-key "$T/keys/ssh.pub"
