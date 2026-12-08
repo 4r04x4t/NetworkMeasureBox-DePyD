@@ -11,6 +11,10 @@ Columns: **on router** = in the router's `nmbd` now; **can fit** = planned, fits
 Budgets (measured 2026-12-06, pkg/RTPARITY): `nmbd` for MIPS 5,963,967 B stripped (budget 6,029,312),
 1,508,604 B xz -9e (budget 1,572,864, raised from 1,507,328 for LibreSpeed); sysupgrade image of the
 last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 MB free.
+RTUI2 (2026-12-08): the stripped file grows in 64 KiB steps (the read-only segment is page aligned
+to 0x10000); with the System page it is again 5,963,967 B, but its read-only segment ends 16 B
+before the next step (0x26fff0 of 0x270000). The next addition to nmbd crosses it (+65,536 B,
+over the budget) unless something leaves first (RTFIX3 removes the HTTPS engines).
 
 ## Measuring
 
@@ -48,7 +52,7 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 | :--- | :--- | :--- |
 | dashboard, speed, outages, settings | on router | |
 | account (password) | on router (`--web-password`, forced change) | |
-| engines, iperf, automation | partly (settings page) | iPerf3 + LibreSpeed settings; Cloudflare and fast.com switches (`speedtest.mixed_engines`, RTUI2) |
+| engines, iperf, automation | partly (settings page) | iPerf3 + LibreSpeed settings (Cloudflare and fast.com switches dropped from RTUI2: owner 2026-12-08 removes both engines from the router build) |
 | update (firmware), maint (factory reset) | on router (page System, RTUI2) | through the root helper `nmb-sysop`, signed images only (below) |
 | telegram | cannot fit | HTTPS (see bot) |
 | network, lanwan, devices, guestwifi, ports, protect, adblock, proxy, vpn, openvpn, tailscale | cannot fit / not wanted | the image's LAN design is a DHCP client; OpenWrt's own tools; RAM |

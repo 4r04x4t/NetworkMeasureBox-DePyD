@@ -4,7 +4,7 @@
     {"id": "speed", "path": "/speed", "title_key": "page.speed.title", "label_key": "page.speed.label", "topics": ["line", "speed"], "params": ["before"]},
     {"id": "outages", "path": "/outages", "title_key": "page.outages.title", "label_key": "page.outages.label", "topics": ["line", "outage"]},
     {"id": "settings", "path": "/settings", "title_key": "page.settings.title", "label_key": "page.settings.label", "topics": ["line"]},
-    {"id": "system", "path": "/system", "title_key": "page.system.title", "label_key": "page.system.label", "topics": ["line"]}
+    {"id": "system", "path": "/system", "title_key": "page.system.label", "label_key": "page.system.label", "topics": ["line"]}
   ],
   "languages": [
     {"id": "en", "tag": "en", "name": "English"},

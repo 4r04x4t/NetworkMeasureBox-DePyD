@@ -67,9 +67,6 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 | RTR (netztest.at) | no | needs HTTPS |
 | Ookla (Speedtest.net) | no | Ookla publishes no program for MIPS |
 
-Cloudflare and fast.com are switched on or off on the web page's **Settings** (two switches, RTUI2):
-they set `speedtest.mixed_engines`, the key `nmbd` reads for a started test; the page's value is stored
-on the data stick and used over `/etc/nmb/nmb.conf`. fast.com is off unless switched on.
 
 HTTPS is not built into the router's `nmbd`: Go's TLS needs about 32 MB of memory on MIPS, more than the
 whole router has.

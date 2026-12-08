@@ -14,12 +14,6 @@ import (
 // MaxUpload is the largest body of the upload route: the router's firmware partition.
 const MaxUpload = 8126464
 
-// The fixed fields of the system forms besides the password.
-var (
-	fwPrepareFields = []string{"size", "sig"}
-	factoryFields   = []string{"word"}
-)
-
 // UploadRequest is one upload as the daemon gets it: Body gives exactly Size bytes or fails;
 // Tick must be called after each piece read (it re-arms the connection's idle timer).
 type UploadRequest struct {

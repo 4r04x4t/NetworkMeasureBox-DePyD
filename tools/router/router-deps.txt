@@ -52,6 +52,8 @@
 # HTTP/1.1 codec nmb/internal/speed/plainhttp (no net/http: the engine's one use of it, the 413
 # constant, is its own now; no crypto/tls: tls_router.go). Server names are resolved by netx's
 # own UDP stub (netx.LookupDirect), not Go's resolver.
+# RTUI2: nmb/internal/sysop, the client of the root helper nmb-sysop (request files and a FIFO;
+# no standard package that was not linked).
 bufio
 bytes
 cmp
@@ -172,6 +174,7 @@ nmb/internal/statefile
 nmb/internal/statefile/kernrand
 nmb/internal/statefile/strictjson
 nmb/internal/status
+nmb/internal/sysop
 nmb/internal/web/lite
 nmb/internal/web/login
 nmb/internal/web/login/pbkdf2

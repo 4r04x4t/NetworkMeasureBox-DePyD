@@ -105,7 +105,7 @@ func (a *webActions) system(ans *actAnswer, conf *speedconf.Settings, r lite.Act
 	if size > 0 {
 		values = append(values, kv{"size", size})
 	}
-	a.audit("web_system_"+verb, "system action asked from the web page", values, &a.nSystem)
+	a.audit("web_system_"+verb, "web system action", values, &a.nSystem)
 	ans.Accepted = lite.ActAccepted
 	ans.Body = systemBody{Answer: sysop.Answer{State: "asked"}, Mine: true, Word: FactoryWord}
 }
@@ -113,8 +113,10 @@ func (a *webActions) system(ans *actAnswer, conf *speedconf.Settings, r lite.Act
 // sysForm checks the form of an action: its verb, and the size and signature of a prepare or
 // the word of the reset.
 func (a *webActions) sysForm(ans *actAnswer, r lite.ActionRequest) (verb string, size int64, sig string, ok bool) {
-	verb = map[int]string{lite.ActionFwPrepare: sysop.VerbPrepare, lite.ActionFwFlash: sysop.VerbFlash,
-		lite.ActionFwCancel: sysop.VerbCancel, lite.ActionFactory: sysop.VerbFactory}[r.Kind]
+	// the kinds are consecutive, in this order (lite.ActionFwPrepare ...)
+	if kinds := [...]string{sysop.VerbPrepare, sysop.VerbFlash, sysop.VerbCancel, sysop.VerbFactory}; r.Kind >= lite.ActionFwPrepare && r.Kind <= lite.ActionFactory {
+		verb = kinds[r.Kind-lite.ActionFwPrepare]
+	}
 	field := func(name string) string {
 		for _, f := range r.Fields {
 			if f.Name == name {
@@ -155,12 +157,15 @@ func (a *webActions) sysState(ans *actAnswer, verb string) bool {
 		ans.Code = lite.ActUnavailable
 		return false
 	}
-	ok := map[string]bool{
-		sysop.VerbPrepare: cur.State == "idle" || cur.State == "failed",
-		sysop.VerbFlash:   cur.State == "verified",
-		sysop.VerbCancel:  cur.State != "flashing" && cur.State != "resetting",
-		sysop.VerbFactory: cur.State == "idle" || cur.State == "failed",
-	}[verb]
+	var ok bool
+	switch verb {
+	case sysop.VerbPrepare, sysop.VerbFactory:
+		ok = cur.State == "idle" || cur.State == "failed"
+	case sysop.VerbFlash:
+		ok = cur.State == "verified"
+	case sysop.VerbCancel:
+		ok = cur.State != "flashing" && cur.State != "resetting"
+	}
 	if !ok {
 		ans.Code = lite.ActWrongState
 	}
@@ -212,11 +217,11 @@ func (a *webActions) Upload(r lite.UploadRequest) (ans lite.ActionAnswer) {
 		return ans
 	}
 	if err := s.helper.Upload(r.Body, r.Size, r.Tick); err != nil {
-		a.audit("web_system_upload_failed", "firmware upload from the web page ended early", []kv{{"size", r.Size}}, &a.nSystem)
+		a.audit("web_system_upload_failed", "web firmware upload ended early", []kv{{"size", r.Size}}, &a.nSystem)
 		ans.Code = lite.ActUnavailable
 		return ans
 	}
-	a.audit("web_system_upload", "firmware image uploaded from the web page", []kv{{"size", r.Size}}, &a.nSystem)
+	a.audit("web_system_upload", "web firmware upload", []kv{{"size", r.Size}}, &a.nSystem)
 	a.sysAnswer(&ans)
 	return ans
 }

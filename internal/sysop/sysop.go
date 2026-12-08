@@ -11,10 +11,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -44,25 +44,31 @@ const (
 	VerbFactory = "factory"
 )
 
+// Error is an error of the channel; the values are constants (no data of the router binary).
+type Error string
+
+func (e Error) Error() string { return "sysop: " + string(e) }
+
 // Errors.
-var (
-	ErrRequest   = errors.New("sysop: request refused before sending")
-	ErrNoHelper  = errors.New("sysop: the helper is not reachable")
-	ErrAnswer    = errors.New("sysop: the answer file is refused")
-	ErrNoReader  = errors.New("sysop: the helper is not ready for an image")
-	ErrShortBody = errors.New("sysop: the upload ended before its size")
+const (
+	ErrRequest   Error = "request refused"
+	ErrNoHelper  Error = "no helper"
+	ErrAnswer    Error = "bad answer"
+	ErrNoReader  Error = "no reader"
+	ErrShortBody Error = "short body"
 )
 
 // Answer is the helper's answer file.
 type Answer struct {
-	ID      string `json:"-"`
-	State   string `json:"state"`
-	Code    string `json:"code,omitempty"`
-	Size    int64  `json:"size,omitempty"`
-	SHA256  string `json:"sha256,omitempty"`
-	Version string `json:"version,omitempty"`
-	MemKB   int64  `json:"mem_kb,omitempty"`
-	Where   string `json:"where,omitempty"`
+	ID      string    `json:"-"`
+	State   string    `json:"state"`
+	Code    string    `json:"code,omitempty"`
+	Size    int64     `json:"size,omitempty"`
+	SHA256  string    `json:"sha256,omitempty"`
+	Version string    `json:"version,omitempty"`
+	MemKB   int64     `json:"mem_kb,omitempty"`
+	Where   string    `json:"where,omitempty"`
+	_       [0]func() // not comparable: no equality code is generated for it (the router build's size)
 }
 
 // Client talks to the helper in Dir ("" is DefaultDir); Owner is the uid the answer must have
@@ -92,14 +98,30 @@ func CheckSig(line string) (string, error) {
 // Field is one field of a request: a name of its verb's allow list and a checked value.
 type Field struct{ Name, Value string }
 
-// verbs is the allow list of the channel: each verb with the fields it carries and the check of
-// each value. The helper holds the same list (nmb-sysop handle); a verb or field outside it is
-// refused here before anything is written. A later package adds a row here and a case there.
-var verbs = map[string]map[string]func(string) bool{
-	VerbPrepare: {"size": sizeOK, "sig": func(v string) bool { _, err := CheckSig(v); return err == nil }},
-	VerbFlash:   {},
-	VerbCancel:  {},
-	VerbFactory: {},
+// verbFields is the allow list of the channel: each verb with the fields it carries, in their
+// order (fieldOK checks each value); ok false is a verb outside the list. The helper holds the
+// same list (nmb-sysop VERBS); a verb or field outside it is refused here before anything is
+// written. A later package adds a case here, its fields' checks in fieldOK, and one in the helper.
+func verbFields(verb string) (fields []string, ok bool) {
+	switch verb {
+	case VerbPrepare:
+		return []string{"size", "sig"}, true
+	case VerbFlash, VerbCancel, VerbFactory:
+		return nil, true
+	}
+	return nil, false
+}
+
+// fieldOK checks the value of one field of the list.
+func fieldOK(name, v string) bool {
+	switch name {
+	case "size":
+		return sizeOK(v)
+	case "sig":
+		_, err := CheckSig(v)
+		return err == nil
+	}
+	return false
 }
 
 func sizeOK(v string) bool {
@@ -110,17 +132,13 @@ func sizeOK(v string) bool {
 // Ask writes one request (an allow-listed verb and its fields, each once) and wakes the helper;
 // it returns the request's id.
 func (c Client) Ask(verb string, fields ...Field) (string, error) {
-	rule, ok := verbs[verb]
-	if !ok || len(fields) != len(rule) {
+	names, known := verbFields(verb)
+	if !known || len(fields) != len(names) {
 		return "", ErrRequest
 	}
 	text := ""
 	for i, f := range fields {
-		check, known := rule[f.Name]
-		for _, g := range fields[:i] {
-			known = known && g.Name != f.Name
-		}
-		if !known || !check(f.Value) {
+		if f.Name != names[i] || !fieldOK(f.Name, f.Value) {
 			return "", ErrRequest
 		}
 		text += f.Name + "=" + f.Value + "\n"
@@ -145,7 +163,7 @@ func (c Client) Ask(verb string, fields ...Field) (string, error) {
 func (c Client) Read() (Answer, error) {
 	f, err := os.OpenFile(filepath.Join(c.dir(), "ans"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return Answer{}, fmt.Errorf("%w: %w", ErrNoHelper, err)
+		return Answer{}, ErrNoHelper
 	}
 	defer func() { _ = f.Close() }() // read-only
 	fi, err := f.Stat()
@@ -164,43 +182,27 @@ func (c Client) Read() (Answer, error) {
 	return parseAnswer(b[:n])
 }
 
+// answerKeys are the keys of the answer file, in the order of parseAnswer's values.
+var answerKeys = [...]string{"id", "state", "code", "size", "sha256", "version", "mem_kb", "where"}
+
 // parseAnswer reads "key=value" lines; every value is held to the form the helper writes.
 func parseAnswer(b []byte) (Answer, error) {
-	var a Answer
+	var v [len(answerKeys)]string
 	for _, line := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
-		k, v, ok := strings.Cut(line, "=")
-		if !ok || !plain(v) {
+		k, val, _ := strings.Cut(line, "=")
+		i := slices.Index(answerKeys[:], k)
+		if i < 0 || !plain(val) {
 			return Answer{}, ErrAnswer
 		}
-		var err error
-		switch k {
-		case "id":
-			a.ID = v
-		case "state":
-			a.State = v
-		case "code":
-			a.Code = v
-		case "size":
-			a.Size, err = number(v)
-		case "sha256":
-			if v != "" && (len(v) != 64 || !isHex(v)) {
-				err = ErrAnswer
-			}
-			a.SHA256 = v
-		case "version":
-			a.Version = v
-		case "mem_kb":
-			a.MemKB, err = number(v)
-		case "where":
-			a.Where = v
-		default:
-			err = ErrAnswer
-		}
-		if err != nil {
-			return Answer{}, ErrAnswer
-		}
+		v[i] = val
 	}
-	if !word(a.State) || a.State == "" || !word(a.Code) || !word(a.Where) || !word(a.ID) {
+	a := Answer{ID: v[0], State: v[1], Code: v[2], SHA256: v[4], Version: v[5], Where: v[7]}
+	var err1, err2 error
+	a.Size, err1 = number(v[3])
+	a.MemKB, err2 = number(v[6])
+	// the sha256 is lower-case hex as sha256sum writes it
+	if err1 != nil || err2 != nil || a.State == "" || (a.SHA256 != "" && len(a.SHA256) != 64) ||
+		!word(a.State+a.Code+a.Where+a.ID+a.SHA256) {
 		return Answer{}, ErrAnswer
 	}
 	return a, nil
@@ -215,11 +217,6 @@ func number(v string) (int64, error) {
 		return 0, ErrAnswer
 	}
 	return n, nil
-}
-
-func isHex(v string) bool {
-	_, err := hex.DecodeString(v)
-	return err == nil && strings.ToLower(v) == v
 }
 
 // plain: at most 80 bytes of letters, digits and " ._+~-" (the helper's version text).
@@ -251,7 +248,7 @@ func word(v string) bool {
 func (c Client) Upload(body io.Reader, size int64, tick func()) error {
 	f, err := os.OpenFile(filepath.Join(c.dir(), "fw.pipe"), os.O_WRONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrNoReader, err)
+		return ErrNoReader
 	}
 	defer func() { _ = f.Close() }() // the reader sees the end; a write error is the one reported
 	if fi, err := f.Stat(); err != nil || fi.Mode()&os.ModeNamedPipe == 0 {
@@ -277,7 +274,7 @@ func (c Client) Upload(body io.Reader, size int64, tick func()) error {
 func (c Client) wake() error {
 	f, err := os.OpenFile(filepath.Join(c.dir(), "wake"), os.O_WRONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrNoHelper, err)
+		return ErrNoHelper
 	}
 	_, err = f.Write([]byte("go\n"))
 	if cerr := f.Close(); err == nil {

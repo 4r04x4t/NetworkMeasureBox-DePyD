@@ -423,26 +423,6 @@ test('settings: a save posts only the changed fields and the password in a form 
   assert.equal(document.title, 'Log in – NetworkMeasureBox');
 });
 
-test('settings (RTUI2): the Cloudflare and fast.com switches change mixed_engines and keep the other engines', async () => {
-  const env = await boot('/settings');
-  const body = (v) => ({ actions: 'all', web_settings: 'none', values: [{ field: 'mixed_engines', value: v, source: 'file', options: ['cloudflare', 'fastcom', 'iperf3'] }] });
-  env.api = (u) => (u === '/api/settings' ? body('iperf3,cloudflare') : null);
-  env.click(env.menu[0]);
-  for (let i = 0; i < 4; i++) await env.settle();
-  env.click(env.menu[tables.pages.findIndex((p) => p.id === 'settings')]);
-  for (let i = 0; i < 6; i++) await env.settle();
-  const boxes = env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.type === 'checkbox');
-  assert.equal(boxes.length, 2);
-  assert.deepEqual(boxes.map((b) => b.checked), [true, false], 'cloudflare on, fast.com off as the box says');
-  boxes[0].checked = false;
-  boxes[1].checked = true;
-  env.byId.main.all().find((e) => e.name === 'password').value = 'pw';
-  env.login = () => ({ status: 200, body: body('iperf3,fastcom') });
-  field(env, 'FORM').on.submit({ preventDefault() {} });
-  for (let i = 0; i < 6; i++) await env.settle();
-  assert.deepEqual(env.posted, [{ u: '/api/settings/save', body: 'mixed_engines=iperf3%2Cfastcom&password=pw' }]);
-});
-
 test('system (RTUI2): the helper state is shown; flash only when verified; the factory reset sends word and password', async () => {
   const env = await boot('/system');
   const state = { state: 'verified', code: 'ok', sha256: 'ab'.repeat(32), version: 'OpenWrt 22.03.7', mine: true, word: 'RESET' };
@@ -452,7 +432,7 @@ test('system (RTUI2): the helper state is shown; flash only when verified; the f
   env.click(env.menu[tables.pages.findIndex((p) => p.id === 'system')]);
   for (let i = 0; i < 6; i++) await env.settle();
   const shown = mainText(env).join(' | ');
-  assert.ok(shown.includes(texts['code.system.verified']) && shown.includes('SHA-256 ' + 'ab'.repeat(32)), shown);
+  assert.ok(shown.includes(texts['system.st_verified']) && shown.includes('SHA-256 ' + 'ab'.repeat(32)), shown);
   const pw = env.byId.main.all().filter((e) => e.name === 'password');
   pw[1].value = 'pw2';
   env.login = () => ({ status: 202, body: { state: 'asked', mine: true } });

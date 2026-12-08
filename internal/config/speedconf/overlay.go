@@ -10,7 +10,7 @@ import (
 // The web page's override (package RT-WEB-2, brief D2): the values a logged-in owner set from the
 // page live in a small file of the daemon's own on the data stick, never in root's nmb.conf. It
 // is read over root's values only when root's file allows it ([web] actions = all), and it is
-// taken whole or not at all: every key one of the table's nine, every value passing the web's
+// taken whole or not at all: every key one of the table's eight, every value passing the web's
 // checks, no line the dialect dropped, no continued value. The file is untrusted at every read
 // (vfat has no owners; the stick can be edited in another machine). This package never writes it.
 
@@ -41,7 +41,7 @@ type Override struct {
 	Code string
 	// File and Web have one bit per key of the table (in its order): set in root's file with a
 	// valid value, and set by the applied override.
-	File, Web uint16
+	File, Web uint8
 }
 
 // ErrNoStick is what an Overlay's Read returns when the data stick is not mounted.
@@ -134,7 +134,7 @@ func mixSum(sum uint64, state string, raw []byte) uint64 {
 
 // Parse reads an override file whole: the canonical values at the rows' places with one bit for
 // each that is set, or the code that refuses the file.
-func (t *WebTable) Parse(raw []byte) (vals []string, set uint16, code string) {
+func (t *WebTable) Parse(raw []byte) (vals []string, set uint8, code string) {
 	if len(raw) > MaxOverrideBytes {
 		return nil, 0, CodeOversized
 	}
@@ -160,7 +160,7 @@ func (t *WebTable) Parse(raw []byte) (vals []string, set uint16, code string) {
 }
 
 // take checks one key of the override and keeps its canonical value at its row's place.
-func (t *WebTable) take(vals []string, set *uint16, name string, e *entry) string {
+func (t *WebTable) take(vals []string, set *uint8, name string, e *entry) string {
 	i := webPlace(name)
 	switch {
 	case i < 0 || i >= len(t.rows):
@@ -174,7 +174,7 @@ func (t *WebTable) take(vals []string, set *uint16, name string, e *entry) strin
 }
 
 // apply sets checked values over s and marks their bits.
-func (t *WebTable) apply(s *Settings, vals []string, set uint16) {
+func (t *WebTable) apply(s *Settings, vals []string, set uint8) {
 	for i := range t.rows {
 		if set>>i&1 == 0 {
 			continue

@@ -14,7 +14,7 @@ import (
 // set, and the page's override read over root's file (brief D1-D3).
 
 // routerLimits are the router engine's limits (iperf3.RouterLimits: 4 streams, 15 s), no resolver.
-func routerLimits() WebLimits { return WebLimits{MaxDuration: 15, MaxStreams: 4, Engines: true} }
+func routerLimits() WebLimits { return WebLimits{MaxDuration: 15, MaxStreams: 4} }
 
 const webOn = "[web]\nenabled = true\n"
 
@@ -71,7 +71,7 @@ func TestBadActionsValueIsOff(t *testing.T) {
 // the schema's.
 func TestWebKeysAreSchemaRows(t *testing.T) {
 	tb := NewWebTable(routerLimits())
-	want := "server,port,duration,streams,direction,schedule,interval,daily_cap,mixed_engines"
+	want := "server,port,duration,streams,direction,schedule,interval,daily_cap"
 	if got := strings.Join(tb.Fields(), ","); got != want || len(tb.rows) != webCount {
 		t.Fatalf("fields %s", got)
 	}
@@ -144,7 +144,7 @@ func TestCheckWebValue(t *testing.T) {
 // name is refused, also the ones that name the box itself. A name could resolve to loopback or
 // to another address at every test; an IP literal cannot.
 func TestNoNameIsAServerFromTheWeb(t *testing.T) {
-	if n := reflect.TypeOf(WebLimits{}).NumField(); n != 3 { // the two engine limits and Engines (RTUI2: the engine switches, no name)
+	if n := reflect.TypeOf(WebLimits{}).NumField(); n != 2 {
 		t.Fatalf("WebLimits has %d fields: a new one must not let names in without a check of the resolved address", n)
 	}
 	for _, lim := range []WebLimits{routerLimits(), {MaxDuration: 60, MaxStreams: 16}, {}} {
@@ -349,8 +349,8 @@ func TestSettleCoversTheOverride(t *testing.T) {
 // again gives itself), holds no control character, and written to an override it reads back as
 // the same value and nothing else.
 func FuzzCheckWebValue(f *testing.F) {
-	for i, s := range []string{"192.0.2.7", "5201", "15", "4", "both", "true", "30", "250.5", "5201\n[web]", mapped("192.0.2.9"), "1e400", "é", "cloudflare,iperf3"} {
-		f.Add(uint8(i%9), s) // #nosec G115 -- a small index
+	for i, s := range []string{"192.0.2.7", "5201", "15", "4", "both", "true", "30", "250.5", "5201\n[web]", mapped("192.0.2.9"), "1e400", "é"} {
+		f.Add(uint8(i%8), s) // #nosec G115 -- a small index
 	}
 	tb := NewWebTable(routerLimits())
 	fields := tb.Fields()

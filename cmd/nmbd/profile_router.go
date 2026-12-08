@@ -253,7 +253,7 @@ func routerWebSettings() routerd.WebSettings {
 	lim := iperf3.RouterLimits()
 	return routerd.WebSettings{Stick: routerMount().Open,
 		Rule:   statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
-		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams), Engines: true}}
+		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
 }
 
 // startWebPassword is --web-password and --web-password-clear of the router build (package

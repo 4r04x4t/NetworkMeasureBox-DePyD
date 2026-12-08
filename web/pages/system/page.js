@@ -51,10 +51,9 @@ function build() {
   c.show(n.msg, false);
   c.show(n.flashForm, false);
   c.show(n.resetForm, false);
-  c.add(c.root, c.el('h1', '', c.t('page.system.title')),
+  c.add(c.root, c.el('h1', '', c.t('page.system.label')),
     c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.fw_title')), c.el('p', 'muted', c.t('system.fw_intro')), n.state, n.detail,
-      field(c.t('system.fw_image'), n.image), field(c.t('system.fw_sig'), n.sig), field(c.t('system.password'), n.pw), n.send, n.flashForm, n.cancel,
-      c.el('p', 'hint', c.t('system.fw_limits'))),
+      field(c.t('system.fw_image'), n.image), field(c.t('system.fw_sig'), n.sig), field(c.t('system.password'), n.pw), n.send, n.flashForm, n.cancel),
     c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.reset_title')), n.resetOpen, n.resetForm),
     n.msg, c.el('p', 'hint', c.t('login.hint_plain_http')));
 }
@@ -70,16 +69,47 @@ function fault(e) {
   c.notice(e.key || 'error.unreachable');
 }
 
+// stateText(st), whyText(code): the helper's state and refusal code in the page's own texts (an
+// unknown one is shown as it is).
+function stateText(st) {
+  switch (st) {
+    case 'asked': return c.t('system.st_asked');
+    case 'failed': return c.t('system.st_failed');
+    case 'flashing': return c.t('system.st_flashing');
+    case 'idle': return c.t('system.st_idle');
+    case 'ready': return c.t('system.st_ready');
+    case 'resetting': return c.t('system.st_resetting');
+    case 'verified': return c.t('system.st_verified');
+    case 'verifying': return c.t('system.st_verifying');
+    default: return st;
+  }
+}
+
+function whyText(code) {
+  switch (code) {
+    case 'bad_sig': return c.t('system.why_bad_sig');
+    case 'bad_size': return c.t('system.why_bad_size');
+    case 'canceled': return c.t('system.why_canceled');
+    case 'flash_failed': return c.t('system.why_flash_failed');
+    case 'memory_low': return c.t('system.why_memory_low');
+    case 'no_signature': return c.t('system.why_no_signature');
+    case 'refused': return c.t('system.why_refused');
+    case 'short': return c.t('system.why_short');
+    case 'test_failed': return c.t('system.why_test_failed');
+    case 'timeout': return c.t('system.why_timeout');
+    default: return code;
+  }
+}
+
 // show(body): the helper's answer.
 function show(body) {
   const st = typeof body.state === 'string' ? body.state : '';
-  c.bind(n.state, c.code('system', st));
+  c.bind(n.state, stateText(st));
   const parts = [];
-  if (typeof body.code === 'string' && body.code && body.code !== 'ok') parts.push(c.code('sysop', body.code));
-  if (typeof body.version === 'string' && body.version) parts.push(c.t('system.fw_version', { version: body.version }));
+  if (typeof body.code === 'string' && body.code && body.code !== 'ok') parts.push(whyText(body.code));
+  if (typeof body.version === 'string' && body.version) parts.push(body.version);
   if (typeof body.sha256 === 'string' && body.sha256) parts.push('SHA-256 ' + body.sha256);
-  if (typeof body.where === 'string' && body.where) parts.push(c.code('system', 'where_' + body.where));
-  if (typeof body.mem_kb === 'number') parts.push(c.t('system.fw_mem', { kb: body.mem_kb }));
+  if (typeof body.mem_kb === 'number') parts.push(body.mem_kb + ' kB');
   c.bind(n.detail, parts.join(' · '));
   c.show(n.flashForm, st === 'verified' && body.mine === true);
   open = STEPS.includes(st) || (st === 'verified' && body.mine === true);
@@ -126,24 +156,23 @@ async function prepare() {
   const file = n.image.files && n.image.files[0];
   const sigFile = n.sig.files && n.sig.files[0];
   if (!file || !sigFile) {
-    say(c.t('system.fw_choose'));
+    c.notice('error.bad_request');
     return;
   }
   const fields = { size: String(file.size), sig: await signature(sigFile), password: n.pw.value };
   n.pw.value = '';
   n.pending = file;
-  if (!(await act('/api/system/firmware/prepare', fields, c.t('system.fw_asked')))) n.pending = null;
+  if (!(await act('/api/system/firmware/prepare', fields, ''))) n.pending = null;
   open = true;
 }
 
 async function send(file) {
-  say(c.t('system.fw_sending'));
+  say('');
   const mine = c;
   try {
     const body = await c.upload('/api/system/firmware/upload', file);
     if (c !== mine || !n) return;
     show(body);
-    say(c.t('system.fw_sent'));
   } catch (e) {
     if (c === mine && n) fault(e);
   }
@@ -157,7 +186,7 @@ async function flash() {
 
 async function cancel() {
   n.pending = null;
-  await act('/api/system/firmware/cancel', null, c.t('system.fw_canceled'));
+  await act('/api/system/firmware/cancel', null, '');
 }
 
 async function reset() {
