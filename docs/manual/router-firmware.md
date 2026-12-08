@@ -8,6 +8,8 @@ branch `pkg/RTRELEASE` (all router work merged, plus a `--public-login` image mo
 root without password as stock OpenWrt). Its full `build.sh` was stopped before it finished:
 **no release image was built or tested; the merged code never ran on a router.**
 
+Next LLM: read [`docs/HANDOFF_NEXT_LLM.md`](../HANDOFF_NEXT_LLM.md) first.
+
 ## 1. What the last image (fc393e18) does
 
 | Works | Partly | Removed / not in it |
