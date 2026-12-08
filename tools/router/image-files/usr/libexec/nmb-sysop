@@ -1,0 +1,342 @@
+#!/bin/sh
+# shellcheck disable=SC3045 # busybox ash: read -t
+# NMB system operations helper (package RTUI2): the root actions of the router's web page, which
+# nmbd (user nmb, ujail, no capability that could do them) asks for through files: a firmware
+# update (receive, verify, flash keeping the settings) and the factory reset. procd runs it as
+# root (/etc/init.d/nmb-sysop); it does nothing on its own and never runs a word of a request.
+#
+# The folder DIR (root 0755, made new at each start): in/ (nmb 0700) where nmbd writes in/ask,
+# wake (FIFO root:nmb 0620) where nmbd writes a line after it, ans (root 0644: the answer nmbd
+# reads, only as root's file), and the helper's own files. A request is taken by moving in/ask
+# into the helper's own folder first (nmb can then no longer change or swap it), and is read
+# only as a regular file of at most ASKMAX bytes: lines id=ID (1-16 of [a-z0-9]), verb=VERB,
+# and for prepare size=BYTES and sig=BASE64 (the second line of the image's usign signature).
+# One request at a time; a request that does not fit the state is answered refused.
+#
+# The flow of an update (each step writes ans: id, state, code, size, sha256, version, mem_kb,
+# where):
+#   prepare  state idle or failed; size 1 .. SIZEMAX. The image goes to the data stick when one
+#            is mounted with room (no RAM taken), else to RAM: the helper then stops the NMB
+#            services that are not needed to receive it (SERVICES), drops the page cache, and
+#            refuses (memory_low, services restarted) unless MemAvailable >= size + MARGIN_KB.
+#            Then the FIFO fw.pipe (nmb 0600) is made and a reader waits on it: state ready.
+#   upload   nmbd copies the request body into fw.pipe as it comes (it holds no copy); the
+#            reader takes at most size bytes. Below FLOOR_KB MemAvailable while it reads the
+#            upload is stopped (memory_low). Not begun in READY_S or not ended in RECEIVE_S:
+#            timeout. Every failure removes the image and restarts the stopped services.
+#   verify   exactly size bytes; usign with PUB (the NMB image key; an image without a valid
+#            signature is refused); sysupgrade -T (board and image format); the image's
+#            OpenWrt metadata (fwtool) for the version shown; sha256. state verified.
+#   flash    only after verified, within CONFIRM_S: stops nmbd and the NMB services, checks the
+#            memory again (sysupgrade copies a stick image to /tmp), then sysupgrade IMG (the
+#            settings are kept). state flashing; the router reboots. A failed start: services
+#            back, state failed.
+#   cancel   any state but flashing and resetting: removes the image, restarts the services.
+#   factory  state idle or failed: state resetting, then firstboot -y && reboot.
+# Codes: ok, refused (wrong state or request), bad_size, bad_sig, no_signature, short,
+# memory_low, timeout, test_failed, flash_failed, canceled. Usage: nmb-sysop serve.
+# Functions share their variables (busybox ash, no local).
+
+readonly DIR="${NMB_SYSOP_DIR:-/tmp/nmb-sysop}"
+readonly MEMINFO="${NMB_SYSOP_MEMINFO:-/proc/meminfo}"
+readonly DROP="${NMB_SYSOP_DROP:-/proc/sys/vm/drop_caches}"
+readonly MOUNTS="${NMB_SYSOP_MOUNTS:-/proc/mounts}"
+readonly STICK="${NMB_SYSOP_STICK:-/mnt/nmb-data}"
+readonly PUB="${NMB_SYSOP_PUB:-/etc/nmb/rtimg.pub}"
+readonly INITD="${NMB_SYSOP_INITD:-/etc/init.d}"
+readonly SYSUPGRADE="${NMB_SYSOP_SYSUPGRADE:-/sbin/sysupgrade}"
+readonly FIRSTBOOT="${NMB_SYSOP_FIRSTBOOT:-/sbin/firstboot}"
+readonly REBOOT="${NMB_SYSOP_REBOOT:-/sbin/reboot}"
+readonly TICK="${NMB_SYSOP_TICK:-2}"
+readonly READY_S="${NMB_SYSOP_READY_S:-300}"
+readonly RECEIVE_S="${NMB_SYSOP_RECEIVE_S:-900}"
+readonly CONFIRM_S="${NMB_SYSOP_CONFIRM_S:-600}"
+# The largest image (the WR1043ND v1's firmware partition is 7,936 KiB) and the request.
+readonly SIZEMAX=8126464
+readonly ASKMAX=512
+# MemAvailable in KiB: the room kept beside an image in RAM, and the floor while receiving.
+readonly MARGIN_KB=1536
+readonly FLOOR_KB=1024
+# Stopped for an update (not nmbd, which receives it; nmb-ramdata keeps the results).
+readonly SERVICES='nmb-fetch nmb-geo'
+readonly SIGLEN=100
+# The channel's allow list (package RTUI2; RTUI3 adds its actions here and in internal/sysop):
+# VERB:FIELD,FIELD in the order nmbd writes them. FIELDS is every field name of the list
+# ([a-z_] only: a field becomes the variable f_NAME).
+readonly VERBS='prepare:size,sig flash: cancel: factory: status:'
+readonly FIELDS='size sig'
+
+log() { logger -t nmb-sysop -p "daemon.$1" "$2" 2>/dev/null; }
+
+# answer: ans from the current values, made whole beside it and renamed over it.
+answer() {
+	printf 'id=%s\nstate=%s\ncode=%s\nsize=%s\nsha256=%s\nversion=%s\nmem_kb=%s\nwhere=%s\n' \
+		"$id" "$state" "$code" "$size" "$sha" "$version" "$memkb" "$where" >"$DIR/ans.tmp" &&
+		chmod 0644 "$DIR/ans.tmp" && mv -f -- "$DIR/ans.tmp" "$DIR/ans"
+}
+
+# set_state STATE CODE: the state, its time and the answer.
+set_state() {
+	state=$1 code=$2 since=$(now)
+	answer
+}
+
+now() { read -r up _ </proc/uptime && echo "${up%.*}"; }
+
+# mem_kb: /proc/meminfo's MemAvailable (0 when it cannot be read).
+mem_kb() {
+	while read -r key kb _; do
+		[ "$key" = MemAvailable: ] || continue
+		case "$kb" in '' | *[!0-9]*) break ;; esac
+		echo "$kb"
+		return
+	done <"$MEMINFO"
+	echo 0
+}
+
+# stop_services: the services of SERVICES that run, stopped and listed in DIR/stopped.
+stop_services() {
+	for s in $SERVICES; do
+		[ -x "$INITD/$s" ] || continue
+		"$INITD/$s" running >/dev/null 2>&1 || continue
+		"$INITD/$s" stop >/dev/null 2>&1 && echo "$s" >>"$DIR/stopped"
+	done
+}
+
+# restart_services: the way back, after every end of an update but the flash.
+restart_services() {
+	if [ -f "$DIR/stopped" ]; then
+		while read -r s; do
+			case " $SERVICES nmbd " in *" $s "*) "$INITD/$s" start >/dev/null 2>&1 ;; esac
+		done <"$DIR/stopped"
+	fi
+	rm -f -- "$DIR/stopped"
+}
+
+drop_caches() {
+	sync
+	echo 3 >"$DROP" 2>/dev/null
+}
+
+# stick_room KB: the data stick is mounted and has KB free.
+stick_room() {
+	# a real stick only (vfat): on the RAM-only image /mnt/nmb-data is a small tmpfs (nmb-ramdata)
+	awk -v p="$STICK" '$2 == p && $3 == "vfat" { f = 1 } END { exit !f }' "$MOUNTS" 2>/dev/null || return 1
+	free=$(df -Pk "$STICK" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	case "$free" in '' | *[!0-9]*) return 1 ;; esac
+	[ "$free" -ge "$1" ]
+}
+
+# stop_receiver and clean: the reader, the FIFO and every file of the update.
+stop_receiver() {
+	[ -n "$rpid" ] && kill "$rpid" 2>/dev/null && wait "$rpid" 2>/dev/null
+	rpid=''
+}
+clean() {
+	stop_receiver
+	rm -f -- "$DIR/fw.pipe" "$DIR/fw.sig" "$DIR/meta.json" "$DIR/fw.bin"
+	[ -n "$img" ] && rm -f -- "$img"
+	img='' sha='' version=''
+}
+
+# fail CODE: the way back of an update.
+fail() {
+	clean
+	restart_services
+	memkb=$(mem_kb)
+	set_state failed "$1"
+	log notice "firmware update ended: $1"
+}
+
+# take: the request, moved into the helper's folder before it is read.
+take() {
+	rm -rf -- "$DIR/ask"
+	mv -f -- "$DIR/in/ask" "$DIR/ask" 2>/dev/null || return 1
+	if [ -L "$DIR/ask" ] || [ ! -f "$DIR/ask" ] || [ "$(wc -c <"$DIR/ask")" -gt "$ASKMAX" ]; then
+		rm -rf -- "$DIR/ask"
+		id='' && refuse
+		return 1
+	fi
+	rid='' verb='' got='' f_size='' f_sig=''
+	# split at the first "=" by hand: read with IFS='=' drops a base64 value's last "="
+	while IFS= read -r line; do
+		k=${line%%=*} v=${line#*=}
+		[ "$k" != "$line" ] || { verb=bad && continue; }
+		case "$k" in
+		id) rid=$v ;;
+		verb) verb=$v ;;
+		*)
+			# a field: only a name of the allow list, each once; the value is never evaluated
+			case " $FIELDS " in *" $k "*) ;; *) verb=bad && continue ;; esac
+			case ",$got," in *",$k,"*) verb=bad && continue ;; esac
+			got=${got:+$got,}$k
+			eval "f_$k=\$v"
+			;;
+		esac
+	done <"$DIR/ask"
+	rm -f -- "$DIR/ask"
+	case "$rid" in '' | *[!a-z0-9]*) rid='' verb=bad ;; esac
+	[ "${#rid}" -le 16 ] || { rid='' && verb=bad; }
+	# the verb must be of the allow list and carry exactly its fields, in its order
+	case " $VERBS " in *" $verb:$got "*) ;; *) verb=bad ;; esac
+	id=$rid
+	return 0
+}
+
+refuse() {
+	saved=$code
+	code=refused
+	answer
+	code=$saved
+}
+
+# prepare: room for the image, then the reader on the FIFO.
+prepare() {
+	rsize=$f_size rsig=$f_sig
+	case "$rsize" in '' | 0* | *[!0-9]*) rsize=0 ;; esac
+	[ "${#rsize}" -le 8 ] || rsize=0
+	case "$rsig" in '' | *[!A-Za-z0-9+/=]*) rsig='' ;; esac
+	if [ "$rsize" -lt 1 ] || [ "$rsize" -gt "$SIZEMAX" ]; then
+		set_state failed bad_size
+		return
+	fi
+	if [ "${#rsig}" -ne "$SIGLEN" ]; then
+		set_state failed no_signature
+		return
+	fi
+	size=$rsize sha='' version=''
+	kb=$((size / 1024 + 1))
+	stop_services
+	drop_caches
+	memkb=$(mem_kb)
+	if stick_room $((kb + 1024)); then
+		where=stick
+		[ -d "$STICK/.nmb-fw" ] || mkdir -m 0700 -- "$STICK/.nmb-fw"
+		img=$STICK/.nmb-fw/fw.bin
+	elif [ "$memkb" -ge $((kb + MARGIN_KB)) ]; then
+		where=ram img=$DIR/fw.bin
+	else
+		where=''
+		fail memory_low
+		return
+	fi
+	printf 'untrusted comment: NMB image signature\n%s\n' "$rsig" >"$DIR/fw.sig"
+	rm -f -- "$img" "$DIR/fw.pipe"
+	if ! { mkfifo -m 0600 -- "$DIR/fw.pipe" && chown nmb:nmb -- "$DIR/fw.pipe"; }; then
+		fail refused
+		return
+	fi
+	head -c "$size" <"$DIR/fw.pipe" >"$img" &
+	rpid=$!
+	set_state ready ok
+	log notice "firmware update: ready for $size bytes ($where, MemAvailable ${memkb} kB)"
+}
+
+# verify: the received image, step by step; any failure is the way back.
+verify() {
+	set_state verifying ok
+	got=$(wc -c <"$img" 2>/dev/null)
+	[ "$got" = "$size" ] || { fail short && return; }
+	usign -V -q -m "$img" -p "$PUB" -x "$DIR/fw.sig" 2>/dev/null || { fail bad_sig && return; }
+	"$SYSUPGRADE" -T "$img" >/dev/null 2>&1 || { fail test_failed && return; }
+	rm -f -- "$DIR/meta.json"
+	version=''
+	if fwtool -q -i "$DIR/meta.json" "$img" 2>/dev/null; then
+		version=$(jsonfilter -i "$DIR/meta.json" -e '@.version.dist' -e '@.version.version' -e '@.version.revision' 2>/dev/null |
+			tr '\n' ' ' | tr -cd 'A-Za-z0-9._+~ -' | cut -c1-80)
+	fi
+	sha=$(sha256sum "$img" | cut -c1-64)
+	memkb=$(mem_kb)
+	set_state verified ok
+	log notice "firmware update: verified $sha ($version)"
+}
+
+# flash: nmbd and the services stopped, the memory checked, then sysupgrade keeping the settings.
+flash() {
+	"$INITD/nmbd" stop >/dev/null 2>&1 && echo nmbd >>"$DIR/stopped"
+	stop_services
+	drop_caches
+	memkb=$(mem_kb)
+	if [ "$where" = stick ] && [ "$memkb" -lt $((size / 1024 + MARGIN_KB)) ]; then
+		fail memory_low
+		return
+	fi
+	set_state flashing ok
+	log notice "firmware update: flashing $sha"
+	"$SYSUPGRADE" "$img" >/dev/null 2>&1 || fail flash_failed
+}
+
+factory() {
+	set_state resetting ok
+	log notice "factory reset asked from the web page"
+	if "$FIRSTBOOT" -y >/dev/null 2>&1; then
+		"$REBOOT"
+	else
+		set_state failed refused
+	fi
+}
+
+# handle: one request in the current state.
+handle() {
+	case "$verb:$state" in
+	prepare:idle | prepare:failed) prepare ;;
+	flash:verified) flash ;;
+	cancel:ready | cancel:verified | cancel:failed | cancel:idle)
+		fail canceled
+		state=idle
+		answer
+		;;
+	factory:idle | factory:failed) factory ;;
+	status:*) answer ;;
+	*) refuse ;;
+	esac
+}
+
+# tick: the reader's end, the memory floor and the timeouts.
+tick() {
+	age=$(($(now) - since))
+	case "$state" in
+	ready)
+		if [ -n "$rpid" ] && ! kill -0 "$rpid" 2>/dev/null; then
+			wait "$rpid" 2>/dev/null
+			rpid=''
+			verify
+		elif [ "$where" = ram ] && [ "$(mem_kb)" -lt "$FLOOR_KB" ]; then
+			fail memory_low
+		elif [ "$age" -ge "$RECEIVE_S" ] || { [ "$age" -ge "$READY_S" ] && [ ! -s "$img" ]; }; then
+			fail timeout
+		fi
+		;;
+	verified) [ "$age" -lt "$CONFIRM_S" ] || fail timeout ;;
+	esac
+}
+
+serve() {
+	umask 077
+	if [ ! -d "$DIR/in" ] || [ ! -p "$DIR/wake" ] || [ -L "$DIR" ]; then
+		log err "folder $DIR is not ready"
+		exit 1
+	fi
+	id='' state=idle code=ok size='' sha='' version='' memkb='' where='' img='' rpid=''
+	since=$(now)
+	# a helper started again by procd: the leftovers of an update it did not end are undone
+	clean
+	rm -f -- "$STICK/.nmb-fw/fw.bin" 2>/dev/null
+	restart_services
+	answer
+	exec 3<>"$DIR/wake"
+	while :; do
+		if IFS= read -r -t "$TICK" _ <&3; then
+			take && handle
+		fi
+		tick
+	done
+}
+
+case "${1:-}" in
+serve) serve ;;
+*)
+	echo 'usage: nmb-sysop serve' >&2
+	exit 2
+	;;
+esac

@@ -24,6 +24,10 @@ const (
 	maxBody         = 256
 	maxLengthDigits = 4
 	typeForm        = "application/x-www-form-urlencoded"
+	// a streamed body (package RTUI2: the firmware image) is not read here: its route reads it
+	// from the connection as it comes; maxStreamDigits bounds its Content-Length's digits
+	maxStreamDigits = 8
+	typeOctets      = "application/octet-stream"
 )
 
 var (
@@ -43,8 +47,10 @@ type request struct {
 	acceptLang string
 	close      bool // the client asked for the connection to end, or speaks HTTP/1.0
 	post       bool
-	length     int // Content-Length (POST only)
-	limit      int // the route's largest body (POST only)
+	length     int  // Content-Length (POST only)
+	limit      int  // the route's largest body (POST only)
+	stream     bool // the route reads the body itself (length up to limit, not read here)
+	octets     bool // Content-Type is application/octet-stream
 	lengthSeen bool
 	form       bool   // Content-Type is the form type
 	origin     string // the Origin header
@@ -55,10 +61,11 @@ type request struct {
 }
 
 // readRequest reads one request. io.EOF before the first byte is returned as it is (the client
-// closed an idle connection). limit gives the largest body of a POST to a path: it is asked once
-// the request line is read, so a body over its route's limit is refused by its Content-Length,
-// before a byte of it is read.
-func readRequest(br *bufio.Reader, limit func(path string) int) (request, error) {
+// closed an idle connection). limit gives the largest body of a POST to a path and whether its
+// route reads the body itself: it is asked once the request line is read, so a body over its
+// route's limit is refused by its Content-Length, before a byte of it is read. A streamed body
+// is left in br, and the connection ends after its answer.
+func readRequest(br *bufio.Reader, limit func(path string) (int, bool)) (request, error) {
 	var r request
 	line, err := readLine(br)
 	if err != nil {
@@ -69,7 +76,8 @@ func readRequest(br *bufio.Reader, limit func(path string) int) (request, error)
 		return r, err
 	}
 	if r.post {
-		r.limit = limit(r.path)
+		r.limit, r.stream = limit(r.path)
+		r.close = r.close || r.stream
 	}
 	for range maxHeaderLines {
 		if line, err = readLine(br); err != nil {
@@ -217,6 +225,7 @@ func (r *request) loginHeader(name, value string) error {
 	case "content-type":
 		mediaType, _, _ := strings.Cut(value, ";")
 		r.form = strings.EqualFold(strings.TrimSpace(mediaType), typeForm)
+		r.octets = strings.EqualFold(strings.TrimSpace(mediaType), typeOctets)
 	case "origin":
 		if r.originSeen {
 			return errBadRequest
@@ -241,7 +250,11 @@ func (r *request) contentLength(value string) error {
 		return errBadRequest // given twice, or empty
 	}
 	r.lengthSeen = true
-	if len(value) > maxLengthDigits {
+	digits := maxLengthDigits
+	if r.stream {
+		digits = maxStreamDigits
+	}
+	if len(value) > digits {
 		return errTooLarge
 	}
 	n := 0
@@ -261,9 +274,9 @@ func (r *request) contentLength(value string) error {
 	return nil
 }
 
-// readBody reads a POST body of exactly Content-Length bytes.
+// readBody reads a POST body of exactly Content-Length bytes (a streamed one is its route's).
 func (r *request) readBody(br *bufio.Reader) error {
-	if !r.post || r.length == 0 {
+	if !r.post || r.length == 0 || r.stream {
 		return nil
 	}
 	r.body = make([]byte, r.length)

@@ -67,6 +67,10 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 | RTR (netztest.at) | no | needs HTTPS |
 | Ookla (Speedtest.net) | no | Ookla publishes no program for MIPS |
 
+Cloudflare and fast.com are switched on or off on the web page's **Settings** (two switches, RTUI2):
+they set `speedtest.mixed_engines`, the key `nmbd` reads for a started test; the page's value is stored
+on the data stick and used over `/etc/nmb/nmb.conf`. fast.com is off unless switched on.
+
 HTTPS is not built into the router's `nmbd`: Go's TLS needs about 32 MB of memory on MIPS, more than the
 whole router has.
 
@@ -112,6 +116,33 @@ Not on the router because of memory or flash: the SQLite database, the Telegram 
 ad blocker (the router no longer runs a DHCP/DNS server), Ookla, HTTPS inside `nmbd`.
 
 ## 8. Flashing and the way back
+
+### From the web page (page **System**, RTUI2)
+
+1. Choose the NMB sysupgrade image (`...-sysupgrade.bin`) and its signature file (`...-sysupgrade.bin.sig`,
+   made with the NMB image key). An image without a valid signature is refused; so is an image
+   `sysupgrade -T` refuses (another board or format).
+2. Give the password and press **Check and upload**. The router stops `nmb-fetch` and `nmb-geo` and drops
+   its page cache. With the data stick mounted the image goes to the stick; without it the image must fit
+   in RAM: the router refuses (**not enough memory**) unless free memory is at least the image size plus
+   1.5 MB, and stops the upload if free memory falls under 1 MB. Every refusal or failure puts the stopped
+   services back.
+3. The page shows the image's OpenWrt version and its SHA-256: compare it with the `SHA256SUMS` of the
+   build. Give the password again and press **Flash this image now**. The router stops `nmbd`, and
+   `sysupgrade` writes the image keeping the settings (`/etc/nmb`, the data stick's files are untouched).
+   Not confirmed within 10 minutes, the update is dropped.
+
+What it cannot do: on the idle router (about 5.8 MB free) a 6.7 MB image does **not** fit in RAM, so
+without a data stick the page will normally refuse; use a stick or flash over SSH as below. It cannot
+check that the image is newer, and it cannot undo a flash: the way back is the next section.
+
+### Factory reset (page **System**)
+
+Press **Factory reset…**, type `RESET` and the password. The router runs `firstboot -y` and reboots:
+**every setting, the measurement results on the router, the web password and the SSH key are lost**; it
+starts as if newly flashed (section 9 says how to reach it then). The data stick's files are not erased.
+
+### Over SSH
 
 - Going back to official OpenWrt 22.03.7: [router-way-back.md](router-way-back.md).
 - Before any flash, stop `nmbd` and free memory: the router has about 25 MB of RAM, and a 6.4 MB image in

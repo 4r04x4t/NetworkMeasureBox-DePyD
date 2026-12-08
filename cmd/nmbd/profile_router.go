@@ -27,6 +27,7 @@ import (
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/sysop"
 	"nmb/internal/web/login"
 	"nmb/internal/web/ui"
 )
@@ -236,6 +237,8 @@ func routerWeb(clk clock.Clock) routerd.WebDeps {
 		d.Login = l
 	}
 	d.Settings = routerWebSettings()
+	// the firmware update and factory reset go through the root helper (package RTUI2)
+	d.System = sysop.Client{Dir: sysop.DefaultDir}
 	return d
 }
 

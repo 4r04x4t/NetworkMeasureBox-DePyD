@@ -44,6 +44,9 @@ type WebDeps struct {
 	// Settings is where the page's own speed settings live (package RT-WEB-2, webactions.go);
 	// the zero value: none can be saved.
 	Settings WebSettings
+	// System is the root helper of the firmware update and the factory reset (package RTUI2,
+	// websystem.go); nil: none (the general build).
+	System SysHelper
 	// outageHook is the general build's outage hand-off (outageweb.go); empty on the router.
 	outageHook
 }
@@ -148,6 +151,7 @@ func (dm *daemon) startWeb(d WebDeps) {
 	cfg := lite.Config{Clock: dm.clock, UI: u, Source: src, Auth: d.Login, Notice: dm.web.count}
 	if read := dm.speed.read; read != nil {
 		dm.web.act = newWebActions(dm.clock, read, d.Settings, dm.jobRunner())
+		dm.web.act.sys = newSysPart(d.System)
 		cfg.Actions = dm.web.act
 	}
 	srv, err := lite.New(cfg)

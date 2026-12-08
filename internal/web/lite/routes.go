@@ -29,6 +29,7 @@ const (
 // exchange is one request on its connection.
 type exchange struct {
 	c         net.Conn
+	br        *bufio.Reader // the connection's reader: a streamed body is read from it
 	w         *bufio.Writer
 	req       request
 	stopWrite func() bool
@@ -40,6 +41,7 @@ type routeEntry struct {
 	method string
 	open   bool // answered without a session
 	body   int  // the largest body of a POST; 0: a body is refused
+	stream bool // the route reads its body from the connection itself (up to body bytes)
 	serve  func(s *Server, x exchange) (streamed bool)
 }
 
@@ -57,6 +59,12 @@ func routes() []routeEntry {
 		{path: "/api/settings/reset", method: methodPost, body: maxResetBody, serve: (*Server).settingsReset},
 		{path: "/api/speed/run", method: methodPost, serve: plainAction(ActionRun)},
 		{path: "/api/speed/stop", method: methodPost, serve: plainAction(ActionStop)},
+		{path: "/api/system", method: methodGet, serve: plainAction(ActionSystem)},
+		{path: "/api/system/firmware/prepare", method: methodPost, body: maxSaveBody, serve: passwordForm(ActionFwPrepare, fwPrepareFields)},
+		{path: "/api/system/firmware/upload", method: methodPost, body: MaxUpload, stream: true, serve: (*Server).upload},
+		{path: "/api/system/firmware/flash", method: methodPost, body: maxResetBody, serve: passwordForm(ActionFwFlash, nil)},
+		{path: "/api/system/firmware/cancel", method: methodPost, serve: plainAction(ActionFwCancel)},
+		{path: "/api/system/factory-reset", method: methodPost, body: maxResetBody, serve: passwordForm(ActionFactory, factoryFields)},
 		{path: "/api/speed/results", method: methodGet, serve: func(s *Server, x exchange) bool { s.results(x.w, x.req); return false }},
 		{path: "/api/stream", method: methodGet, serve: func(s *Server, x exchange) bool { return s.stream(x.c, x.w, x.req, x.stopWrite) }},
 		{path: apiPrefix, prefix: true, method: methodGet, serve: func(_ *Server, x exchange) bool { writeError(x.w, x.req, errNotFound); return false }},
@@ -65,8 +73,11 @@ func routes() []routeEntry {
 	}
 }
 
-// bodyLimit is the largest body a POST to path may carry.
-func (s *Server) bodyLimit(path string) int { return lookup(s.routes, path).body }
+// bodyLimit is the largest body a POST to path may carry, and whether its route reads it itself.
+func (s *Server) bodyLimit(path string) (int, bool) {
+	e := lookup(s.routes, path)
+	return e.body, e.stream
+}
 
 //go:noinline
 func lookup(table []routeEntry, path string) routeEntry {
@@ -81,7 +92,7 @@ func lookup(table []routeEntry, path string) routeEntry {
 // route answers one request; true: the connection became a stream and is finished. stopWrite
 // ends the caller's write timer (a stream has its own, per write). The order of the checks:
 // the Host (DNS rebinding), the method, the Origin of a POST (CSRF), the session.
-func (s *Server) route(c net.Conn, w *bufio.Writer, req request, stopWrite func() bool) (streamed bool) {
+func (s *Server) route(c net.Conn, br *bufio.Reader, w *bufio.Writer, req request, stopWrite func() bool) (streamed bool) {
 	e := lookup(s.routes, req.path)
 	switch {
 	case !hostOK(req.host):
@@ -95,7 +106,7 @@ func (s *Server) route(c net.Conn, w *bufio.Writer, req request, stopWrite func(
 	case !e.open && !s.cfg.Auth.Check(req.token):
 		s.unauthorized(w, req)
 	default:
-		return e.serve(s, exchange{c: c, w: w, req: req, stopWrite: stopWrite})
+		return e.serve(s, exchange{c: c, br: br, w: w, req: req, stopWrite: stopWrite})
 	}
 	return false
 }

@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 
 	"nmb/internal/config/schema"
 )
@@ -49,6 +50,9 @@ const (
 	webKindEnum
 	webKindBool
 	webKindFloat
+	// webKindList: words of the row's schema, each once, parted by "," (package RTUI2: the
+	// engines of a person's test; the page shows one switch per word it offers)
+	webKindList
 )
 
 // The rows' places in the table (the bit positions of Override.File and Web).
@@ -61,6 +65,7 @@ const (
 	webSchedule
 	webInterval
 	webDailyCap
+	webMixed
 	webCount
 )
 
@@ -85,6 +90,7 @@ func webSpecs() [webCount]webSpec {
 		webSchedule:  {form: "schedule", name: "iperf.automated_enabled", kind: webKindBool},
 		webInterval:  {form: "interval", name: "speedtest.iperf3_interval_min", kind: webKindInt, lo: webMinInterval, hi: webMaxInterval},
 		webDailyCap:  {form: "daily_cap", name: "speedtest.daily_data_limit_mb", kind: webKindFloat, hi: webMaxDailyMB},
+		webMixed:     {form: "mixed_engines", name: "speedtest.mixed_engines", kind: webKindList},
 	}
 }
 
@@ -120,6 +126,8 @@ func webGet(i int, s *Settings) string {
 		return strconv.FormatBool(s.Iperf.AutomatedEnabled)
 	case webDailyCap:
 		return floatText(s.Speedtest.DailyDataLimitMB)
+	case webMixed:
+		return strings.Join(s.Speedtest.MixedEngines, ",")
 	case webPort:
 		n = s.Iperf.TargetPort
 	case webDuration:
@@ -155,6 +163,8 @@ func (r *webRow) check(text string) (string, error) {
 			err = codeRange
 		}
 		return floatText(f), err
+	case webKindList:
+		return webList(text, r.row.Allowed)
 	case webKindInt:
 		n, err := parseInt(text, r.row)
 		if err == nil && (n < r.lo || n > r.hi) {
@@ -183,6 +193,22 @@ func webHost(text string) (string, error) {
 		return "", codeAddressRefused
 	}
 	return ip.String(), nil
+}
+
+// webList: one or more words of allowed, each once, parted by "," and nothing else. Unlike the
+// file (whose unknown words are dropped), the page's value is refused whole on a word it cannot
+// take, so what the page shows is what is kept.
+func webList(text string, allowed []string) (string, error) {
+	words := strings.Split(text, ",")
+	for i, w := range words {
+		if !slices.Contains(allowed, w) {
+			return "", codeEnum
+		}
+		if slices.Contains(words[:i], w) {
+			return "", codeEnum
+		}
+	}
+	return text, nil
 }
 
 // WebTable is the table with its schema rows; NewWebTable makes it once.

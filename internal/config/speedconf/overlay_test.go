@@ -71,7 +71,7 @@ func TestBadActionsValueIsOff(t *testing.T) {
 // the schema's.
 func TestWebKeysAreSchemaRows(t *testing.T) {
 	tb := NewWebTable(routerLimits())
-	want := "server,port,duration,streams,direction,schedule,interval,daily_cap"
+	want := "server,port,duration,streams,direction,schedule,interval,daily_cap,mixed_engines"
 	if got := strings.Join(tb.Fields(), ","); got != want || len(tb.rows) != webCount {
 		t.Fatalf("fields %s", got)
 	}
@@ -349,8 +349,8 @@ func TestSettleCoversTheOverride(t *testing.T) {
 // again gives itself), holds no control character, and written to an override it reads back as
 // the same value and nothing else.
 func FuzzCheckWebValue(f *testing.F) {
-	for i, s := range []string{"192.0.2.7", "5201", "15", "4", "both", "true", "30", "250.5", "5201\n[web]", mapped("192.0.2.9"), "1e400", "é"} {
-		f.Add(uint8(i%8), s) // #nosec G115 -- a small index
+	for i, s := range []string{"192.0.2.7", "5201", "15", "4", "both", "true", "30", "250.5", "5201\n[web]", mapped("192.0.2.9"), "1e400", "é", "cloudflare,iperf3"} {
+		f.Add(uint8(i%9), s) // #nosec G115 -- a small index
 	}
 	tb := NewWebTable(routerLimits())
 	fields := tb.Fields()

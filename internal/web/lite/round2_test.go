@@ -139,14 +139,16 @@ func FuzzReadRequest(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, raw string) {
 		table := routes()
-		limit := func(path string) int { return lookup(table, path).body }
+		limit := func(path string) (int, bool) { e := lookup(table, path); return e.body, e.stream }
 		req, err := readRequest(bufio.NewReaderSize(strings.NewReader(raw), readBuffer), limit)
 		if err != nil {
 			return
 		}
-		// package RT-WEB-2, R5: a body is taken only on a POST, and never over its route's limit
-		if len(req.body) > 0 && (!req.post || len(req.body) > limit(req.path) || len(req.body) > maxSaveBody) {
-			t.Fatalf("a body of %d bytes was taken on %q (limit %d)", len(req.body), req.path, limit(req.path))
+		// package RT-WEB-2, R5: a body is taken only on a POST, and never over its route's limit;
+		// RTUI2: a streamed route's body is never read into memory
+		most, stream := limit(req.path)
+		if len(req.body) > 0 && (!req.post || stream || len(req.body) > most || len(req.body) > maxSaveBody) {
+			t.Fatalf("a body of %d bytes was taken on %q (limit %d)", len(req.body), req.path, most)
 		}
 		if !safePath(req.path) || strings.Contains(req.path, "..") || strings.Contains(req.path, "//") || len(req.query) > maxQueryParams {
 			t.Fatalf("taken: %+v", req)

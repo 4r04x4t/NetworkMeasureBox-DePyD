@@ -180,6 +180,13 @@ async function post(path, fields) {
   return answer(await fetch(path, init));
 }
 
+// upload(path, file): the firmware image as the whole body (package RTUI2), never in a form; the
+// box reads it as it comes and answers when it has all of it.
+async function upload(path, file) {
+  const init = { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream' }, body: file };
+  return answer(await fetch(path, init));
+}
+
 function notice(key) {
   const n = doc.getElementById('notice');
   show(n, Boolean(key));
@@ -270,7 +277,7 @@ function notFound(main) {
 
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice,
+    root, t, code, fmt, el, add, bind, state, show, rows, api, post, upload, notice,
     // the page's own query state (declared parameters only)
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
@@ -407,7 +414,7 @@ async function enter(url) {
 // The menu as the general build shows it (web/general/shell/ui.js, package RTUI): the same groups
 // and headings, a side column on a wide screen that can be folded away, a panel on a narrow one.
 // Only the pages this build has are listed; an empty group is not shown.
-const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'outages']], ['nav.system', ['settings']]];
+const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'outages']], ['nav.system', ['settings', 'system']]];
 const wide = () => Boolean(window.matchMedia && window.matchMedia('(min-width: 60rem)').matches);
 
 function groupMenu() {

@@ -241,6 +241,9 @@ plant_renders() {
 #                                  procd instances (their init scripts only start them; procd runs
 #                                  them beside the boot, never in its path): only the hard rules
 #                                  (RTHTTPS fetch broker, RTGAPS GeoIP loop)
+#   usr/libexec/nmb-sysop          the root helper of the web page's firmware update and factory
+#                                  reset (RTUI2): a procd service that waits on its FIFO and does
+#                                  reboot, firstboot, sysupgrade only on the owner's request: no rule
 #   usr/sbin/nmb-wg                the owner's WireGuard command (RTHTTPS), never run at boot or
 #                                  from hotplug: no rule; its apply reloads network and fw4 on the
 #                                  owner's explicit change (the boot-time link is init.d/nmb-wg)
@@ -258,7 +261,7 @@ boot_text() {
 	for f in "$d"/etc/init.d/* "$d"/etc/uci-defaults/* "$d"/etc/hotplug.d/*/* "$d"/usr/libexec/* "$d"/usr/sbin/*; do
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
-		case "$rel" in usr/sbin/nmb-wg) continue ;; esac
+		case "$rel" in usr/sbin/nmb-wg | usr/libexec/nmb-sysop) continue ;; esac
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		# nmb-geo, nmb-fetch: procd services beside or after the boot (RTGAPS, RTHTTPS); nmb-speedtest:
 		# a command root runs by hand, never at boot (RTFIX2)

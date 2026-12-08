@@ -94,6 +94,8 @@ type webActions struct {
 	nChanges int64
 	nTests   int64
 	nStops   int64 // counted for the audit's sake; not in the record
+	nSystem  int64
+	sys      *sysPart // the firmware update and factory reset (websystem.go); nil: none
 	nRefused int64
 }
 
@@ -139,6 +141,8 @@ func (a *webActions) Do(r lite.ActionRequest) (ans lite.ActionAnswer) {
 	}
 	conf := a.conf()
 	switch got := conf.Web.Actions; {
+	case r.Kind >= lite.ActionSystem: // the system actions (websystem.go) check root's switch themselves
+		a.system(&ans, &conf, r)
 	case got != speedconf.ActionsAll && (got != speedconf.ActionsTest || r.Kind < lite.ActionRun):
 		ans.Code = lite.ActActionsOff
 	case r.Kind == lite.ActionSettings:
@@ -482,19 +486,10 @@ func (a *webActions) members() []status.Member {
 	m := countMember(nil, "web_settings_changes", a.nChanges)
 	m = countMember(m, "web_tests_started", a.nTests)
 	m = countMember(m, "web_action_refused", a.nRefused)
+	m = countMember(m, "web_system_actions", a.nSystem)
 	if a.jobs[0] != 0 {
 		m = append(countMember(m, "web_job_id", a.jobs[0]), status.Member{Name: "web_job_state", Value: a.jobState})
 	}
 	a.unlock()
-	return m
-}
-
-// countMember adds a count that is not 0.
-//
-//go:noinline
-func countMember(m []status.Member, name string, n int64) []status.Member {
-	if n > 0 {
-		m = append(m, status.Member{Name: name, Value: min(n, maxFigure)})
-	}
 	return m
 }

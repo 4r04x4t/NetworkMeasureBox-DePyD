@@ -24,10 +24,12 @@ etc/init.d/nmb-fetch f
 etc/init.d/nmb-geo f
 etc/init.d/nmb-guard f
 etc/init.d/nmb-ramdata f
+etc/init.d/nmb-sysop f
 etc/init.d/nmb-wg f
 etc/nmb d
 etc/nmb/ca.pem f
 etc/nmb/fetch-hosts f
+etc/nmb/rtimg.pub f
 etc/nmb_release f
 etc/shadow f
 etc/uci-defaults d
@@ -46,6 +48,7 @@ usr/libexec/nmb-fetch f
 usr/libexec/nmb-geo f
 usr/libexec/nmb-ramdata f
 usr/libexec/nmb-ssh-guard f
+usr/libexec/nmb-sysop f
 usr/libexec/nmb-wifi-state f
 usr/sbin d
 usr/sbin/nmb-guest-probe f

@@ -58,7 +58,11 @@ func TestSettingsFormClearsBodyAndForm(t *testing.T) {
 		var out bytes.Buffer
 		w := bufio.NewWriter(&out)
 		before := len(keep.kept)
-		b.srv.settingsForm(exchange{c: formPeer{}, w: w, req: request{post: true, form: c.form, body: body, token: goodToken}}, c.save)
+		serve := b.srv.settingsReset
+		if c.save {
+			serve = b.srv.settingsSave
+		}
+		serve(exchange{c: formPeer{}, w: w, req: request{post: true, form: c.form, body: body, token: goodToken}})
 		_ = w.Flush()
 		if !strings.HasPrefix(out.String(), "HTTP/1.1 "+c.status) {
 			t.Errorf("%s: answered %q, want %s", c.name, strings.SplitN(out.String(), "\r\n", 2)[0], c.status)

@@ -48,10 +48,45 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 | :--- | :--- | :--- |
 | dashboard, speed, outages, settings | on router | |
 | account (password) | on router (`--web-password`, forced change) | |
-| engines, iperf, automation | partly (settings page) | engines: iPerf3 + LibreSpeed only |
+| engines, iperf, automation | partly (settings page) | iPerf3 + LibreSpeed settings; Cloudflare and fast.com switches (`speedtest.mixed_engines`, RTUI2) |
+| update (firmware), maint (factory reset) | on router (page System, RTUI2) | through the root helper `nmb-sysop`, signed images only (below) |
 | telegram | cannot fit | HTTPS (see bot) |
 | network, lanwan, devices, guestwifi, ports, protect, adblock, proxy, vpn, openvpn, tailscale | cannot fit / not wanted | the image's LAN design is a DHCP client; OpenWrt's own tools; RAM |
-| backup, update, maint, components, system, storage, selftest, devlog, capture, traceroute, remote, mail, appearance, shellsw | cannot fit | each needs TLS, the database, or root actions the router's sandbox does not allow |
+| backup, components, system, storage, selftest, devlog, capture, traceroute, remote, mail, appearance, shellsw | cannot fit | each needs TLS, the database, or root actions the router's sandbox does not allow |
+
+## Root actions of the web page: the nmb-sysop channel (RTUI2)
+
+`nmbd` runs as user nmb in ujail and can do no root action. The page's root actions go through one
+allow-listed channel to the root helper `/usr/libexec/nmb-sysop` (procd service, root, no jail, started
+by `/etc/init.d/nmb-sysop`, START 97). The protocol, for packages that add actions (RTUI3: Wi-Fi and the
+other basic settings):
+
+- **Folder** `/tmp/nmb-sysop` (root 0755, made new at each start): `in/` (nmb 0700), `wake` (FIFO
+  root:nmb 0620), `ans` (root 0644), the helper's own files.
+- **Request**: `nmbd` (internal/sysop `Client.Ask`) writes `in/ask.tmp` (0600, O_EXCL, no link), renames
+  it to `in/ask` and writes a line to `wake`. Lines: `id=` (16 hex), `verb=`, then the verb's fields as
+  `name=value`, in the list's order. The helper moves `in/ask` into its own folder before reading it (nmb
+  can no longer swap it), takes only a regular file of at most 512 bytes, splits each line at the first
+  `=`, and refuses (`code=refused`) a verb or field set not in its list `VERBS` / `FIELDS`. A value is
+  never evaluated; each verb's function checks its own values again.
+- **Allow list**: in two places that must agree: `verbs` in `internal/sysop/sysop.go` (field names and
+  a check of each value; nothing is written for a request outside it) and `VERBS`/`FIELDS` in
+  `nmb-sysop`. Today: `prepare:size,sig`, `flash`, `cancel`, `factory`, `status`.
+- **One request at a time**; each answers by rewriting `ans` whole (rename): `id`, `state`, `code`,
+  `size`, `sha256`, `version`, `mem_kb`, `where`. `nmbd` reads it only as uid 0's regular file of one
+  link, at most 1 KiB, every value of its plain form (`sysop.Client.Read`).
+- **The web side** (`internal/routerd/websystem.go`): needs a session, the page's own Origin (CSRF),
+  root's `[web] actions = all`, a rate limit (5 s gap, 20 an hour), the password again for every action
+  that changes something, and writes one audit line per accepted action (`web_system_<verb>`, never the
+  password, token or signature). A new action adds a lite route (`internal/web/lite/routes.go`), an
+  `Action*` kind after `ActionStop`, its form fields, a `verbs` row and a helper case.
+- **Firmware**: the image never passes through `nmbd`'s memory: the upload route
+  (`/api/system/firmware/upload`, `application/octet-stream`, at most 8,126,464 bytes) is read from the
+  connection in 4 KiB pieces and written into the FIFO `fw.pipe` (nmb 0600) that the helper's `head -c
+  SIZE` reads into the stick (`/mnt/nmb-data/.nmb-fw/fw.bin`) or RAM (`/tmp/nmb-sysop/fw.bin`); `nmbd`'s
+  `fsize` limit (16 KiB) does not apply to a FIFO. Checks: exact size, `usign -V` with
+  `/etc/nmb/rtimg.pub` (the NMB image key), `sysupgrade -T`, fwtool metadata for the version, sha256.
+  Memory: see the manual, section 8.
 
 ## Other programs of the general build
 

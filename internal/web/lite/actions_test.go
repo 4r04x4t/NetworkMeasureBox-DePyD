@@ -47,7 +47,7 @@ func (f *fakeActions) Do(r ActionRequest) ActionAnswer {
 		f.fields = append([]Field(nil), r.Fields...)
 	}
 	f.mu.Unlock()
-	return f.note([]string{"settings", "save", "reset", "run", "stop"}[r.Kind], r.Confirm)
+	return f.note([]string{"settings", "save", "reset", "run", "stop", "system", "prepare", "flash", "cancel", "factory"}[r.Kind], r.Confirm)
 }
 
 func (f *fakeActions) called() []string {
@@ -101,10 +101,11 @@ func TestEveryPostNeedsOwnOrigin(t *testing.T) {
 			t.Errorf("POST %s with its own Origin: 403", e.path)
 		}
 	}
-	if posts != 6 {
-		t.Errorf("%d POST routes, the brief names 6 (login, logout, four actions)", posts)
+	if posts != 11 {
+		t.Errorf("%d POST routes, the briefs name 11 (login, logout, four actions, five system routes of RTUI2)", posts)
 	}
-	if n := len(act.called()); n != 4 || len(fa.tries()) != 1 {
+	// the upload reaches no action here: the fake is no Uploader (404)
+	if n := len(act.called()); n != 8 || len(fa.tries()) != 1 {
 		t.Errorf("%d actions and %d logins ran; only the requests with the own Origin may", n, len(fa.tries()))
 	}
 }
@@ -137,9 +138,13 @@ func TestActionRoutesNeedSession(t *testing.T) {
 func TestBodyLimitPerRoute(t *testing.T) {
 	b, _, act := actionBed(t)
 	limits := map[string]int{"/api/login": 256, "/api/logout": 0, "/api/settings/save": 1024, "/api/settings/reset": 512,
-		"/api/speed/run": 0, "/api/speed/stop": 0}
+		"/api/speed/run": 0, "/api/speed/stop": 0, "/api/system/firmware/prepare": 1024, "/api/system/firmware/upload": MaxUpload,
+		"/api/system/firmware/flash": 512, "/api/system/firmware/cancel": 0, "/api/system/factory-reset": 512}
 	for _, e := range routes() {
 		if e.method != methodPost {
+			continue
+		}
+		if e.stream { // TestUploadRoute sends the bodies of the streamed route
 			continue
 		}
 		if want, ok := limits[e.path]; !ok || want != e.body {

@@ -43,6 +43,15 @@ const (
 	ActionReset
 	ActionRun
 	ActionStop
+	// The system actions (package RTUI2), all after ActionStop: the daemon must check them
+	// before the speed actions' switch. ActionSystem is the answer of GET /api/system (the
+	// helper's state); prepare (fields size, sig), flash and the factory reset (field word) have
+	// the password check, cancel has none (it only undoes).
+	ActionSystem
+	ActionFwPrepare
+	ActionFwFlash
+	ActionFwCancel
+	ActionFactory
 )
 
 // ActionRequest is one action as the daemon gets it. Session is a number that stands for the
@@ -97,6 +106,7 @@ const (
 	ActNotConfigured = "not_configured" // no test server is set
 	ActUnavailable   = "unavailable"    // no runner, or it is stopped
 	ActQueueFull     = "queue_full"     // the runner's queue is full (answered 409 busy)
+	ActWrongState    = "wrong_state"    // the system helper is not in the state the action needs (RTUI2)
 )
 
 const (
@@ -121,6 +131,7 @@ var actionErrs = [...]apiError{
 	{409, "Conflict", ActAlreadyAsked, "error.already_asked"},
 	{409, "Conflict", ActNotConfigured, "error.not_configured"},
 	{400, "Bad Request", ActBadForm, "error.bad_request"},
+	{409, "Conflict", ActWrongState, "error.wrong_state"},
 	{409, "Conflict", ActBusy, "error.busy"}, // the last one: ActQueueFull's
 }
 
@@ -224,18 +235,34 @@ func plainAction(which int) func(s *Server, x exchange) bool {
 
 // settingsSave and settingsReset read the form, keep the password to themselves and hand the
 // daemon the fields and the password check.
-func (s *Server) settingsSave(x exchange) bool  { return s.settingsForm(x, true) }
-func (s *Server) settingsReset(x exchange) bool { return s.settingsForm(x, false) }
+func (s *Server) settingsSave(x exchange) bool {
+	if a := s.actions(&x); a != nil {
+		return s.form(x, a, ActionSave, a.Fields())
+	}
+	return false
+}
 
-func (s *Server) settingsForm(x exchange, save bool) bool {
-	a := s.actions(&x)
-	if a == nil {
+func (s *Server) settingsReset(x exchange) bool {
+	if a := s.actions(&x); a != nil {
+		return s.form(x, a, ActionReset, nil)
+	}
+	return false
+}
+
+// passwordForm serves an action whose form has the password and the fixed fields (RTUI2).
+func passwordForm(kind int, fields []string) func(s *Server, x exchange) bool {
+	return func(s *Server, x exchange) bool {
+		if a := s.actions(&x); a != nil {
+			return s.form(x, a, kind, fields)
+		}
 		return false
 	}
-	names := []string{passwordField}
-	if save {
-		names = append(names, a.Fields()...)
-	}
+}
+
+// form reads a form of the password and fields, and hands the daemon the fields and the
+// password check.
+func (s *Server) form(x exchange, a Actions, kind int, extra []string) bool {
+	names := append([]string{passwordField}, extra...)
 	form, ok := parseForm(x.req.body, names)
 	clear(x.req.body)
 	defer clearForm(form)
@@ -253,10 +280,7 @@ func (s *Server) settingsForm(x exchange, save bool) bool {
 		refuse(x.w, &x.req, &errBadReq, false, 0)
 		return false
 	}
-	r := ActionRequest{Kind: ActionReset, Session: sessionKey(x.req.token), Fields: fields}
-	if save {
-		r.Kind = ActionSave
-	}
+	r := ActionRequest{Kind: kind, Session: sessionKey(x.req.token), Fields: fields}
 	r.Confirm = func() LoginAnswer { return s.cfg.Auth.Confirm(peer.Addr(), x.req.token, pw) }
 	ans := a.Do(r)
 	writeAction(x.w, &x.req, &ans)

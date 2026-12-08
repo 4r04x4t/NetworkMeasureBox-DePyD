@@ -1,5 +1,7 @@
-// The settings page (package RT-WEB-2): the eight speed test settings the box lets this page
-// change. Each field shows where its value comes from (the file on the box, this page, or the
+// The settings page (package RT-WEB-2): the speed test settings the box lets this page change;
+// RTUI2 adds one switch each for the Cloudflare and fast.com engines of a person's test (the key
+// speedtest.mixed_engines: the other engines of the list stay as they are; fast.com only when
+// switched on). Each field shows where its value comes from (the file on the box, this page, or the
 // default) and its range. A change needs the password again and is sent as a form body; the
 // box checks every value and refuses, never corrects. Only changed fields are sent.
 
@@ -12,7 +14,9 @@ function words() {
     label: {
       server: c.t('settings.server'), port: c.t('settings.port'), duration: c.t('settings.duration'), streams: c.t('settings.streams'),
       direction: c.t('settings.direction'), schedule: c.t('settings.schedule'), interval: c.t('settings.interval'), daily_cap: c.t('settings.daily_cap'),
+      mixed_engines: c.t('settings.mixed_engines'),
     },
+    engine: { cloudflare: c.t('settings.engine_cloudflare'), fastcom: c.t('settings.engine_fastcom') },
     option: {
       both: c.t('settings.opt_both'), download: c.t('settings.opt_download'), upload: c.t('settings.opt_upload'),
       true: c.t('settings.opt_true'), false: c.t('settings.opt_false'),
@@ -60,6 +64,55 @@ function control(v) {
   return sel;
 }
 
+// switches(v): the engine switches of mixed_engines; get() is the list with the switched words
+// set or taken out and every other word kept in its place.
+function switches() {
+  const box = c.el('span');
+  const on = new Map();
+  for (const w of SWITCHED) {
+    const cb = c.el('input');
+    cb.type = 'checkbox';
+    on.set(w, cb);
+    c.add(box, c.add(c.el('label', '', n.w.engine[w]), cb));
+  }
+  let words = [];
+  return {
+    node: box,
+    set(text) {
+      words = String(text).split(',').filter(Boolean);
+      for (const [w, cb] of on) cb.checked = words.includes(w);
+    },
+    get() {
+      const out = words.filter((w) => !on.has(w) || on.get(w).checked);
+      for (const [w, cb] of on) if (cb.checked && !out.includes(w)) out.push(w);
+      return out.join(',');
+    },
+    disable(off) {
+      for (const cb of on.values()) cb.disabled = off;
+    },
+  };
+}
+
+const SWITCHED = ['cloudflare', 'fastcom'];
+
+// plain(v): a field of one input or select.
+function plain(v) {
+  const input = control(v);
+  input.name = v.field;
+  return {
+    node: input,
+    set(text) {
+      input.value = String(text);
+    },
+    get() {
+      return input.value;
+    },
+    disable(off) {
+      input.disabled = off;
+    },
+  };
+}
+
 function hint(v) {
   const parts = [n.w.source[v.source] || ''];
   if (typeof v.max === 'number') parts.push(c.t('settings.range', { min: typeof v.min === 'number' ? v.min : 0, max: v.max }));
@@ -75,15 +128,16 @@ function fill(body) {
     if (typeof v.field !== 'string' || typeof n.w.label[v.field] !== 'string') continue;
     let row = n.inputs.get(v.field);
     if (!row) {
-      row = { input: control(v), hint: c.el('span', 'hint') };
-      row.input.name = v.field;
+      row = v.field === 'mixed_engines' ? switches() : plain(v);
+      row.hint = c.el('span', 'hint');
       n.inputs.set(v.field, row);
-      c.add(n.rows, c.add(c.el('label', '', n.w.label[v.field]), row.input, row.hint));
+      c.add(n.rows, c.add(c.el('label', '', n.w.label[v.field]), row.node, row.hint));
     }
-    row.input.value = String(v.value);
-    row.input.disabled = v.locked === true;
+    row.set(v.value);
+    row.locked = v.locked === true;
+    row.disable(row.locked);
     c.bind(row.hint, hint(v));
-    loaded.set(v.field, String(v.value));
+    loaded.set(v.field, row.get());
   }
   c.bind(n.state, n.w.state[body.web_settings] || '');
   c.show(n.form, true);
@@ -92,7 +146,7 @@ function fill(body) {
 function changed() {
   const out = {};
   for (const [name, row] of n.inputs) {
-    if (!row.input.disabled && row.input.value !== loaded.get(name)) out[name] = row.input.value;
+    if (!row.locked && row.get() !== loaded.get(name)) out[name] = row.get();
   }
   return out;
 }

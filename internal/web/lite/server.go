@@ -282,7 +282,7 @@ func (s *Server) handle(c net.Conn) {
 			req.close = true
 		}
 		stop = s.cfg.Clock.AfterFunc(writeTimeout, func() { _ = c.Close() })
-		streaming := s.route(c, w, req, stop)
+		streaming := s.route(c, br, w, req, stop)
 		err = w.Flush()
 		stop()
 		if streaming || err != nil || req.close {

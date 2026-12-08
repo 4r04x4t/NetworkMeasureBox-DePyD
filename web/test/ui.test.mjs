@@ -71,7 +71,7 @@ class Element {
 // boot starts the shell at an address and returns what the test looks at.
 async function boot(address, session = true) {
   const env = { made: [], pushed: [], fetched: [], posted: [], sources: [], listeners: {}, winListeners: {}, session };
-  const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button') };
+  const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'), navtoggle: new Element('button'), menu: Object.assign(new Element('nav'), { querySelectorAll: () => menu }) };
   byId.logout.hidden = true;
   byId.notice.hidden = true;
   const menu = tables.pages.map((p) => { const a = new Element('a'); a.setAttribute('href', p.path); return a; });
@@ -88,7 +88,7 @@ async function boot(address, session = true) {
   const moveTo = (to) => { const n = new URL(to, url.href); url.pathname = n.pathname; url.search = n.search; };
   globalThis.history = { pushState(_s, _t, to) { env.pushed.push(to); moveTo(to); }, replaceState(_s, _t, to) { env.replaced = to; moveTo(to); } };
   globalThis.document = {
-    documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, title: '', hidden: false,
+    documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, body: { dataset: {} }, title: '', hidden: false,
     createElement(tag) { const e = new Element(tag); env.made.push(e); return e; },
     getElementById: (id) => byId[id],
     querySelectorAll: () => menu,
@@ -421,4 +421,48 @@ test('settings: a save posts only the changed fields and the password in a form 
   button(env, texts['settings.reset']).on.click();
   for (let i = 0; i < 6; i++) await env.settle();
   assert.equal(document.title, 'Log in – NetworkMeasureBox');
+});
+
+test('settings (RTUI2): the Cloudflare and fast.com switches change mixed_engines and keep the other engines', async () => {
+  const env = await boot('/settings');
+  const body = (v) => ({ actions: 'all', web_settings: 'none', values: [{ field: 'mixed_engines', value: v, source: 'file', options: ['cloudflare', 'fastcom', 'iperf3'] }] });
+  env.api = (u) => (u === '/api/settings' ? body('iperf3,cloudflare') : null);
+  env.click(env.menu[0]);
+  for (let i = 0; i < 4; i++) await env.settle();
+  env.click(env.menu[tables.pages.findIndex((p) => p.id === 'settings')]);
+  for (let i = 0; i < 6; i++) await env.settle();
+  const boxes = env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.type === 'checkbox');
+  assert.equal(boxes.length, 2);
+  assert.deepEqual(boxes.map((b) => b.checked), [true, false], 'cloudflare on, fast.com off as the box says');
+  boxes[0].checked = false;
+  boxes[1].checked = true;
+  env.byId.main.all().find((e) => e.name === 'password').value = 'pw';
+  env.login = () => ({ status: 200, body: body('iperf3,fastcom') });
+  field(env, 'FORM').on.submit({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.posted, [{ u: '/api/settings/save', body: 'mixed_engines=iperf3%2Cfastcom&password=pw' }]);
+});
+
+test('system (RTUI2): the helper state is shown; flash only when verified; the factory reset sends word and password', async () => {
+  const env = await boot('/system');
+  const state = { state: 'verified', code: 'ok', sha256: 'ab'.repeat(32), version: 'OpenWrt 22.03.7', mine: true, word: 'RESET' };
+  env.api = (u) => (u === '/api/system' ? state : null);
+  env.click(env.menu[0]);
+  for (let i = 0; i < 4; i++) await env.settle();
+  env.click(env.menu[tables.pages.findIndex((p) => p.id === 'system')]);
+  for (let i = 0; i < 6; i++) await env.settle();
+  const shown = mainText(env).join(' | ');
+  assert.ok(shown.includes(texts['code.system.verified']) && shown.includes('SHA-256 ' + 'ab'.repeat(32)), shown);
+  const pw = env.byId.main.all().filter((e) => e.name === 'password');
+  pw[1].value = 'pw2';
+  env.login = () => ({ status: 202, body: { state: 'asked', mine: true } });
+  button(env, texts['system.fw_flash']).on.click();
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.posted[env.posted.length - 1], { u: '/api/system/firmware/flash', body: 'password=pw2' });
+  env.byId.main.all().find((e) => e.name === 'word').value = 'RESET';
+  pw[2].value = 'pw3';
+  button(env, texts['system.reset_do']).on.click();
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.posted[env.posted.length - 1], { u: '/api/system/factory-reset', body: 'word=RESET&password=pw3' });
+  assert.ok(!env.fetched.some((u) => u.includes('pw')), 'a password is in no address');
 });
