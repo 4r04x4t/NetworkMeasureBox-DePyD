@@ -50,6 +50,9 @@ func cssRules() []rule {
 }
 
 var (
+	// svgNS is the one URL a script may name: the SVG namespace of createElementNS, which nothing
+	// fetches. Text keys ('history.day') are taken out before the rules too: a key is no code.
+	svgNS      = regexp.MustCompile(`'http://www\.w3\.org/2000/svg'`)
 	jsComment  = regexp.MustCompile(`(?m)^\s*//.*$|/\*[\s\S]*?\*/`)
 	cssComment = regexp.MustCompile(`/\*[\s\S]*?\*/`)
 	cssRoot    = regexp.MustCompile(`(?s):root\s*\{.*?\}`)
@@ -59,6 +62,12 @@ var (
 	scriptTag  = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
 	textParam  = regexp.MustCompile(`\{[a-z_]+\}`)
 )
+
+// jsCode: the script as the rules read it: comments, the SVG namespace and text keys taken out.
+func jsCode(text string) string {
+	code := jsComment.ReplaceAllString(text, "")
+	return textKey.ReplaceAllString(svgNS.ReplaceAllString(code, "''"), "'k'")
+}
 
 // Check returns every finding of the sources.
 func Check(s Source) []string {
@@ -73,7 +82,7 @@ func Check(s Source) []string {
 			if strings.ContainsAny(text, "`") || strings.Contains(text, "/*") {
 				out = append(out, name+": js_trim_unsafe: a template literal or a block comment (trimJS would change it)")
 			}
-			out = append(out, scan(name, jsComment.ReplaceAllString(text, ""), jsRules(), strings.HasPrefix(name, "pages/"))...)
+			out = append(out, scan(name, jsCode(text), jsRules(), strings.HasPrefix(name, "pages/"))...)
 		case strings.HasSuffix(name, ".css"):
 			css := cssComment.ReplaceAllString(text, "")
 			if strings.Join(strings.Fields(string(trimCSS(text))), "") != strings.Join(strings.Fields(css), "") {

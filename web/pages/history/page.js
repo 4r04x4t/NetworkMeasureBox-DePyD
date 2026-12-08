@@ -69,8 +69,8 @@ function range() {
   return [to - (span === 'day' ? DAY : 7 * DAY), to];
 }
 
-function put(box, node, empty) {
-  box.replaceChildren(node || c.el('p', 'muted', c.t(empty)));
+function put(box, node) {
+  box.replaceChildren(node || c.el('p', 'muted', c.t('history.none')));
 }
 
 async function loadPing(mine, from, to) {
@@ -81,7 +81,7 @@ async function loadPing(mine, from, to) {
     if (c !== mine) return;
     if (Array.isArray(page.points)) pts.push(...page.points);
   }
-  if (!pts.length) return put(n.ping, null, 'history.none');
+  if (!pts.length) return put(n.ping, null);
   const rtt = pts.filter((p) => p[3] >= 0).map((p) => [p[0], p[3] / 1000]);
   const loss = pts.map((p) => [p[0], p[1] > 0 ? (100 * p[2]) / p[1] : 0]);
   const bw = (x, t) => x(t + step * 60) - x(t);
@@ -103,7 +103,7 @@ async function loadSpeed(mine, from, to) {
     before = '&before=' + list[list.length - 1].id;
   }
   rows = rows.filter((r) => r.status === 'ok' && r.ts / 1000 >= from).reverse();
-  if (!rows.length) return put(n.speed, null, 'history.none');
+  if (!rows.length) return put(n.speed, null);
   const max = Math.max(...rows.flatMap((r) => [r.down_bps || 0, r.up_bps || 0])) / 1e6;
   const series = [];
   const legend = c.el('p', 'muted');
@@ -124,7 +124,7 @@ async function loadOutages(mine, from, to) {
   if (c !== mine) return;
   const now = Date.now();
   const rows = (Array.isArray(page.rows) ? page.rows : []).filter((r) => (r.end_ts || now) / 1000 >= from);
-  if (!rows.length) return put(n.outages, null, 'history.none');
+  if (!rows.length) return put(n.outages, null);
   const ends = new Map(rows.map((r) => [Math.max(from, r.start_ts / 1000), (r.end_ts || now) / 1000]));
   const pts = [...ends.keys()].map((t) => [t, 1]);
   put(n.outages, chart([{ cls: 'down', points: pts, bars: (x, t) => x(Math.min(to, ends.get(t))) - x(t) }], from, to));
