@@ -237,10 +237,12 @@ do_set() {
 
 do_password() {
 	if [ -t 0 ]; then
-		# busybox ash read -s: the image has no stty
+		# busybox ash read -s hides the input: the image has no stty (checked under qemu-mips)
 		printf 'New web password: '
+		# shellcheck disable=SC3045
 		read -rs pw
 		printf '\nAgain: '
+		# shellcheck disable=SC3045
 		read -rs pw2
 		echo
 		[ "$pw" = "$pw2" ] || die 'the two passwords differ'
