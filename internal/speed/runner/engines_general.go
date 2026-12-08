@@ -430,7 +430,12 @@ func (r *Runner) SubmitIperfServer(o budget.Origin, hostport string) (int64, boo
 }
 
 // extraFor: the general build runs its other engines through executeSet.
-func (r *Runner) extraFor(*job) bool { return false }
+func (r *Runner) extraFor(*job, speedconf.Settings) bool { return false }
+
+// personServers: a person's job on the general build is not narrowed here.
+func (r *Runner) personServers(_ *job, _ speedconf.Settings, servers []server) []server {
+	return servers
+}
 
 // runExtra: nothing after the iPerf3 servers on the general build.
 func (r *Runner) runExtra(*job, speedconf.Settings) {}

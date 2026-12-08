@@ -1,7 +1,7 @@
 #!/bin/sh
 # NMB GeoIP country and Wi-Fi regulatory domain on the router (package RTGAPS; GAPS-6 item 3,
 # Python nmb/netd/geoip.py). The router build of nmbd has no HTTP or TLS, so the lookup is
-# OpenWrt's own uclient-fetch with libustream-wolfssl and ca-bundle (all in image-packages.lock),
+# OpenWrt's own uclient-fetch with libustream-mbedtls and the roots of /etc/nmb/ca.pem (RTFIX3),
 # run as user nmb, never as root: root only ever sees its answer after the check below.
 #   loop    (root, procd) a lookup a minute after start, again every RETRY seconds until one
 #           answers, then every TTL seconds
@@ -36,7 +36,7 @@ cc() {
 # lookup: the country of the public address, asked as user nmb (start-stop-daemon in the
 # foreground; the pid file is never written), certificate checked by uclient-fetch
 lookup() {
-	a=$(start-stop-daemon -S -q -p "$RUNPID" -c nmb:nmb -x /bin/uclient-fetch -- -q -T 15 -O - "$URL" \
+	a=$(start-stop-daemon -S -q -p "$RUNPID" -c nmb:nmb -x /bin/uclient-fetch -- -q -T 15 --ca-certificate=/etc/nmb/ca.pem -O - "$URL" \
 		</dev/null 2>/dev/null | head -c 8 | tr -d '\r\n')
 	cc "$a"
 }
