@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com lehnte den Test ab",
   "code.reason.fastcom_token_missing": "fast.com schickte kein Zugangstoken",
   "code.reason.fastcom_unauthorized": "fast.com lehnte das Zugangstoken ab",
+  "code.reason.device_stalled": "die Box kam mit der Leitung nicht mit, daher wird das Ergebnis nicht behalten",
   "code.reason.impossible_result": "das Ergebnis war unmöglich und wird nicht behalten",
   "code.reason.link_missing": "die Netzverbindung für den Test fehlt",
   "code.reason.metered_undecided": "es ist nicht entschieden, ob diese Verbindung volumenbegrenzt ist",

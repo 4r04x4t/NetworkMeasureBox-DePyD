@@ -261,7 +261,7 @@ stage_files() {
 		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata" "$f/usr/libexec/nmb-geo" "$f/etc/init.d/nmb-geo" \
 		"$f/usr/libexec/nmb-rcfg" "$f/etc/init.d/nmb-rcfg"
 	chmod 0644 -- "$f/etc/nmb/ca.pem"
-	chmod 0755 -- "$f/usr/sbin/nmb-wifi" "$f/usr/sbin/nmb-guest-probe" "$f/usr/sbin/nmb-speedtest"
+	chmod 0755 -- "$f/usr/sbin/nmb-wifi" "$f/usr/sbin/nmb-guest-probe" "$f/usr/sbin/nmb-speedtest" "$f/usr/sbin/nmb"
 	chmod 0644 -- "$f/etc/hotplug.d/net/50-nmb-mob" "$f/usr/libexec/nmb-wifi-state" "$f/usr/libexec/nmb-rcfg-areas"
 	mkdir -m 0755 -- "$f/mnt" "$f/mnt/nmb-data"
 	local commit=${version##*.g}

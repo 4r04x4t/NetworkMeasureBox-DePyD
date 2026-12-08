@@ -142,6 +142,9 @@ func (dm *daemon) startWeb(d WebDeps) {
 	if ow := dm.outage; ow != nil {
 		src.Outages = func() lite.OutageList { return webOutages(ow.page(0, MaxOutageRows)) }
 	}
+	if p := dm.probe; p != nil && p.Data.Path != "" {
+		src.History = (&historyGate{clk: dm.clock, data: p.Data}).Page
+	}
 	if store := dm.speed.store; store != nil {
 		gate := &resultsGate{clk: dm.clock, read: func(before int64, limit int) (lite.ResultPage, error) { return webResults(store, before, limit) }}
 		src.Results = gate.Page
@@ -400,7 +403,7 @@ func webResults(store *speedstore.Store, before int64, limit int) (lite.ResultPa
 
 // webRow keeps what the page shows of a row: no address of the box, its network or the server.
 func webRow(r speedstore.Row) lite.ResultRow {
-	row := lite.ResultRow{ID: r.ID, TS: r.TS, Trigger: r.Trigger, Status: r.Status, DownBps: r.DownBps, UpBps: r.UpBps, PingUs: r.PingUs}
+	row := lite.ResultRow{ID: r.ID, TS: r.TS, Trigger: r.Trigger, Status: r.Status, DownBps: r.DownBps, UpBps: r.UpBps, PingUs: r.PingUs, Engine: r.Engine}
 	if r.ReasonCode != nil {
 		row.Reason = *r.ReasonCode
 	}

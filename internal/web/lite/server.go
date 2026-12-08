@@ -82,6 +82,7 @@ type ResultRow struct {
 	UpBps   *int64 `json:"up_bps,omitempty"`
 	PingUs  *int64 `json:"ping_us,omitempty"`
 	Server  string `json:"server,omitempty"`
+	Engine  string `json:"engine,omitempty"`
 }
 
 // ResultPage is the answer of /api/speed/results: newest first.
@@ -102,6 +103,9 @@ type Source struct {
 	Outages func() OutageList
 	// Results is one page of speed test rows with an id below before (0: the newest); nil: none.
 	Results func(before int64, limit int) (ResultPage, error)
+	// History is the ping history of hours UTC hours from from in buckets of step minutes
+	// (history.go); nil: none.
+	History func(from int64, hours, step int) (HistoryPage, error)
 }
 
 // ErrBusy is what a Results source returns when it will not read now (its read rate is used

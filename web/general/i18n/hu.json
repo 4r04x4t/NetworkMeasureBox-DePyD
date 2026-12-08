@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "a fast.com elutasította a mérést",
   "code.reason.fastcom_token_missing": "a fast.com nem küldött hozzáférési tokent",
   "code.reason.fastcom_unauthorized": "a fast.com elutasította a hozzáférési tokent",
+  "code.reason.device_stalled": "a doboz nem tudta követni a vonalat, ezért az eredmény nincs megtartva",
   "code.reason.impossible_result": "az eredmény lehetetlen volt, ezért nincs megtartva",
   "code.reason.link_missing": "hiányzik a méréshez szükséges hálózati kapcsolat",
   "code.reason.metered_undecided": "nincs eldöntve, hogy ez a kapcsolat forgalomkorlátos-e",

@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com a refuzat testul",
   "code.reason.fastcom_token_missing": "fast.com nu a trimis niciun token de acces",
   "code.reason.fastcom_unauthorized": "fast.com a refuzat tokenul de acces",
+  "code.reason.device_stalled": "dispozitivul nu a ținut pasul cu linia, așa că rezultatul nu este păstrat",
   "code.reason.impossible_result": "rezultatul era imposibil și nu este păstrat",
   "code.reason.link_missing": "lipsește legătura de rețea pentru test",
   "code.reason.metered_undecided": "nu este decis dacă această conexiune este contorizată",

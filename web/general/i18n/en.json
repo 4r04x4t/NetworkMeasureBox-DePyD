@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com refused the test",
   "code.reason.fastcom_token_missing": "fast.com sent no access token",
   "code.reason.fastcom_unauthorized": "fast.com refused the access token",
+  "code.reason.device_stalled": "the box could not keep up with the line, so the result is not kept",
   "code.reason.impossible_result": "the result was impossible and is not kept",
   "code.reason.link_missing": "the network link for the test is missing",
   "code.reason.metered_undecided": "it is not decided whether this connection is metered",

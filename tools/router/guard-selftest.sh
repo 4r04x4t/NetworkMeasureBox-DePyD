@@ -264,8 +264,8 @@ boot_text() {
 		case "$rel" in usr/sbin/nmb-wg | usr/libexec/nmb-rcfg | usr/libexec/nmb-rcfg-areas) continue ;; esac
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		# nmb-geo: a procd service beside or after the boot (RTGAPS); nmb-speedtest:
-		# a command root runs by hand, never at boot (RTFIX2)
-		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe | usr/sbin/nmb-speedtest | usr/libexec/nmb-geo) continue ;; esac
+		# and nmb: commands root runs by hand, never at boot (RTFIX2, RTDONE)
+		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe | usr/sbin/nmb-speedtest | usr/sbin/nmb | usr/libexec/nmb-geo) continue ;; esac
 		grep -nHE -- "$boot" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		grep -nHE -- "$varcmd" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		case "$rel" in usr/libexec/nmb-data-worker | etc/hotplug.d/block/50-nmb-data) continue ;; esac

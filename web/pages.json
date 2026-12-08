@@ -2,6 +2,7 @@
   "pages": [
     {"id": "dashboard", "path": "/", "title_key": "page.dashboard.title", "label_key": "page.dashboard.label", "topics": ["line", "targets", "outage", "speed", "sys", "mem"]},
     {"id": "speed", "path": "/speed", "title_key": "page.speed.title", "label_key": "page.speed.label", "topics": ["line", "speed"], "params": ["before"]},
+    {"id": "history", "path": "/history", "title_key": "page.history.title", "label_key": "page.history.label", "topics": ["line"], "text_prefixes": ["history."]},
     {"id": "outages", "path": "/outages", "title_key": "page.outages.title", "label_key": "page.outages.label", "topics": ["line", "outage"]},
     {"id": "settings", "path": "/settings", "title_key": "page.settings.title", "label_key": "page.settings.label", "topics": ["line"]},
     {"id": "router", "path": "/router", "title_key": "page.router.title", "label_key": "page.router.label", "topics": ["line"], "text_prefixes": ["router."]}

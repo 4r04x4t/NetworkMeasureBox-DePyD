@@ -116,6 +116,7 @@
   "code.reason.fastcom_refused": "fast.com a refusé le test",
   "code.reason.fastcom_token_missing": "fast.com n'a envoyé aucun jeton d'accès",
   "code.reason.fastcom_unauthorized": "fast.com a refusé le jeton d'accès",
+  "code.reason.device_stalled": "le boîtier n’a pas suivi la ligne, le résultat n’est donc pas conservé",
   "code.reason.impossible_result": "le résultat était impossible et n’est pas conservé",
   "code.reason.link_missing": "la liaison réseau pour le test est absente",
   "code.reason.metered_undecided": "il n’est pas décidé si cette connexion est limitée",
