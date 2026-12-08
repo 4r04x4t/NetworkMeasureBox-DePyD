@@ -20,8 +20,8 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 | iPerf3 speed test (manual + schedule) | on router | plain TCP |
 | LibreSpeed | on router (since RTPARITY) | plain HTTP only: 8 bundled HTTP servers + owner's own; person-started tests only; own UDP DNS stub (Go's resolver would cost about 150 KB) |
 | Server name and location (SRVLOC) | on router | stored with each row |
-| Cloudflare speed test | through the broker, download only (RTHTTPS-2) | internal/speed/brokered: nmb-fetch count mode (bytes counted and dropped in the broker, never in RAM or nmbd), a 1 MiB probe then a fetch sized to about 8 s (at most 50 MiB, within the data budget); time from /proc/uptime in centiseconds incl. the TLS handshake, so raw_json says `"precision":"lower precision (router)"`, engine_version `router-broker-1`; server_name Cloudflare, server_location the colo of /cdn-cgi/trace. Runs for a person's job when `cloudflare` is in speedtest.mixed_engines (default yes), under the memory guard. No upload (its body would sit in tmpfs) |
-| fast.com | through the broker, download only (RTHTTPS-2) | as Cloudflare; page flow fast.com → app script → public token → api.fast.com (urlCount=1) → one target `/speedtest/range/0-N`; server_location city, country of the target; the API's client address is not kept. Runs when `fastcom` is in speedtest.mixed_engines (default no). The app script (about 130 KB) passes through nmbd's memory once per run |
+| Cloudflare speed test | removed | removed on the router: results not sufficient (owner decision 2026-12-08, RTFIX3): measured on the real router by hand, Cloudflare 8.0–8.8 Mbit/s over TLS (uclient-fetch, 25 MB, 22.7–24.9 s), plain HTTP 4.4–16.3 Mbit/s, CPU-bound on the 400 MHz 24Kc while the line does about 930 Mbit/s on the Pi; the HTTPS broker nmb-fetch went with it. `cloudflare`/`fastcom` in speedtest.mixed_engines are ignored on the router (log line `speed_engines_ignored` at start). The PC/Pi build keeps both engines |
+| fast.com | removed | as Cloudflare |
 | RTR (netztest.at) | cannot fit | HTTPS and a WebSocket-like protocol over TLS |
 | Ookla | cannot fit | Ookla publishes no MIPS program |
 | OONI | cannot fit | HTTPS, Tor/large probe lists; RAM |
@@ -86,14 +86,10 @@ twice. No way below starts a Go process:
 - **Shell, as root:** `nmb-speedtest` (or `nmb-speedtest stop`). The busybox script writes the request
   file `/tmp/nmb/nmbd/speed.ask` (`id=…`, `verb=run|stop`); nmbd reads it at its next tick (5 s), only
   as a regular root-owned file of one link, at most 64 bytes, removes it, and does what `speed.run` /
-  `speed.stop` do (a person's job: the engines of `speedtest.mixed_engines` among iPerf3,
-  LibreSpeed, Cloudflare and fast.com, RTFIX3; the same queue, caps and refusals). The answer `speed.ans` (nmbd's
+  `speed.stop` do (a person's job: the engines of `speedtest.mixed_engines` among iPerf3 and
+  LibreSpeed, RTFIX3; the same queue, caps and refusals). The answer `speed.ans` (nmbd's
   own 0640 file, at most 8 KiB) holds the job as `speed.job` shows it and is rewritten until the job is
   done; the script prints it as one JSON line and exits 0 when the job's outcome is ok.
-
-The HTTPS broker's spool is `/tmp/nmb-fetch` (root makes it, nmb owns it), not below `/tmp/nmb`: nmbd's
-init script mounts its own 64 KiB, 32-inode tmpfs on `/tmp/nmb` after the broker's script, which hid
-the spool (RTFIX2, fault 4), and a broker answer of up to 1 MiB would not fit that mount.
 
 ## A person's job runs only the engines of mixed_engines (RTFIX3, 2026-12-08)
 
@@ -105,22 +101,24 @@ and then Cloudflare (1 MiB probe, then timeout, 144 s); nmbd 67 % CPU, 100 % sys
 - The router runner ran the iPerf3 servers and LibreSpeed for every person's job and only checked
   `mixed_engines` for the brokered engines. The key means "the engines of a person-started run"
   (spec/config/keys.json, owner decision 26): now a person's job on the router runs exactly the
-  engines it names, in the order iPerf3, LibreSpeed, Cloudflare, fast.com, one at a time; a list
-  with none of them is refused as not configured. The schedule stays iPerf3 only.
+  engines it names, in the order iPerf3, LibreSpeed, one at a time; a list with neither is
+  refused as not configured. Cloudflare and fast.com are no longer on the router (below). The schedule stays iPerf3 only.
 - The memory guard cut only a plan's explicit stream count; LibreSpeed's plan has 0 (its default,
   6 download streams, 6 × 64 KiB read buffers and 6 sockets' kernel buffers), so it ran with 6.
   The guard now scales a plan of 0 too: at the idle 5.8 MB one stream.
 - LibreSpeed's per-stream buffer and upload block are 16 KiB on the router (64 KiB general).
 - Before each engine after iPerf3 nmbd settles: `debug.FreeOSMemory`, then up to 20 s (1 s steps)
   until `MemAvailable` is at the guard's start level (5 MiB); the engine's guard then decides.
-- The broker's status file is looked at once a second (was 200 ms); a fetch's time is the
-  broker's own `/proc/uptime` figure, so the rate does not change.
 
 Cloudflare by hand on the router (2026-12-08, nmbd running): `uclient-fetch` of 25 MB three times
-took 22.7–24.9 s, 8.0–8.8 Mbit/s (TLS 1.2, colo BUD), `MemAvailable` steady at 5.3–5.4 MB. So TLS in
-the broker is CPU-bound at about 8 Mbit/s on the 24Kc and light on memory; the thrash of fault 6 was
-nmbd's. The brokered sizing holds: the 1 MiB probe (about 1–2 s with the handshake) sizes the second
-fetch to about 8 s (about 8 MB at this rate), well inside the broker's 60 s cap and the 3 min bound.
+took 22.7–24.9 s, 8.0–8.8 Mbit/s (TLS 1.2, colo BUD), `MemAvailable` steady at 5.3–5.4 MB; plain
+HTTP 4.4–16.3 Mbit/s. TLS is CPU-bound at about 8 Mbit/s on the 24Kc, so the result says nothing of
+a line that does about 930 Mbit/s on the Pi. **Owner decision 2026-12-08: Cloudflare and fast.com
+are removed from the router build** (internal/speed/brokered, the broker nmb-fetch with its init
+script, jail, spool and selftest, internal/fetchspool, internal/collector/brokerpost). `uclient-fetch`
+and `libustream-mbedtls` stay for nmb-geo (ipinfo.io); `/etc/nmb/ca.pem` now holds only ISRG Root X1
+(1,939 B) and nmb-geo passes it with `--ca-certificate` (before, nmb-geo had no CA store at all:
+`ca-bundle` is not in the image). The general build keeps both engines unchanged.
 
 The person's iPerf3 run and the scheduled one use the same plan (`planOf(conf.Iperf)`: the [iperf]
 section's duration, parallel, direction); there is no separate person plan. Its timeout on
@@ -168,39 +166,26 @@ instead of `ca-bundle` would give back about 110 KB. RAM: TLS costs nothing whil
 the WireGuard modules (about 120 kB of `.ko`) are loaded at boot, so idle MemAvailable would go from
 about 5,990 kB to about 5,870 kB, above the 5 MiB (5,120 kB) floor. Not measured on the device.
 
-**The fetch broker (built, owner decision 2026-12-06).** nmbd keeps its execve block and its proof.
-`/usr/libexec/nmb-fetch` (busybox ash, started by `/etc/init.d/nmb-fetch` through ujail as user
-`nmb`, no capability, no_new_privs) is the only program that runs `uclient-fetch`. nmbd
-(`internal/fetchspool`) writes a request into `/tmp/nmb-fetch/req` (method, host, path, answer limit),
-a POST body as a 0600 file next to it, and wakes the broker through the FIFO `/tmp/nmb-fetch/wake`.
-The broker checks the host against `/etc/nmb/fetch-hosts` (exact name, or `*.SUFFIX` for one label),
-the path against a fixed character set, runs `uclient-fetch -q -T 20 -Y off
---ca-certificate=/etc/nmb/ca.pem -O - [--post-file=BODY] https://HOST/PATH` (no shell, no other
-argument), cuts the answer at the limit (at most 1 MiB, in RAM), stops the fetch after 60 s, deletes
-the request and the body, and writes the status last. Tests: `tools/router/fetch-selftest.sh`
-(build.sh step router:fetch; 22 cases in the rootfs's busybox under qemu-mips) and
-`go test ./internal/fetchspool` (also as a MIPS binary under qemu-mips).
+**The fetch broker** (RTHTTPS, owner decision 2026-12-06) was removed in RTFIX3 with Cloudflare and
+fast.com; no program of the image needs it.
 
 **Secrets never on a command line.** Every argument of `uclient-fetch` is readable in
 `/proc/<pid>/cmdline`. A token or password goes only into the POST body file. So:
 
 | Service | Router | Why |
 | :--- | :--- | :--- |
-| Cloudflare speed test | can (no secret) | `speed.cloudflare.com` allowed |
-| fast.com | can (its public app token in the URL is not a person's secret) | `api.fast.com`, `*.oca.nflxvideo.net` allowed |
-| Upload to nmb-collector | sender ready (RTHTTPS-2), worker not wired | nmb-collector also takes the token as the body's first line `token=VALUE` when the request has no `Authorization` header (internal/collector/wire.ReadBodyToken: capped at 207 bytes before the token check, constant-time digest compare, the line never logged; a wrong line counts toward the lock-out). The router sends through the broker with internal/collector/brokerpost (token only in the 0600 body file). The collector host must be in /etc/nmb/fetch-hosts and chain to ca.pem: no fingerprint pin on the router. General clients keep the header |
+| Cloudflare speed test | removed (RTFIX3) | results not sufficient on the 24Kc |
+| fast.com | removed (RTFIX3) | as Cloudflare |
+| Upload to nmb-collector | no path (RTFIX3) | the broker and its sender (internal/collector/brokerpost) were removed with Cloudflare/fast.com; the worker was never wired. A router upload needs a new path |
 | Telegram bot | cannot on router | the bot token is part of the URL path |
 | DynDNS (DuckDNS, dynv6, deSEC, Cloudflare DNS, No-IP) | cannot on router | token in the URL, Basic auth, or an `Authorization` header |
 
-**CA file.** `/etc/nmb/ca.pem` holds only the roots of the allowed hosts (5 roots, 5,497 bytes;
-`ca-bundle`, 122,880 B squashfs, is removed). Checked 2026-12-06:
+**CA file.** `/etc/nmb/ca.pem` holds only the roots of the image's HTTPS hosts (since RTFIX3 one
+root, 1,939 bytes; `ca-bundle`, 122,880 B squashfs, is not in the image). Checked 2026-12-08:
 
 | Host | Chain | Leaf expires |
 | :--- | :--- | :--- |
-| speed.cloudflare.com | WE1 → GTS Root R4 (cross-signed by GlobalSign Root CA) | 2027-01-20 |
-| api.fast.com | DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3 | 2027-02-18 |
-| `*.1.oca.nflxvideo.net` | checked 2026-12-06 with a real fast.com answer from this PC (page → script → token → API): ipv4-c001-bud001-digihu-isp.1.oca.nflxvideo.net, cert `*.1.oca.nflxvideo.net`, DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3; ca-check.sh with that sample host: ok. Targets have two labels before oca.nflxvideo.net, so fetch-hosts has `*.1.` and `*.2.oca.nflxvideo.net` | 2026-12-30 (the target's own cert) |
-| fast.com | DigiCert Global G2 TLS RSA SHA256 2020 CA1 → DigiCert Global Root G2 | 2027-04-16 |
+| ipinfo.io (nmb-geo) | Let's Encrypt YR1 → Root YR → ISRG Root X1 | 2027-01-28 |
 
 Update: add the root's exact subject CN to `tools/router/ca-roots.txt`, run
 `tools/router/ca-trim.sh <ca-bundle .ipk of the pinned release>`, then `tools/router/ca-check.sh

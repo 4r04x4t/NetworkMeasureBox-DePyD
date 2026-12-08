@@ -6,9 +6,13 @@ import (
 	"math"
 	"strings"
 
+	"nmb/internal/config/speedconf"
 	"nmb/internal/speed/runner"
 	"nmb/internal/status"
 )
+
+// noteRemovedEngines: the general build runs every engine of mixed_engines.
+func (dm *daemon) noteRemovedEngines(speedconf.Settings) {}
 
 // The general build's engine set in the daemon (package M-04c, brief M-04c R9, R10).
 

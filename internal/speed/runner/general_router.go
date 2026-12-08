@@ -24,11 +24,8 @@ import (
 // package RTPARITY); nil: iPerf3 only.
 type GeneralOptions struct {
 	HTTP *EngineMaker
-	// More are the engines through the HTTPS broker (Cloudflare, fast.com; RTHTTPS-2), each run
-	// for a person's job when its code is in speedtest.mixed_engines.
-	More []*EngineMaker
-	// Settle runs before each further engine of a person's job (RTFIX3): it gives memory back
-	// and waits, bounded by ctx and its own cap, for MemAvailable; nil: no wait.
+	// Settle runs before LibreSpeed in a person's job (RTFIX3): it gives memory back and waits,
+	// bounded by ctx and its own cap, for MemAvailable; nil: no wait.
 	Settle func(context.Context)
 }
 
@@ -41,7 +38,7 @@ type generalState struct{}
 type jobGeneral struct{ current, version string }
 
 // hasEngine: the runner needs its one engine.
-func (o *Options) hasEngine() bool { return o.Engine != nil || o.HTTP != nil || len(o.More) > 0 }
+func (o *Options) hasEngine() bool { return o.Engine != nil || o.HTTP != nil }
 
 // generalConfig keeps the router's schedule: iPerf3's servers and interval (brief M-04b R1).
 func (r *Runner) generalConfig(*sched.Config, *speedconf.Settings) {}
@@ -96,7 +93,7 @@ func (r *Runner) runDial() speed.DialFunc {
 	}
 }
 
-// rowExtras names the server of a brokered engine's row (its engine cleaned the texts).
+// rowExtras names the server of a further engine's row (its engine cleaned the texts).
 func (r *Runner) rowExtras(row *speedstore.Row, res speed.Result, _ *job) {
 	if res.ServerName != "" {
 		row.ServerName = ptr(res.ServerName)

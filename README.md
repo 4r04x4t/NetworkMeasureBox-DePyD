@@ -32,7 +32,7 @@ the TP-Link TL-WR1043ND v1 image (OpenWrt, MIPS, 25 MB RAM), which carries a sli
 | Ping probe | 4 public resolvers every 500 ms; one summary per minute (loss, min/avg/max/p95, jitter) | PC/Pi, router |
 | Outages | Start, end and length when every target is lost for 15 s; an unsendable ping counts as loss | PC/Pi, router |
 | iPerf3 | Speed test against a server you choose, on a schedule and on demand, daily data limit; own iPerf3 server | PC/Pi, router (client) |
-| Other speed engines | Cloudflare, LibreSpeed, fast.com, RTR-Netztest, Ookla (after you accept its terms), mixed schedules | PC/Pi; router: LibreSpeed, Cloudflare and fast.com (download only) |
+| Other speed engines | Cloudflare, LibreSpeed, fast.com, RTR-Netztest, Ookla (after you accept its terms), mixed schedules | PC/Pi; router: LibreSpeed only (Cloudflare and fast.com removed on the router 2026-12-08: about 8 Mbit/s over TLS on its CPU) |
 | History | SQLite database with retention, import of a Python NMB database | PC/Pi |
 | Exports and reports | CSV (ping, speed, outages), SLA dossier with charts, signed report, AI summary, e-mail | PC/Pi |
 | Web page | Port 8080, password login (forced change), 11 languages, settings pages for every area below | PC/Pi; router: dashboard, results, outages, settings |

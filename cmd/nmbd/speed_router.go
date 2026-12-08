@@ -9,10 +9,8 @@ import (
 	"time"
 
 	"nmb/internal/config/speedconf"
-	"nmb/internal/fetchspool"
 	"nmb/internal/netx"
 	"nmb/internal/speed"
-	"nmb/internal/speed/brokered"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/memguard"
 	"nmb/internal/speed/runner"
@@ -90,30 +88,4 @@ func settle(ctx context.Context, free func(), avail memguard.ReadFunc, every, mo
 // settleRouter is settle with the runtime's and the kernel's own figures.
 func settleRouter(ctx context.Context) {
 	settle(ctx, debug.FreeOSMemory, memguard.ProcAvailable, settleEvery, settleMax)
-}
-
-// brokerBound is the most time of a brokered test: the page flow and two fetches, each under
-// the broker's own 60 s cap.
-const brokerBound = 3 * time.Minute
-
-// brokeredEngines are Cloudflare and fast.com through the HTTPS broker (package RTHTTPS-2):
-// download only, counted and dropped by the broker, timed from /proc/uptime (lower precision),
-// under the memory guard like LibreSpeed.
-func brokeredEngines() []*runner.EngineMaker {
-	// One look for the broker's status a second (RTFIX3: 200 ms woke nmbd five times a second
-	// while the router thrashed; the time of a fetch is the broker's, not this poll's).
-	spool := fetchspool.Client{Dir: fetchspool.DefaultDir, Poll: time.Second}
-	maker := func(code string, mk func(brokered.Fetcher) *brokered.Engine) *runner.EngineMaker {
-		return &runner.EngineMaker{
-			Code: code, Version: brokered.Version, Direction: speed.DirectionDown,
-			Make: func(speedconf.Settings) (speed.Engine, error) { return guarded(mk(spool), nil) },
-			Bounds: func(speedconf.Settings) (time.Duration, uint64) {
-				return brokerBound, 2 * brokered.MaxBytes
-			},
-		}
-	}
-	return []*runner.EngineMaker{
-		maker(brokered.CodeCloudflare, brokered.NewCloudflare),
-		maker(brokered.CodeFastcom, brokered.NewFastcom),
-	}
 }

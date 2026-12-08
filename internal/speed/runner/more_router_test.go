@@ -14,95 +14,49 @@ import (
 	"nmb/internal/speed/budget"
 )
 
-type codeFake struct {
-	fakeEngine
-	code string
-}
-
-func (e *codeFake) Code() string { return e.code }
-
-// A person's job runs the brokered engines whose code is in speedtest.mixed_engines (default:
-// cloudflare, not fastcom), down only, with the server's name and location on the row.
-func TestRouterPersonRunsBrokeredEnginesOfMixedList(t *testing.T) {
-	f := newFixture(t)
+// withLibre remakes the fixture's runner with a LibreSpeed maker that counts its runs and a
+// Settle that counts its calls.
+func withLibre(t *testing.T, f *fixture) (ran, settles *int) {
+	t.Helper()
 	f.r.Close()
-	var plans []speed.Plan
-	maker := func(code string) *EngineMaker {
-		e := &codeFake{code: code}
-		e.set(func(_ context.Context, req speed.Request) speed.Result {
-			plans = append(plans, req.Plan)
-			res := okResult()
-			res.ServerName, res.ServerLocation = "Cloudflare", "BUD"
-			return res
-		})
-		return &EngineMaker{Code: code, Version: "router-broker-1", Direction: speed.DirectionDown,
-			Make:   func(speedconf.Settings) (speed.Engine, error) { return e, nil },
-			Bounds: func(speedconf.Settings) (time.Duration, uint64) { return time.Minute, 1 << 20 }}
-	}
+	ran, settles = new(int), new(int)
+	e := &libreFake{}
+	e.set(func(context.Context, speed.Request) speed.Result { *ran++; return okResult() })
+	maker := &EngineMaker{Code: "librespeed", Version: "m17.1",
+		Make:   func(speedconf.Settings) (speed.Engine, error) { return e, nil },
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return time.Minute, 1 << 20 }}
 	r, err := New(Options{Clock: f.clk, Engine: f.eng, EngineVersion: "m09a.1", Store: f.store, Settings: f.settings,
 		Links: f.links, Line: f.lineState, Synced: f.synced, FirstDelay: time.Minute,
 		Dial:           func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") },
-		GeneralOptions: GeneralOptions{More: []*EngineMaker{maker("cloudflare"), maker("fastcom")}}})
+		GeneralOptions: GeneralOptions{HTTP: maker, Settle: func(context.Context) { *settles++ }}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.r = r
 	t.Cleanup(r.Close)
-	f.person()
-	var cf int
-	for _, row := range f.rows() {
-		switch row.Engine {
-		case "fastcom":
-			t.Errorf("fastcom ran though not in mixed_engines")
-		case "cloudflare":
-			cf++
-			if str(row.ServerName) != "Cloudflare" || str(row.ServerLocation) != "BUD" || str(row.EngineVersion) != "router-broker-1" {
-				t.Errorf("row %+v", row)
-			}
-		}
-	}
-	if cf != 1 || len(plans) != 1 || plans[0].Direction != speed.DirectionDown {
-		t.Fatalf("cloudflare rows %d plans %+v", cf, plans)
-	}
+	return ran, settles
 }
 
-// Fault 6 (RTFIX3): mixed_engines = cloudflare runs Cloudflare alone, not iPerf3 and LibreSpeed
-// before it, and the runner settles once before the further engine.
+// Fault 6 (RTFIX3): a person's job runs only the engines of mixed_engines: librespeed alone runs
+// LibreSpeed, not the iPerf3 servers, after one settle.
 func TestRouterPersonRunsOnlyTheMixedEngines(t *testing.T) {
 	f := newFixture(t)
-	f.r.Close()
-	f.edit(func(s *speedconf.Settings) { s.Speedtest.MixedEngines = []string{"cloudflare"} })
-	ran := map[string]int{}
-	maker := func(code string) *EngineMaker {
-		e := &codeFake{code: code}
-		e.set(func(context.Context, speed.Request) speed.Result { ran[code]++; return okResult() })
-		return &EngineMaker{Code: code, Version: "v", Direction: speed.DirectionDown,
-			Make:   func(speedconf.Settings) (speed.Engine, error) { return e, nil },
-			Bounds: func(speedconf.Settings) (time.Duration, uint64) { return time.Minute, 1 << 20 }}
-	}
-	settles := 0
-	r, err := New(Options{Clock: f.clk, Engine: f.eng, EngineVersion: "m09a.1", Store: f.store, Settings: f.settings,
-		Links: f.links, Line: f.lineState, Synced: f.synced, FirstDelay: time.Minute,
-		Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") },
-		GeneralOptions: GeneralOptions{HTTP: maker("librespeed"), More: []*EngineMaker{maker("cloudflare"), maker("fastcom")},
-			Settle: func(context.Context) { settles++ }}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.r = r
-	t.Cleanup(r.Close)
+	f.edit(func(s *speedconf.Settings) { s.Speedtest.MixedEngines = []string{"librespeed"} })
+	ran, settles := withLibre(t, f)
 	f.person()
 	rows := f.rows()
-	if len(rows) != 1 || rows[0].Engine != "cloudflare" || ran["librespeed"] != 0 || ran["cloudflare"] != 1 || settles != 1 {
-		t.Fatalf("rows %+v ran %v settles %d", rows, ran, settles)
+	if len(rows) != 1 || rows[0].Engine != "librespeed" || *ran != 1 || *settles != 1 {
+		t.Fatalf("rows %+v ran %d settles %d", rows, *ran, *settles)
 	}
 }
 
-// A person's job with none of the router's engines in mixed_engines is refused as not configured.
-func TestRouterPersonNothingMixedIsNotConfigured(t *testing.T) {
+// Cloudflare and fast.com are not on the router (owner decision 2026-12-08): a list of only
+// them is refused as not configured, and no engine runs.
+func TestRouterPersonBrokeredOnlyIsNotConfigured(t *testing.T) {
 	f := newFixture(t)
-	f.edit(func(s *speedconf.Settings) { s.Speedtest.MixedEngines = []string{"ookla"} })
-	if _, _, err := f.r.SubmitFrom(budget.OriginWeb); !errors.Is(err, ErrNotConfigured) {
-		t.Fatalf("err %v", err)
+	f.edit(func(s *speedconf.Settings) { s.Speedtest.MixedEngines = []string{"cloudflare", "fastcom"} })
+	ran, _ := withLibre(t, f)
+	if _, _, err := f.r.SubmitFrom(budget.OriginWeb); !errors.Is(err, ErrNotConfigured) || *ran != 0 {
+		t.Fatalf("err %v ran %d", err, *ran)
 	}
 }

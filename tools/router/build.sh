@@ -44,8 +44,8 @@
 #                   first-boot firewall (fw-render.golden; router:hotplug proves the print equals
 #                   it) loaded with the PC's nft into a private network namespace: what each of the
 #                   four sides lets in must be the matrix of fw-netns.want
-#   router:fetch    shell-tools.sh (RTFIX1: scripts call only image programs); fetch-selftest.sh: the HTTPS broker nmb-fetch (allow list, fixed argv, size and
-#                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS); and
+#   router:fetch    shell-tools.sh (RTFIX1: scripts call only image programs; the fetch broker and
+#                   its fetch-selftest.sh are gone with Cloudflare/fast.com, RTFIX3); and
 #                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys) with the rootfs's uci
 #                   and fw4: the zone nmbwg as enforced (fw-netns.sh --wg, fw-netns-wg.want)
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
@@ -446,7 +446,7 @@ step_hotplug() {
 }
 
 step_fetch() {
-	"$NMB_ROOT/tools/router/shell-tools.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs"
+	"$NMB_ROOT/tools/router/shell-tools.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs"
 }
 
 step_nmbd_fw() {
@@ -487,7 +487,7 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
 	NMB_STEP_TIMEOUT=${NMB_STEP_TIMEOUT:-16200} nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
-	nmb_run_step router:fetch "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips, fake uclient-fetch" step_fetch
+	nmb_run_step router:fetch "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_fetch
 	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
 	nmb_run_step router:nmbd-fw "PC, user + network namespaces, chroot into a rootfs copy, OpenWrt 22.03.7 uci and utpl via binfmt qemu-mips, the PC's nft" step_nmbd_fw
 fi
