@@ -50,7 +50,7 @@ last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 M
 | account (password) | on router (`--web-password`, forced change) | |
 | engines, iperf, automation | partly (settings page) | engines: iPerf3 + LibreSpeed only |
 | telegram | cannot fit | HTTPS (see bot) |
-| network, lanwan, devices, guestwifi (basic) | on router as one page `/router` (RTUI3, 2026-12-08) | Wi-Fi AP, guest Wi-Fi, WAN DHCP/static/PPPoE + NAT, LAN address + DHCP server + leases, host name, time zone, restart, log; through root's helper nmb-rcfg; 90 s roll back. Embedded page + 11 text bundles: about 17 KB of nmbd (R segment 1,160 B below the next 64 KiB step, which would break the stripped budget). Not run on the real router yet |
+| network, lanwan, devices, guestwifi (basic) | on router as one page `/router` (RTUI3, 2026-12-08) | Wi-Fi AP, guest Wi-Fi, WAN DHCP/static + NAT (PPPoE cannot fit: overlay 983,040 B < 1 MiB with ppp), LAN address + DHCP server + leases, host name, time zone, restart, log; through root's helper nmb-rcfg; 90 s roll back. Embedded page + 11 text bundles: about 17 KB of nmbd (R segment 1,160 B below the next 64 KiB step, which would break the stripped budget). Not run on the real router yet |
 | ports, protect, adblock, proxy, vpn, openvpn, tailscale | cannot fit / not wanted | OpenWrt's own tools; RAM |
 | backup, update, maint, components, system, storage, selftest, devlog, capture, traceroute, remote, mail, appearance, shellsw | cannot fit | each needs TLS, the database, or root actions the router's sandbox does not allow |
 

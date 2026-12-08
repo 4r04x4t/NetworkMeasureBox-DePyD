@@ -25,8 +25,8 @@ uhttpd	remove	no web server of another project
 opkg	remove	nothing is installed on the device; updates are whole images
 ca-bundle	remove	the CA store is /etc/nmb/ca.pem, roots of the allowed hosts only (RTHTTPS)
 libustream-wolfssl	remove	mbedTLS is the one TLS library (227 KB against 528 KB ipk)
-ppp	add	PPPoE WAN of the web page's router settings (RTUI3; runs only with proto pppoe)
-ppp-mod-pppoe	add	PPPoE WAN of the web page's router settings (RTUI3)
+ppp	remove	PPPoE does not fit: with it the image leaves 983,040 B of overlay, below 1 MiB (RTUI3)
+ppp-mod-pppoe	remove	PPPoE does not fit (RTUI3)
 dnsmasq	add	DHCP server of the web page's LAN and guest settings (RTUI3; disabled until switched on)
 odhcpd-ipv6only	remove	no RA/DHCPv6 server role
 wpad-basic-wolfssl	remove	replaced by wpad-mini (no wolfSSL)

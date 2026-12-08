@@ -89,8 +89,9 @@ ADD=(
 	# wpad-mini: WPA2-PSK only, its own crypto, no wolfSSL (22.03.7 has no mbedTLS wpad)
 	wpad-mini
 	# RTUI3, the web page's router settings: dnsmasq for the LAN and guest DHCP server (off until
-	# the page switches it on, 92-nmb-rcfg), ppp for a PPPoE WAN (runs only with proto pppoe)
-	dnsmasq ppp ppp-mod-pppoe
+	# the page switches it on, 92-nmb-rcfg). ppp (PPPoE) does not fit: with it the overlay room is
+	# 983,040 B, below OVERLAY_MIN (measured 2026-12-08)
+	dnsmasq
 	# USB host (default set of the profile) for storage and tethering
 	kmod-usb2 kmod-usb-ledtrig-usbport
 	# USB storage, FAT only (the stick stays readable on Windows) and fsck.fat for the dirty stick
@@ -114,6 +115,8 @@ REMOVE=(
 	ca-bundle
 	# no RA/DHCPv6 server role
 	odhcpd-ipv6only
+	# PPPoE: does not fit the overlay rule (RTUI3); the page's PPPoE answers not_installed
+	ppp ppp-mod-pppoe
 	# replaced by wpad-mini (no wolfSSL)
 	wpad-basic-wolfssl
 	# NMB never touches the bootloader
