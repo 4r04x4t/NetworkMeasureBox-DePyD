@@ -245,6 +245,54 @@ case_login() {
 	[ "$rc" -eq 2 ] && pass login-options-exclude || fail login-options-exclude "rc $rc"
 }
 
+# public_args OUT: the standard arguments without --ssh-key, with --public-login, in the array a.
+public_args() {
+	mapfile -t a < <(std_args "$1" | head -n -2)
+	a+=(--public-login)
+	cur_out=$1
+}
+
+# public_files_bad DIR: what the staged files of a --public-login run hold wrongly, or nothing:
+# no key, root's empty password of stock 22.03.7, password login on, the public failsafe text, the
+# marker the guard reads, and the paths of staged-root.want with the key file left and the marker
+public_files_bad() {
+	local s=$1 bad='' want
+	[ ! -e "$s/etc/dropbear/authorized_keys" ] && [ "$(stat -c %a "$s/etc/dropbear")" = 700 ] || bad+=' key'
+	[ "$(head -n 1 "$s/etc/shadow")" = 'root:::0:99999:7:::' ] && [ "$(stat -c %a "$s/etc/shadow")" = 600 ] || bad+=' shadow'
+	/usr/bin/grep -qx "	option PasswordAuth 'on'" "$s/etc/config/dropbear" &&
+		/usr/bin/grep -qx "	option RootPasswordAuth 'on'" "$s/etc/config/dropbear" &&
+		! /usr/bin/grep -q "'off'" "$s/etc/config/dropbear" &&
+		/usr/bin/grep -qx "	option BannerFile '/etc/banner.ssh'" "$s/etc/config/dropbear" || bad+=' dropbear'
+	[ "$(cat "$s/etc/nmb/login-mode")" = public ] && [ "$(stat -c %a "$s/etc/nmb/login-mode")" = 644 ] || bad+=' marker'
+	/usr/bin/grep -q 'no password is asked' "$s/etc/banner.failsafe" &&
+		/usr/bin/grep -qF '0.0.0~20261119083000.g6c21c6fc4bc7' "$s/etc/banner.failsafe" &&
+		! /usr/bin/grep -q 'key built into' "$s/etc/banner.failsafe" || bad+=' failsafe-text'
+	want=$(/usr/bin/grep -vx 'etc/dropbear/authorized_keys f' "$HERE/staged-root.want"; echo 'etc/nmb/login-mode f')
+	bad+=$(staged_root_bad "$s" "$want")
+	printf '%s' "$bad"
+}
+
+# case_public: --public-login builds the stock-like login (owner decision 2026-12-08); the set says
+# "skipped (public)", no login test and no WARNING; it excludes --ssh-key and --login-identity; a
+# built root that holds an authorized_keys is refused.
+case_public() {
+	local bad
+	rm -f -- "$T/make.login"
+	public_args "$T/out-public"
+	recipe -- "$RECIPE" "${a[@]}"
+	bad=$(public_files_bad "$T/seen")
+	[ "$rc" -eq 0 ] && [ -z "$bad" ] && pass public-login-files || fail public-login-files "rc $rc:$bad $(head -c 300 "$T/run.out")"
+	login_line "$T/out-public" 'skipped (public)' && [ ! -e "$T/make.login" ] && ! /usr/bin/grep -q WARNING "$T/run.out" &&
+		pass public-login-no-test || fail public-login-no-test "rc $rc: $(tail -n 2 "$T/run.out")"
+	public_args "$T/out-public-key"
+	recipe -- "$RECIPE" "${a[@]}" --ssh-key "$T/keys/ssh.pub"
+	[ "$rc" -eq 2 ] && pass public-login-excludes-ssh-key || fail public-login-excludes-ssh-key "rc $rc"
+	recipe -- "$RECIPE" "${a[@]}" --login-identity "$T/keys/priv"
+	[ "$rc" -eq 2 ] && pass public-login-excludes-identity || fail public-login-excludes-identity "rc $rc"
+	public_args "$T/out-public-rootkey"
+	refused_with public-root-holds-a-key 'public image holds an authorized_keys' recipe FAKE_MAKE=root-key -- "$RECIPE" "${a[@]}"
+}
+
 # holder DIR: a live process that holds the lock on the folder, as a running recipe would; hpid.
 # Returns when the lock is held (the holder says so), not after a guessed time.
 holder() {

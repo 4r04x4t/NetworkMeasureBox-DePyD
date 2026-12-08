@@ -89,7 +89,7 @@ fake_cache() {
 recipe_copy() {
 	local d="$T/rt/tools/router"
 	mkdir -p -- "$d"
-	cp -a -- "$HERE/image-files" "$TSV" "$HERE/imagebuilder.sh" "$HERE/imagebuilder-out.sh" "$HERE/imagebuilder-lock.sh" "$d/"
+	cp -a -- "$HERE/image-files" "$HERE/image-public" "$TSV" "$HERE/imagebuilder.sh" "$HERE/imagebuilder-out.sh" "$HERE/imagebuilder-lock.sh" "$d/"
 	cat >"$d/key-login-test.sh" <<'EOF'
 #!/usr/bin/env bash
 # stand-in for key-login-test.sh: records its arguments; FAKE_LOGIN=fail refuses the image

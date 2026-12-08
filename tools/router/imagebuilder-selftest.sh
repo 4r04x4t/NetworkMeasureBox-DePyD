@@ -205,12 +205,13 @@ staged_root() {
 	bad=$(staged_root_bad "$1")
 	[ -z "$bad" ] && pass staged-root || fail staged-root "$bad"
 }
-# staged_root_bad DIR: what differs, or nothing
+# staged_root_bad DIR [WANT]: what differs from WANT (the text of staged-root.want), or nothing
 staged_root_bad() {
-	local s=$1 got bad=''
+	local s=$1 want=${2:-$(cat -- "$HERE/staged-root.want")} got bad=''
+	want=$(printf '%s\n' "$want" | LC_ALL=C sort)
 	got=$(find "$s" -mindepth 1 -printf '%P %y\n' | LC_ALL=C sort)
-	[ "$got" = "$(LC_ALL=C sort -- "$HERE/staged-root.want")" ] ||
-		bad+=" paths($(diff <(LC_ALL=C sort -- "$HERE/staged-root.want") <(printf '%s\n' "$got") | sed -n 's/^[<>] //p' | paste -sd, -))"
+	[ "$got" = "$want" ] ||
+		bad+=" paths($(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed -n 's/^[<>] //p' | paste -sd, -))"
 	[ "$(stat -c %a "$s/usr/libexec/nmb-ssh-guard" "$s/etc/init.d/nmb-guard" "$s/usr/libexec/nmb-data-worker" "$s/etc/hotplug.d/net/50-nmb-mob" "$s/usr/sbin/nmb-wifi" "$s/usr/libexec/nmb-wifi-state" 2>/dev/null | paste -sd' ' -)" = '755 755 755 644 755 644' ] || bad+=' modes'
 	printf '%s' "$bad"
 }
@@ -416,6 +417,7 @@ case_out
 case_publish
 case_lock
 case_login
+case_public
 case_signals
 case_stale
 case_plants

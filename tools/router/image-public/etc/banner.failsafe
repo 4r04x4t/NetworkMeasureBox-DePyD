@@ -1,0 +1,20 @@
+================ NetworkMeasureBox FAILSAFE MODE ================
+ NMB @NMB_VERSION@, built on OpenWrt 22.03.7
+ Failsafe ssh on 192.168.1.1 (LAN ports 1-4, not the WAN port)
+ logs root in as the image left it: no password is asked.
+ Set one after the normal boot: passwd
+ Without failsafe ssh the only other way back is a serial console:
+ the bootloader of this unit offers no recovery over the network.
+special commands:
+* firstboot	     reset settings to factory defaults
+* mount_root	 mount root-partition with config files
+
+after mount_root:
+* /etc/config		    directory with config files
+* sysupgrade -n FILE	    write an image copied in with scp -O
+			    (the image has no sftp server)
+
+for more help see:
+https://openwrt.org/docs/guide-user/troubleshooting/
+- failsafe_and_factory_reset
+==================================================================

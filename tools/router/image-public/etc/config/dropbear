@@ -1,0 +1,8 @@
+# NMB public image (owner decision 2026-12-08, imagebuilder.sh --public-login): it logs in like
+# stock OpenWrt 22.03.7: root has no password until the owner sets one (passwd), password login
+# is on, no key is built in. The text shown before the login is the product name only.
+config dropbear
+	option PasswordAuth 'on'
+	option RootPasswordAuth 'on'
+	option Port '22'
+	option BannerFile '/etc/banner.ssh'

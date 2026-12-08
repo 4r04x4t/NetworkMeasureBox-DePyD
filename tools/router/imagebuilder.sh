@@ -5,7 +5,7 @@
 #
 # Usage: tools/router/imagebuilder.sh IMAGEBUILDER_DIR IPK_DIR --pub PUBLICKEY
 #            --ib-archive ARCHIVE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline]
-#            [--login-identity FILE] [--no-login-test] [--update-lock]
+#            [--login-identity FILE] [--no-login-test] [--public-login] [--update-lock]
 #   IMAGEBUILDER_DIR  a folder whose dl/ is the package cache of earlier runs (an unpacked
 #                     ImageBuilder that was used before, or any folder with a dl/); read only,
 #                     never built from: the build tree is unpacked from --ib-archive on every
@@ -30,6 +30,11 @@
 #   --no-login-test   skip the login test, which is on by default (key-login-test.sh says what it
 #                     proves): the images then carry no proof that their dropbear takes the key;
 #                     the set's file LOGIN-TEST says "skipped", and a WARNING is the run's last line
+#   --public-login    the public image (owner decision 2026-12-08): it logs in like stock OpenWrt
+#                     22.03.7, root without a password until the owner sets one, password login
+#                     on, no key built in (image-public over image-files, /etc/nmb/login-mode
+#                     "public", which the boot guard reads). Excludes --ssh-key and
+#                     --login-identity; the login test is not run, LOGIN-TEST says "skipped (public)"
 #   --mirror URL      fetch the feed lists and packages from URL (https://, host and path only)
 #                     instead of https://downloads.openwrt.org, e.g. https://archive.openwrt.org
 #                     when the main server answers 503; the lists' signatures (keys of the
@@ -49,7 +54,8 @@
 #                      the keys of the unpacked archive, every installed package and version must
 #                      be in those lists (or be a package the archive itself holds, or the
 #                      verified nmbd), and each cached .ipk must have the listed SHA-256
-#   the ssh key        the built image's own dropbear is asked (key-login-test.sh)
+#   the ssh key        the built image's own dropbear is asked (key-login-test.sh); none with
+#                      --public-login, whose built root must then hold no authorized_keys
 # The images are built into the staging folder and reach --out only when every check passed.
 
 # K3: refuse any trace before anything else; the key must never reach a trace.
@@ -73,6 +79,8 @@ TREE=$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || (cd -- "$HERE/../
 readonly TREE
 readonly PROFILE=tplink_tl-wr1043nd-v1
 readonly IMAGE_FILES="$HERE/image-files"
+readonly IMAGE_PUBLIC="$HERE/image-public"
+readonly PUBLIC_ROOT='root:::0:99999:7:::'
 readonly LOGIN_TEST="$HERE/key-login-test.sh"
 readonly OVERLAY_MIN=1048576
 readonly NMB_BASE='OpenWrt 22.03.7 r20341-591b7e93d3'
@@ -127,7 +135,7 @@ die() {
 	printf 'imagebuilder: %s\n' "$1" >&2
 	exit "${2:-1}"
 }
-usage() { die "usage: imagebuilder.sh IB_DIR IPK_DIR --pub KEY --ib-archive FILE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline] [--login-identity FILE] [--no-login-test] [--update-lock] [--mirror URL]" 2; }
+usage() { die "usage: imagebuilder.sh IB_DIR IPK_DIR --pub KEY --ib-archive FILE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline] [--login-identity FILE] [--no-login-test] [--public-login] [--update-lock] [--mirror URL]" 2; }
 
 # inside DIR PARENT: true when DIR is PARENT or lies below it (both resolved).
 inside() {
@@ -153,7 +161,7 @@ parse_args() {
 	ib=$1 ipkdir=$2
 	shift 2
 	pub='' archive='' ibsum='' out='' sshkey="$HOME/.ssh/id_ed25519.pub" offline=0
-	login_test=1 login_identity='' update_lock=0 mirror=''
+	login_test=1 login_identity='' update_lock=0 mirror='' public=0 sshkey_given=0
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--pub | --ib-archive | --ib-sha256 | --out | --ssh-key | --login-identity | --mirror)
@@ -163,7 +171,7 @@ parse_args() {
 			--ib-archive) archive=$2 ;;
 			--ib-sha256) ibsum=$2 ;;
 			--out) out=$2 ;;
-			--ssh-key) sshkey=$2 ;;
+			--ssh-key) sshkey=$2 sshkey_given=1 ;;
 			--login-identity) login_identity=$2 ;;
 			--mirror) mirror=$2 ;;
 			esac
@@ -171,12 +179,16 @@ parse_args() {
 			;;
 		--offline) offline=1; shift ;;
 		--no-login-test) login_test=0; shift ;;
+		--public-login) public=1; shift ;;
 		--update-lock) update_lock=1; shift ;;
 		*) usage ;;
 		esac
 	done
 	if [ -z "$pub" ] || [ -z "$archive" ] || [ -z "$out" ]; then usage; fi
 	[ -z "$login_identity" ] || [ "$login_test" -eq 1 ] || die '--login-identity and --no-login-test exclude each other' 2
+	if [ "$public" -eq 1 ] && { [ "$sshkey_given" -eq 1 ] || [ -n "$login_identity" ]; }; then
+		die '--public-login excludes --ssh-key and --login-identity' 2
+	fi
 	[ -z "$login_identity" ] || [ -f "$login_identity" ] || die '--login-identity is not a file' 2
 	[ -z "$mirror" ] || [[ "$mirror" =~ ^https://[a-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || die '--mirror must be https://HOST[/PATH]' 2
 	[[ "$ibsum" =~ ^[0-9a-f]{64}$ ]] || die '--ib-sha256 must be 64 lower-case hex digits' 2
@@ -243,11 +255,10 @@ unpack_ib() {
 	[ ! -d "$ib/dl" ] || find "$ib/dl" -maxdepth 1 -type f \( -name '*.ipk' -o -name 'openwrt_*' \) -exec cp -t "$copy/dl" -- {} +
 }
 
-# stage_files (K1, K4, K5, 9.4): image-files plus the key, the release file and the mount point.
-stage_files() {
-	local f="$stage/files" fp
-	cp -a -- "$IMAGE_FILES/." "$f"
-	mkdir -m 0700 -- "$f/etc/dropbear"
+# stage_key (K1, K4, K5): the owner's key into etc/dropbear/authorized_keys, its body into
+# $stage/body for the log scan.
+stage_key() {
+	local f=$1 fp
 	fp=$("$IPKTOOL" pubkey -in "$sshkey" -out "$f/etc/dropbear/authorized_keys" -body "$stage/body") ||
 		die 'the ssh key file was refused (one public key line, ssh-ed25519 or ssh-rsa of 3072 to 8192 bits, is needed)'
 	keytype=${fp%% *}
@@ -256,7 +267,31 @@ stage_files() {
 	*) die 'unexpected key type from ipktool pubkey' ;;
 	esac
 	printf 'ssh key: %s\n' "$fp"
-	chmod 0600 -- "$f/etc/dropbear/authorized_keys" "$f/etc/shadow"
+	chmod 0600 -- "$f/etc/dropbear/authorized_keys"
+}
+
+# stage_public FILES (--public-login): no key, root's password empty as in stock 22.03.7, the
+# public dropbear settings, failsafe text and login-mode marker over image-files. The body file
+# stays empty: the log scan then matches nothing.
+stage_public() {
+	local f=$1
+	cp -a -- "$IMAGE_PUBLIC/." "$f"
+	sed -i "1s/^root:.*/$PUBLIC_ROOT/" -- "$f/etc/shadow"
+	[ "$(head -n 1 -- "$f/etc/shadow")" = "$PUBLIC_ROOT" ] || die 'etc/shadow has no root line first'
+	: >"$stage/body"
+	chmod 0644 -- "$f/etc/nmb/login-mode"
+	keytype=''
+	printf 'login: public (root without a password, password login on, no key)\n'
+}
+
+# stage_files (K1, K4, K5, 9.4): image-files plus the key (or the public login), the release
+# file and the mount point.
+stage_files() {
+	local f="$stage/files"
+	cp -a -- "$IMAGE_FILES/." "$f"
+	mkdir -m 0700 -- "$f/etc/dropbear"
+	if [ "$public" -eq 1 ]; then stage_public "$f"; else stage_key "$f"; fi
+	chmod 0600 -- "$f/etc/shadow"
 	chmod 0755 -- "$f/usr/libexec/nmb-data-worker" "$f/usr/libexec/nmb-ssh-guard" "$f/etc/init.d/nmb-guard" \
 		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata" "$f/usr/libexec/nmb-geo" "$f/etc/init.d/nmb-geo" \
 		"$f/usr/libexec/nmb-rcfg" "$f/etc/init.d/nmb-rcfg"
@@ -380,16 +415,24 @@ check_dropbear() {
 	local -a bins
 	mapfile -t bins < <(find "$copy/build_dir" -type f -path '*/root-*/usr/sbin/dropbear')
 	[ "${#bins[@]}" -eq 1 ] || die "expected one dropbear in the built root file system, found ${#bins[@]}"
+	rootfs=${bins[0]%/usr/sbin/dropbear}
+	[ "$public" -eq 0 ] || return 0
 	[ "$(tr '\0' '\n' <"${bins[0]}" | grep -a -cxF -e "$keytype" || true)" -ge 1 ] ||
 		die "the image's dropbear does not verify $keytype keys: this image would lock its owner out"
 	printf 'dropbear of the image verifies %s keys\n' "$keytype"
-	rootfs=${bins[0]%/usr/sbin/dropbear}
 }
 
 # login_check (re-check finding 1): reading a type string proves no login. The built root file
 # system must hold exactly the staged key file, and its own dropbear must accept and load that
 # key (key-login-test.sh; with --login-identity a real login). Skipped only by --no-login-test.
 login_check() {
+	if [ "$public" -eq 1 ]; then
+		if [ -e "$rootfs/etc/dropbear/authorized_keys" ] || [ -L "$rootfs/etc/dropbear/authorized_keys" ]; then
+			die 'the built root file system of the public image holds an authorized_keys'
+		fi
+		login_result='skipped (public)'
+		return 0
+	fi
 	cmp -s -- "$stage/files/etc/dropbear/authorized_keys" "$rootfs/etc/dropbear/authorized_keys" ||
 		die 'the built root file system does not hold the staged authorized_keys'
 	login_result=skipped
@@ -402,7 +445,7 @@ login_check() {
 
 # no_login_warning: the last line of a run with --no-login-test (the set says it too: LOGIN-TEST).
 no_login_warning() {
-	[ "$login_test" -eq 1 ] || printf 'WARNING: --no-login-test: nothing has shown that the dropbear of this image takes the key\n'
+	[ "$login_test" -eq 1 ] || [ "$public" -eq 1 ] || printf 'WARNING: --no-login-test: nothing has shown that the dropbear of this image takes the key\n'
 }
 
 main() {
