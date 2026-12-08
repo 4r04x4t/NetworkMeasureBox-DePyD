@@ -74,7 +74,7 @@ Missing or partial (state in [`WORK_STATUS.md`](WORK_STATUS.md) and
 | Linux x86-64 (PC, laptop) with systemd | Runs; tested on Bazzite (Fedora atomic) |
 | Linux arm64 (Raspberry Pi 4) with systemd | Runs; tested on Ubuntu 26.04 |
 | Linux arm v7 | Built and tested under QEMU |
-| TP-Link TL-WR1043ND v1 (MIPS, OpenWrt) | Router build with its own init script; see [`docs/manual/router-way-back.md`](docs/manual/router-way-back.md) |
+| TP-Link TL-WR1043ND v1 (MIPS, OpenWrt) | Router build with its own init script; install and development guide [`docs/manual/router-firmware.md`](docs/manual/router-firmware.md), way back [`docs/manual/router-way-back.md`](docs/manual/router-way-back.md) |
 
 Needs on a PC or Pi: a kernel with seccomp (every common distribution has it), systemd, about 10 MB of disk
 for the program and up to 200 MB for data.
