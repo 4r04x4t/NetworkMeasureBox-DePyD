@@ -15,11 +15,11 @@ import (
 )
 
 // Package RTUI2: the daemon's side of the firmware update and the factory reset, against a fake
-// helper. The helper's own checks are tested in tools/router/sysop-cases.sh (busybox).
+// helper. The helper's own checks are tested in tools/router/rcfg-fw-cases.sh (busybox).
 
 const sysRootConf = "[web]\nenabled = true\nactions = all\n"
 
-type fakeHelper struct {
+type fakeSysHelper struct {
 	mu    sync.Mutex
 	state sysop.Answer
 	asks  []string
@@ -27,7 +27,7 @@ type fakeHelper struct {
 	fail  bool
 }
 
-func (f *fakeHelper) Ask(verb string, fields ...sysop.Field) (string, error) {
+func (f *fakeSysHelper) Ask(verb string, fields ...sysop.Field) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
@@ -38,13 +38,13 @@ func (f *fakeHelper) Ask(verb string, fields ...sysop.Field) (string, error) {
 	return f.state.ID, nil
 }
 
-func (f *fakeHelper) Read() (sysop.Answer, error) {
+func (f *fakeSysHelper) Read() (sysop.Answer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.state, nil
 }
 
-func (f *fakeHelper) Upload(body io.Reader, size int64, tick func()) error {
+func (f *fakeSysHelper) Upload(body io.Reader, size int64, tick func()) error {
 	b, err := io.ReadAll(io.LimitReader(body, size))
 	tick()
 	f.mu.Lock()
@@ -56,15 +56,15 @@ func (f *fakeHelper) Upload(body io.Reader, size int64, tick func()) error {
 	return err
 }
 
-func (f *fakeHelper) set(state string, size int64) {
+func (f *fakeSysHelper) set(state string, size int64) {
 	f.mu.Lock()
 	f.state.State, f.state.Size = state, size
 	f.mu.Unlock()
 }
 
-func sysBed(t *testing.T, conf string) (*actBed, *fakeHelper) {
+func sysBed(t *testing.T, conf string) (*actBed, *fakeSysHelper) {
 	b := newActBed(t, conf)
-	h := &fakeHelper{state: sysop.Answer{State: "idle"}}
+	h := &fakeSysHelper{state: sysop.Answer{State: "idle"}}
 	b.a.sys = newSysPart(h)
 	return b, h
 }
@@ -160,7 +160,7 @@ func TestFirmwareFlow(t *testing.T) {
 	if ans := b.sys(lite.ActionFwFlash, 1, actPassword); ans.Code != "" {
 		t.Fatalf("flash: %+v", ans)
 	}
-	if got := strings.Join(h.asks, ","); got != "prepare,flash" {
+	if got := strings.Join(h.asks, ","); got != "fw_prepare,fw_flash" {
 		t.Fatalf("asks %s", got)
 	}
 	b.clk.Advance(time.Second)
@@ -169,7 +169,7 @@ func TestFirmwareFlow(t *testing.T) {
 	for _, l := range lines {
 		events = append(events, l.event)
 	}
-	if got := strings.Join(events, ","); got != "web_system_prepare,web_system_upload,web_system_flash" {
+	if got := strings.Join(events, ","); got != "web_system_fw_prepare,web_system_upload,web_system_fw_flash" {
 		t.Fatalf("audit %s", got)
 	}
 }

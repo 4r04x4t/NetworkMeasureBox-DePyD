@@ -141,7 +141,7 @@ type Result struct {
 	ServerIP   string
 	ServerPort uint16
 	// ServerName and ServerLocation name the server when the engine knows them and the runner
-	// has no record parser for it (the router's brokered engines, RTHTTPS-2).
+	// has no record parser for it (an engine whose result has no record format).
 	ServerName     string
 	ServerLocation string
 	Usage          Usage

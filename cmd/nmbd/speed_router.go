@@ -5,13 +5,12 @@ package main
 import (
 	"context"
 	"net/netip"
+	"runtime/debug"
 	"time"
 
 	"nmb/internal/config/speedconf"
-	"nmb/internal/fetchspool"
 	"nmb/internal/netx"
 	"nmb/internal/speed"
-	"nmb/internal/speed/brokered"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/memguard"
 	"nmb/internal/speed/runner"
@@ -59,26 +58,34 @@ func guarded(e speed.Engine, err error) (speed.Engine, error) {
 	return memguard.New(e, memguard.RouterLimits(), nil)
 }
 
-// brokerBound is the most time of a brokered test: the page flow and two fetches, each under
-// the broker's own 60 s cap.
-const brokerBound = 3 * time.Minute
+// Settling before each further engine of a person's job (RTFIX3, fault 6).
+const (
+	settleMax   = 20 * time.Second
+	settleEvery = time.Second
+)
 
-// brokeredEngines are Cloudflare and fast.com through the HTTPS broker (package RTHTTPS-2):
-// download only, counted and dropped by the broker, timed from /proc/uptime (lower precision),
-// under the memory guard like LibreSpeed.
-func brokeredEngines() []*runner.EngineMaker {
-	spool := fetchspool.Client{Dir: fetchspool.DefaultDir}
-	maker := func(code string, mk func(brokered.Fetcher) *brokered.Engine) *runner.EngineMaker {
-		return &runner.EngineMaker{
-			Code: code, Version: brokered.Version, Direction: speed.DirectionDown,
-			Make: func(speedconf.Settings) (speed.Engine, error) { return guarded(mk(spool), nil) },
-			Bounds: func(speedconf.Settings) (time.Duration, uint64) {
-				return brokerBound, 2 * brokered.MaxBytes
-			},
+// settle gives the last engine's heap back to the system and waits, at most settleMax, until
+// MemAvailable is at the guard's start level again, so the next engine does not start into a
+// router whose page cache is still being pushed out. The engine's own guard decides after it.
+func settle(ctx context.Context, free func(), avail memguard.ReadFunc, every, most time.Duration) {
+	free()
+	ctx, cancel := context.WithTimeout(ctx, most)
+	defer cancel()
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if a, err := avail(); err == nil && a >= memguard.RouterLimits().Start {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
 		}
 	}
-	return []*runner.EngineMaker{
-		maker(brokered.CodeCloudflare, brokered.NewCloudflare),
-		maker(brokered.CodeFastcom, brokered.NewFastcom),
-	}
+}
+
+// settleRouter is settle with the runtime's and the kernel's own figures.
+func settleRouter(ctx context.Context) {
+	settle(ctx, debug.FreeOSMemory, memguard.ProcAvailable, settleEvery, settleMax)
 }

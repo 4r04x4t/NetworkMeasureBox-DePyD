@@ -121,6 +121,8 @@ type Config struct {
 	// Actions is what the pages may do (package RT-WEB-2, actions.go); nil: nothing, the action
 	// routes answer 404.
 	Actions Actions
+	// Router is the router's own settings (package RTUI3, routercfg.go); nil: the routes answer 404.
+	Router Router
 	// Notice counts an event of the kinds above; nil: not counted.
 	Notice               func(kind string)
 	MaxConns, MaxStreams int

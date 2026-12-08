@@ -22,7 +22,7 @@ type EngineMaker struct {
 	// MinInterval, when set, is the least time between two attempts of a run a person did not
 	// start (Ookla's hourly rule); nil or 0 = none.
 	MinInterval func(speedconf.Settings) time.Duration
-	// Direction is what the router runs of it ("" = both; the brokered engines: down only).
+	// Direction is what the router runs of it ("" = both).
 	Direction speed.Direction
 }
 

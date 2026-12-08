@@ -101,8 +101,8 @@ func TestEveryPostNeedsOwnOrigin(t *testing.T) {
 			t.Errorf("POST %s with its own Origin: 403", e.path)
 		}
 	}
-	if posts != 11 {
-		t.Errorf("%d POST routes, the briefs name 11 (login, logout, four actions, five system routes of RTUI2)", posts)
+	if posts != 13 {
+		t.Errorf("%d POST routes, the briefs name 13 (login, logout, four actions, RTUI3 router apply and confirm, five system routes of RTUI2)", posts)
 	}
 	// the upload reaches no action here: the fake is no Uploader (404)
 	if n := len(act.called()); n != 8 || len(fa.tries()) != 1 {
@@ -139,7 +139,8 @@ func TestBodyLimitPerRoute(t *testing.T) {
 	b, _, act := actionBed(t)
 	limits := map[string]int{"/api/login": 256, "/api/logout": 0, "/api/settings/save": 1024, "/api/settings/reset": 512,
 		"/api/speed/run": 0, "/api/speed/stop": 0, "/api/system/firmware/prepare": 1024, "/api/system/firmware/upload": MaxUpload,
-		"/api/system/firmware/flash": 512, "/api/system/firmware/cancel": 0, "/api/system/factory-reset": 512}
+		"/api/system/firmware/flash": 512, "/api/system/firmware/cancel": 0, "/api/system/factory-reset": 512,
+		"/api/router/apply": 1024, "/api/router/confirm": 0}
 	for _, e := range routes() {
 		if e.method != methodPost {
 			continue

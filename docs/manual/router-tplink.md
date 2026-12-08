@@ -61,9 +61,9 @@ There is no USB stick needed. Data lives in RAM (1.5 MiB) and a small copy is ke
 | Engine | On the router | Why |
 | :--- | :--- | :--- |
 | iPerf3 | yes | plain TCP to the iPerf3 servers in the settings |
-| LibreSpeed | yes, when a person starts a test (web page or `nmbd --speedtest`), after the iPerf3 servers; not in the schedule | plain HTTP only: the 8 bundled servers that answer over HTTP (Clouvider London, Frankfurt, Amsterdam, Atlanta, Los Angeles; CESNET and Turris Prague; SOX Belgrade; probed 2026-12-06) or the owner's own servers in the settings (`librespeed_servers`); the public list is HTTPS and is not fetched |
-| Cloudflare | only if it fits, through OpenWrt's own HTTPS tool, marked lower precision | needs HTTPS |
-| fast.com (Netflix) | only if it fits, as Cloudflare | needs HTTPS |
+| LibreSpeed | yes, when a person starts a test (web page or `nmb-speedtest`) and `librespeed` is in speedtest.mixed_engines, after the iPerf3 servers when `iperf3` is in it too; not in the schedule | plain HTTP only: the 8 bundled servers that answer over HTTP (Clouvider London, Frankfurt, Amsterdam, Atlanta, Los Angeles; CESNET and Turris Prague; SOX Belgrade; probed 2026-12-06) or the owner's own servers in the settings (`librespeed_servers`); the public list is HTTPS and is not fetched |
+| Cloudflare | no: removed on the router (2026-12-08): over TLS the 400 MHz CPU reaches only about 8 Mbit/s, so the result says nothing of the line | `cloudflare` in speedtest.mixed_engines is ignored (log line `speed_engines_ignored`) |
+| fast.com (Netflix) | no: removed on the router, as Cloudflare | `fastcom` is ignored as well |
 | RTR (netztest.at) | no | needs HTTPS |
 | Ookla (Speedtest.net) | no | Ookla publishes no program for MIPS |
 

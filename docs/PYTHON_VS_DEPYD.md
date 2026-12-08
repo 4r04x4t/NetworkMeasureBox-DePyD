@@ -35,8 +35,8 @@ a server:
 - **System**: signed updates with rollback, backup and restore, self-healing, self-test.
 
 TP-Link router (NMB image flashed 2026-12-07): ping probe, outages, iPerf3 client, web page and
-`nmbd` command line, LibreSpeed. Cloudflare and fast.com (download only, via a broker) are built but
-not yet measured on the device. Details: [`router-parity.md`](router-parity.md).
+`nmbd` command line, LibreSpeed. Cloudflare and fast.com are removed on the router (2026-12-08):
+about 8 Mbit/s over TLS on its 400 MHz CPU, results not sufficient. Details: [`router-parity.md`](router-parity.md).
 
 ## 3. What the Python version has and DePyD does not have yet
 

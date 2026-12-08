@@ -3,7 +3,7 @@
 # ADD and REMOVE arrays of imagebuilder.sh equal these rows. Columns: package, decision, reason.
 nmbd	add	the product, image-only (B3)
 procd-ujail	add	ujail: user nmb, no capability, no_new_privs (B1; SPD-1 dropped CAP_NET_RAW)
-wpa-supplicant-mini	add	Wi-Fi only as a WPA2 station uplink, no access point, no wolfSSL
+wpad-mini	add	Wi-Fi: WPA2 station uplink and the web page's access point and guest network (RTUI3), no wolfSSL
 kmod-usb2	add	USB host (EHCI), default set of the profile, for storage and tethering
 kmod-usb-ledtrig-usbport	add	USB port LED, default set of the profile
 kmod-usb-storage	add	USB stick for measurement data and logs (9.6)
@@ -25,9 +25,9 @@ uhttpd	remove	no web server of another project
 opkg	remove	nothing is installed on the device; updates are whole images
 ca-bundle	remove	the CA store is /etc/nmb/ca.pem, roots of the allowed hosts only (RTHTTPS)
 libustream-wolfssl	remove	mbedTLS is the one TLS library (227 KB against 528 KB ipk)
-ppp	remove	a probe behind the main router dials nothing
-ppp-mod-pppoe	remove	a probe behind the main router dials nothing
-dnsmasq	remove	the probe is a DHCP client and serves no DHCP or DNS (owner)
+ppp	remove	PPPoE does not fit: with it the image leaves 983,040 B of overlay, below 1 MiB (RTUI3)
+ppp-mod-pppoe	remove	PPPoE does not fit (RTUI3)
+dnsmasq	add	DHCP server of the web page's LAN and guest settings (RTUI3; disabled until switched on)
 odhcpd-ipv6only	remove	no RA/DHCPv6 server role
-wpad-basic-wolfssl	remove	replaced by wpa-supplicant-mini (station only)
+wpad-basic-wolfssl	remove	replaced by wpad-mini (no wolfSSL)
 uboot-envtools	remove	NMB never touches the bootloader (owner)

@@ -11,10 +11,10 @@ Columns: **on router** = in the router's `nmbd` now; **can fit** = planned, fits
 Budgets (measured 2026-12-06, pkg/RTPARITY): `nmbd` for MIPS 5,963,967 B stripped (budget 6,029,312),
 1,508,604 B xz -9e (budget 1,572,864, raised from 1,507,328 for LibreSpeed); sysupgrade image of the
 last build 6,423,357 B of 8,192,000 (0x7d0000); overlay 1.4 MB free; RAM 2–6 MB free.
-RTUI2 (2026-12-08): the stripped file grows in 64 KiB steps (the read-only segment is page aligned
-to 0x10000); with the System page it is again 5,963,967 B, but its read-only segment ends 16 B
-before the next step (0x26fff0 of 0x270000). The next addition to nmbd crosses it (+65,536 B,
-over the budget) unless something leaves first (RTFIX3 removes the HTTPS engines).
+RTUI2 with RTUI3 (2026-12-08): the stripped file grows in 64 KiB steps (the read-only segment is
+aligned to 0x10000). With both pages it is 6,029,503 B (int/5 without RTUI2: 5,963,967 B); memory.sh:
+load-sum 6,037,412 B of 6,291,456 (int/5: 5,988,324), load-largest 3,245,084, writable 222,476;
+xz -9e 1,549,956 B of 1,572,864. The stripped budget is raised one step to 6,094,848.
 
 ## Measuring
 
@@ -24,8 +24,8 @@ over the budget) unless something leaves first (RTFIX3 removes the HTTPS engines
 | iPerf3 speed test (manual + schedule) | on router | plain TCP |
 | LibreSpeed | on router (since RTPARITY) | plain HTTP only: 8 bundled HTTP servers + owner's own; person-started tests only; own UDP DNS stub (Go's resolver would cost about 150 KB) |
 | Server name and location (SRVLOC) | on router | stored with each row |
-| Cloudflare speed test | through the broker, download only (RTHTTPS-2) | internal/speed/brokered: nmb-fetch count mode (bytes counted and dropped in the broker, never in RAM or nmbd), a 1 MiB probe then a fetch sized to about 8 s (at most 50 MiB, within the data budget); time from /proc/uptime in centiseconds incl. the TLS handshake, so raw_json says `"precision":"lower precision (router)"`, engine_version `router-broker-1`; server_name Cloudflare, server_location the colo of /cdn-cgi/trace. Runs for a person's job when `cloudflare` is in speedtest.mixed_engines (default yes), under the memory guard. No upload (its body would sit in tmpfs) |
-| fast.com | through the broker, download only (RTHTTPS-2) | as Cloudflare; page flow fast.com → app script → public token → api.fast.com (urlCount=1) → one target `/speedtest/range/0-N`; server_location city, country of the target; the API's client address is not kept. Runs when `fastcom` is in speedtest.mixed_engines (default no). The app script (about 130 KB) passes through nmbd's memory once per run |
+| Cloudflare speed test | removed | removed on the router: results not sufficient (owner decision 2026-12-08, RTFIX3): measured on the real router by hand, Cloudflare 8.0–8.8 Mbit/s over TLS (uclient-fetch, 25 MB, 22.7–24.9 s), plain HTTP 4.4–16.3 Mbit/s, CPU-bound on the 400 MHz 24Kc while the line does about 930 Mbit/s on the Pi; the HTTPS broker nmb-fetch went with it. `cloudflare`/`fastcom` in speedtest.mixed_engines are ignored on the router (log line `speed_engines_ignored` at start). The PC/Pi build keeps both engines |
+| fast.com | removed | as Cloudflare |
 | RTR (netztest.at) | cannot fit | HTTPS and a WebSocket-like protocol over TLS |
 | Ookla | cannot fit | Ookla publishes no MIPS program |
 | OONI | cannot fit | HTTPS, Tor/large probe lists; RAM |
@@ -53,44 +53,49 @@ over the budget) unless something leaves first (RTFIX3 removes the HTTPS engines
 | dashboard, speed, outages, settings | on router | |
 | account (password) | on router (`--web-password`, forced change) | |
 | engines, iperf, automation | partly (settings page) | iPerf3 + LibreSpeed settings (Cloudflare and fast.com switches dropped from RTUI2: owner 2026-12-08 removes both engines from the router build) |
-| update (firmware), maint (factory reset) | on router (page System, RTUI2) | through the root helper `nmb-sysop`, signed images only (below) |
+| update (firmware), maint (factory reset) | on router (page System, RTUI2) | through the one root helper `nmb-rcfg` (its part `nmb-rcfg-fw`), signed images only (below) |
 | telegram | cannot fit | HTTPS (see bot) |
-| network, lanwan, devices, guestwifi, ports, protect, adblock, proxy, vpn, openvpn, tailscale | cannot fit / not wanted | the image's LAN design is a DHCP client; OpenWrt's own tools; RAM |
+| network, lanwan, devices, guestwifi (basic) | on router as one page `/router` (RTUI3, 2026-12-08) | Wi-Fi AP, guest Wi-Fi, WAN DHCP/static + NAT (PPPoE cannot fit: overlay 983,040 B < 1 MiB with ppp), LAN address + DHCP server + leases, host name, time zone, restart, log; through root's helper nmb-rcfg; 90 s roll back. Embedded page + 11 text bundles: about 17 KB of nmbd (budgets: below, RTUI2 with RTUI3). Not run on the real router yet |
 | backup, components, system, storage, selftest, devlog, capture, traceroute, remote, mail, appearance, shellsw | cannot fit | each needs TLS, the database, or root actions the router's sandbox does not allow |
 
-## Root actions of the web page: the nmb-sysop channel (RTUI2)
+## Root actions of the web page: the one root helper nmb-rcfg (RTUI3, RTUI2)
 
-`nmbd` runs as user nmb in ujail and can do no root action. The page's root actions go through one
-allow-listed channel to the root helper `/usr/libexec/nmb-sysop` (procd service, root, no jail, started
-by `/etc/init.d/nmb-sysop`, START 97). The protocol, for packages that add actions (RTUI3: Wi-Fi and the
-other basic settings):
+`nmbd` runs as user nmb in ujail and can do no root action. Every root action of the page goes
+through one allow-listed channel to one root helper, `/usr/libexec/nmb-rcfg` (procd service, root, no
+jail, `/etc/init.d/nmb-rcfg`, START 97), with its parts `nmb-rcfg-areas` (router settings, RTUI3) and
+`nmb-rcfg-fw` (firmware update and factory reset, RTUI2), both sourced, mode 0644. One spool, one init
+script, one process. For packages that add actions:
 
-- **Folder** `/tmp/nmb-sysop` (root 0755, made new at each start): `in/` (nmb 0700), `wake` (FIFO
-  root:nmb 0620), `ans` (root 0644), the helper's own files.
-- **Request**: `nmbd` (internal/sysop `Client.Ask`) writes `in/ask.tmp` (0600, O_EXCL, no link), renames
-  it to `in/ask` and writes a line to `wake`. Lines: `id=` (16 hex), `verb=`, then the verb's fields as
-  `name=value`, in the list's order. The helper moves `in/ask` into its own folder before reading it (nmb
-  can no longer swap it), takes only a regular file of at most 512 bytes, splits each line at the first
-  `=`, and refuses (`code=refused`) a verb or field set not in its list `VERBS` / `FIELDS`. A value is
-  never evaluated; each verb's function checks its own values again.
-- **Allow list**: in two places that must agree: `verbs` in `internal/sysop/sysop.go` (field names and
-  a check of each value; nothing is written for a request outside it) and `VERBS`/`FIELDS` in
-  `nmb-sysop`. Today: `prepare:size,sig`, `flash`, `cancel`, `factory`, `status`.
-- **One request at a time**; each answers by rewriting `ans` whole (rename): `id`, `state`, `code`,
-  `size`, `sha256`, `version`, `mem_kb`, `where`. `nmbd` reads it only as uid 0's regular file of one
+- **Spool** `/tmp/nmb-rcfg` (root 0755, made new at each start): `req/` (nmb 0700), `wake` (FIFO
+  root:nmb 0620), `out/` (root 0750, group nmb reads), `bak/` and `fw/` (root 0700), `fw.pipe` (nmb
+  0600, only while an image is awaited).
+- **Request**: `nmbd` (internal/rcfgspool `Client.Ask`; internal/sysop asks through it) writes
+  `req/ID.tmp` (0600, O_EXCL, no link), renames it to `req/ID` and writes `ID` to `wake`. Lines `a=ACTION`
+  then `name=value` (names `[a-z]`, values printable ASCII of at most 100 bytes). The helper takes only a
+  regular file of at most 2 KiB, deletes it, splits each line at the first `=`, puts a value only into
+  its fixed variable `f_NAME` (no eval), refuses an unknown action or field (rc 3) and checks each
+  value again in the action. Answer: `out/ID` (KEY=VALUE lines) and then `out/ID.st` (`rc=N`: 0 done,
+  1 a field refused, 2 busy or wrong state, 3 bad request, 4 failed), root's files `nmbd` only reads.
+- **Allow list**: `rcfgspool.Actions` in Go and the `case` of `handle` in `nmb-rcfg`; the system
+  actions also `verbFields` in `internal/sysop`. Today: `show wifi guest wan lan system confirm reboot`
+  (RTUI3) and `fw_prepare` (size, sig), `fw_flash`, `fw_cancel`, `factory`, `fw_status` (RTUI2).
+- **One request at a time**; the loop waits at most 2 s on `wake`, then looks at the update's reader
+  and timers (`fw_tick`). The update's state is `out/fw` (rewritten whole: `id`, `state`, `code`,
+  `size`, `sha256`, `version`, `mem_kb`, `where`); `nmbd` reads it only as uid 0's regular file of one
   link, at most 1 KiB, every value of its plain form (`sysop.Client.Read`).
-- **The web side** (`internal/routerd/websystem.go`): needs a session, the page's own Origin (CSRF),
-  root's `[web] actions = all`, a rate limit (5 s gap, 20 an hour), the password again for every action
-  that changes something, and writes one audit line per accepted action (`web_system_<verb>`, never the
-  password, token or signature). A new action adds a lite route (`internal/web/lite/routes.go`), an
-  `Action*` kind after `ActionStop`, its form fields, a `verbs` row and a helper case.
+- **The web side**: a session, the page's own Origin (CSRF), root's `[web] actions = all`, a rate
+  limit, the password again for every change, one audit line per accepted action
+  (`web_router_*`, `web_system_<action>`, never a password, key, token or signature). A new action adds
+  a lite route, an `Action*` kind, its form fields, a row in `rcfgspool.Actions` and a case in the helper.
 - **Firmware**: the image never passes through `nmbd`'s memory: the upload route
   (`/api/system/firmware/upload`, `application/octet-stream`, at most 8,126,464 bytes) is read from the
-  connection in 4 KiB pieces and written into the FIFO `fw.pipe` (nmb 0600) that the helper's `head -c
-  SIZE` reads into the stick (`/mnt/nmb-data/.nmb-fw/fw.bin`) or RAM (`/tmp/nmb-sysop/fw.bin`); `nmbd`'s
+  connection in 4 KiB pieces and written into the FIFO `fw.pipe` that the helper's `head -c SIZE` reads
+  into the stick (`/mnt/nmb-data/.nmb-fw/fw.bin`, vfat only) or RAM (`/tmp/nmb-rcfg/fw/fw.bin`); `nmbd`'s
   `fsize` limit (16 KiB) does not apply to a FIFO. Checks: exact size, `usign -V` with
   `/etc/nmb/rtimg.pub` (the NMB image key), `sysupgrade -T`, fwtool metadata for the version, sha256.
   Memory: see the manual, section 8.
+| ports, protect, adblock, proxy, vpn, openvpn, tailscale | cannot fit / not wanted | OpenWrt's own tools; RAM |
+| backup, components, system, storage, selftest, devlog, capture, traceroute, remote, mail, appearance, shellsw | cannot fit | each needs TLS, the database, or root actions the router's sandbox does not allow |
 
 ## Other programs of the general build
 
@@ -125,14 +130,43 @@ twice. No way below starts a Go process:
 - **Shell, as root:** `nmb-speedtest` (or `nmb-speedtest stop`). The busybox script writes the request
   file `/tmp/nmb/nmbd/speed.ask` (`id=…`, `verb=run|stop`); nmbd reads it at its next tick (5 s), only
   as a regular root-owned file of one link, at most 64 bytes, removes it, and does what `speed.run` /
-  `speed.stop` do (a person's job: iPerf3, LibreSpeed, and Cloudflare / fast.com as
-  `speedtest.mixed_engines` says, the same queue, caps and refusals). The answer `speed.ans` (nmbd's
+  `speed.stop` do (a person's job: the engines of `speedtest.mixed_engines` among iPerf3 and
+  LibreSpeed, RTFIX3; the same queue, caps and refusals). The answer `speed.ans` (nmbd's
   own 0640 file, at most 8 KiB) holds the job as `speed.job` shows it and is rewritten until the job is
   done; the script prints it as one JSON line and exits 0 when the job's outcome is ok.
 
-The HTTPS broker's spool is `/tmp/nmb-fetch` (root makes it, nmb owns it), not below `/tmp/nmb`: nmbd's
-init script mounts its own 64 KiB, 32-inode tmpfs on `/tmp/nmb` after the broker's script, which hid
-the spool (RTFIX2, fault 4), and a broker answer of up to 1 MiB would not fit that mount.
+## A person's job runs only the engines of mixed_engines (RTFIX3, 2026-12-08)
+
+Fault 6 (image-rtfix2, 2026-12-07 23:27Z): with `speedtest.mixed_engines = cloudflare` a person's
+job ran iPerf3 (error, timeout, 44 s), LibreSpeed (skipped_busy, cycle_deadline, 109 s, 3.9 MB moved)
+and then Cloudflare (1 MiB probe, then timeout, 144 s); nmbd 67 % CPU, 100 % sys, kswapd busy,
+`MemAvailable` down to 3.8 MB, load 4.5: page-cache thrash with nmbd as the load. Causes in the code:
+
+- The router runner ran the iPerf3 servers and LibreSpeed for every person's job and only checked
+  `mixed_engines` for the brokered engines. The key means "the engines of a person-started run"
+  (spec/config/keys.json, owner decision 26): now a person's job on the router runs exactly the
+  engines it names, in the order iPerf3, LibreSpeed, one at a time; a list with neither is
+  refused as not configured. Cloudflare and fast.com are no longer on the router (below). The schedule stays iPerf3 only.
+- The memory guard cut only a plan's explicit stream count; LibreSpeed's plan has 0 (its default,
+  6 download streams, 6 × 64 KiB read buffers and 6 sockets' kernel buffers), so it ran with 6.
+  The guard now scales a plan of 0 too: at the idle 5.8 MB one stream.
+- LibreSpeed's per-stream buffer and upload block are 16 KiB on the router (64 KiB general).
+- Before each engine after iPerf3 nmbd settles: `debug.FreeOSMemory`, then up to 20 s (1 s steps)
+  until `MemAvailable` is at the guard's start level (5 MiB); the engine's guard then decides.
+
+Cloudflare by hand on the router (2026-12-08, nmbd running): `uclient-fetch` of 25 MB three times
+took 22.7–24.9 s, 8.0–8.8 Mbit/s (TLS 1.2, colo BUD), `MemAvailable` steady at 5.3–5.4 MB; plain
+HTTP 4.4–16.3 Mbit/s. TLS is CPU-bound at about 8 Mbit/s on the 24Kc, so the result says nothing of
+a line that does about 930 Mbit/s on the Pi. **Owner decision 2026-12-08: Cloudflare and fast.com
+are removed from the router build** (internal/speed/brokered, the broker nmb-fetch with its init
+script, jail, spool and selftest, internal/fetchspool, internal/collector/brokerpost). `uclient-fetch`
+and `libustream-mbedtls` stay for nmb-geo (ipinfo.io); `/etc/nmb/ca.pem` now holds only ISRG Root X1
+(1,939 B) and nmb-geo passes it with `--ca-certificate` (before, nmb-geo had no CA store at all:
+`ca-bundle` is not in the image). The general build keeps both engines unchanged.
+
+The person's iPerf3 run and the scheduled one use the same plan (`planOf(conf.Iperf)`: the [iperf]
+section's duration, parallel, direction); there is no separate person plan. Its timeout on
+2026-12-07 is not explained by the code; to be seen again with iPerf3 alone in mixed_engines.
 
 ## Memory under a speed test, HTTPS and WireGuard (RTHTTPS, 2026-12-06)
 
@@ -176,39 +210,26 @@ instead of `ca-bundle` would give back about 110 KB. RAM: TLS costs nothing whil
 the WireGuard modules (about 120 kB of `.ko`) are loaded at boot, so idle MemAvailable would go from
 about 5,990 kB to about 5,870 kB, above the 5 MiB (5,120 kB) floor. Not measured on the device.
 
-**The fetch broker (built, owner decision 2026-12-06).** nmbd keeps its execve block and its proof.
-`/usr/libexec/nmb-fetch` (busybox ash, started by `/etc/init.d/nmb-fetch` through ujail as user
-`nmb`, no capability, no_new_privs) is the only program that runs `uclient-fetch`. nmbd
-(`internal/fetchspool`) writes a request into `/tmp/nmb-fetch/req` (method, host, path, answer limit),
-a POST body as a 0600 file next to it, and wakes the broker through the FIFO `/tmp/nmb-fetch/wake`.
-The broker checks the host against `/etc/nmb/fetch-hosts` (exact name, or `*.SUFFIX` for one label),
-the path against a fixed character set, runs `uclient-fetch -q -T 20 -Y off
---ca-certificate=/etc/nmb/ca.pem -O - [--post-file=BODY] https://HOST/PATH` (no shell, no other
-argument), cuts the answer at the limit (at most 1 MiB, in RAM), stops the fetch after 60 s, deletes
-the request and the body, and writes the status last. Tests: `tools/router/fetch-selftest.sh`
-(build.sh step router:fetch; 22 cases in the rootfs's busybox under qemu-mips) and
-`go test ./internal/fetchspool` (also as a MIPS binary under qemu-mips).
+**The fetch broker** (RTHTTPS, owner decision 2026-12-06) was removed in RTFIX3 with Cloudflare and
+fast.com; no program of the image needs it.
 
 **Secrets never on a command line.** Every argument of `uclient-fetch` is readable in
 `/proc/<pid>/cmdline`. A token or password goes only into the POST body file. So:
 
 | Service | Router | Why |
 | :--- | :--- | :--- |
-| Cloudflare speed test | can (no secret) | `speed.cloudflare.com` allowed |
-| fast.com | can (its public app token in the URL is not a person's secret) | `api.fast.com`, `*.oca.nflxvideo.net` allowed |
-| Upload to nmb-collector | sender ready (RTHTTPS-2), worker not wired | nmb-collector also takes the token as the body's first line `token=VALUE` when the request has no `Authorization` header (internal/collector/wire.ReadBodyToken: capped at 207 bytes before the token check, constant-time digest compare, the line never logged; a wrong line counts toward the lock-out). The router sends through the broker with internal/collector/brokerpost (token only in the 0600 body file). The collector host must be in /etc/nmb/fetch-hosts and chain to ca.pem: no fingerprint pin on the router. General clients keep the header |
+| Cloudflare speed test | removed (RTFIX3) | results not sufficient on the 24Kc |
+| fast.com | removed (RTFIX3) | as Cloudflare |
+| Upload to nmb-collector | no path (RTFIX3) | the broker and its sender (internal/collector/brokerpost) were removed with Cloudflare/fast.com; the worker was never wired. A router upload needs a new path |
 | Telegram bot | cannot on router | the bot token is part of the URL path |
 | DynDNS (DuckDNS, dynv6, deSEC, Cloudflare DNS, No-IP) | cannot on router | token in the URL, Basic auth, or an `Authorization` header |
 
-**CA file.** `/etc/nmb/ca.pem` holds only the roots of the allowed hosts (5 roots, 5,497 bytes;
-`ca-bundle`, 122,880 B squashfs, is removed). Checked 2026-12-06:
+**CA file.** `/etc/nmb/ca.pem` holds only the roots of the image's HTTPS hosts (since RTFIX3 one
+root, 1,939 bytes; `ca-bundle`, 122,880 B squashfs, is not in the image). Checked 2026-12-08:
 
 | Host | Chain | Leaf expires |
 | :--- | :--- | :--- |
-| speed.cloudflare.com | WE1 → GTS Root R4 (cross-signed by GlobalSign Root CA) | 2027-01-20 |
-| api.fast.com | DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3 | 2027-02-18 |
-| `*.1.oca.nflxvideo.net` | checked 2026-12-06 with a real fast.com answer from this PC (page → script → token → API): ipv4-c001-bud001-digihu-isp.1.oca.nflxvideo.net, cert `*.1.oca.nflxvideo.net`, DigiCert Global G3 TLS ECC SHA384 2020 CA1 → DigiCert Global Root G3; ca-check.sh with that sample host: ok. Targets have two labels before oca.nflxvideo.net, so fetch-hosts has `*.1.` and `*.2.oca.nflxvideo.net` | 2026-12-30 (the target's own cert) |
-| fast.com | DigiCert Global G2 TLS RSA SHA256 2020 CA1 → DigiCert Global Root G2 | 2027-04-16 |
+| ipinfo.io (nmb-geo) | Let's Encrypt YR1 → Root YR → ISRG Root X1 | 2027-01-28 |
 
 Update: add the root's exact subject CN to `tools/router/ca-roots.txt`, run
 `tools/router/ca-trim.sh <ca-bundle .ipk of the pinned release>`, then `tools/router/ca-check.sh

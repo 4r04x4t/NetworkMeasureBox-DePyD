@@ -119,7 +119,9 @@ matrix_changes() {
 }
 # resolver_text DIR: the lines of the image's files under DIR that name a resolver file or set a
 # resolver option (U-R14: there must be none)
-resolver_text() { grep -rnE 'resolv\.conf|peerdns|dns_metric|\.dns(_search)?=' -- "$1" || true; }
+# usr/libexec/nmb-rcfg-areas is the one exception (RTUI3): the owner's static WAN sets its DNS
+# servers from the router page; the probe's own uplinks still set none
+resolver_text() { grep -rnE --exclude=nmb-rcfg-areas 'resolv\.conf|peerdns|dns_metric|\.dns(_search)?=' -- "$1" || true; }
 
 # uplink_real: the cases with the script itself, then its print on the PC
 uplink_real() {

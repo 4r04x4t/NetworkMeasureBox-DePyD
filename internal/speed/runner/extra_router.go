@@ -10,29 +10,45 @@ import (
 	"nmb/internal/speed/budget"
 )
 
-// The router's further engines (packages RTPARITY, RTHTTPS-2): a job a person started runs
-// LibreSpeed over plain HTTP after the iPerf3 servers, then each engine of More whose code is in
-// speedtest.mixed_engines (Cloudflare and fast.com through the HTTPS broker). The schedule stays
-// iPerf3 only, so the data budget of the automatic runs does not change.
+// The router's further engine (packages RTPARITY, RTFIX3): a job a person started runs exactly
+// the engines whose codes are in speedtest.mixed_engines, one after the other: the iPerf3
+// servers, then LibreSpeed over plain HTTP. Cloudflare and fast.com are not on the router (owner
+// decision 2026-12-08: about 8 Mbit/s over TLS on the 24Kc is no usable result); their codes are
+// ignored here. Before LibreSpeed the runner settles (Settle: memory back to the system and a
+// wait for MemAvailable), so iPerf3's buffers are gone before it starts (fault 6). The schedule
+// stays iPerf3 only, so the data budget of the automatic runs does not change.
 
-// extraFor: a person's job has the HTTP engines to run, even with no iPerf3 server.
-func (r *Runner) extraFor(j *job) bool {
-	return (r.o.HTTP != nil || len(r.o.More) > 0) && j.origin != budget.OriginScheduled
+// iperfCode is iPerf3's code in speedtest.mixed_engines.
+const iperfCode = "iperf3"
+
+// wanted: a person's job on the router runs an engine only when mixed_engines names it.
+func wanted(conf speedconf.Settings, code string) bool {
+	return slices.Contains(conf.Speedtest.MixedEngines, code)
 }
 
-// runExtra runs the further engines of a person's job in order; a stopped job runs nothing more.
+// personServers are the iPerf3 servers of the job: a person's job has none unless iperf3 is in
+// mixed_engines (RTFIX3: mixed_engines = cloudflare ran iPerf3 and LibreSpeed as well).
+func (r *Runner) personServers(j *job, conf speedconf.Settings, servers []server) []server {
+	if j.origin == budget.OriginScheduled || wanted(conf, iperfCode) {
+		return servers
+	}
+	return nil
+}
+
+// extraFor: a person's job has LibreSpeed to run, even with no iPerf3 server.
+func (r *Runner) extraFor(j *job, conf speedconf.Settings) bool {
+	return j.origin != budget.OriginScheduled && r.o.HTTP != nil && wanted(conf, r.o.HTTP.Code)
+}
+
+// runExtra runs LibreSpeed for a person's job after settling; a stopped job runs nothing more.
 func (r *Runner) runExtra(j *job, conf speedconf.Settings) {
-	if !r.extraFor(j) {
+	if !r.extraFor(j, conf) || j.ctx.Err() != nil {
 		return
 	}
-	if r.o.HTTP != nil {
-		r.runMaker(j, r.o.HTTP, conf)
+	if r.o.Settle != nil {
+		r.o.Settle(j.ctx)
 	}
-	for _, m := range r.o.More {
-		if slices.Contains(conf.Speedtest.MixedEngines, m.Code) {
-			r.runMaker(j, m, conf)
-		}
-	}
+	r.runMaker(j, r.o.HTTP, conf)
 }
 
 // runMaker runs one engine on the link of the default route, admitted against the shared budget

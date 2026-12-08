@@ -352,7 +352,7 @@ func routerRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, Resolve: resolveDirect, General: runner.GeneralOptions{HTTP: libreSpeed(identity(read)), More: brokeredEngines()}}
+		Links: runner.SysLinks{Src: netx.SystemSources()}, Resolve: resolveDirect, General: runner.GeneralOptions{HTTP: libreSpeed(identity(read)), Settle: settleRouter}}
 }
 
 // tcpRmemPath holds the kernel's receive-buffer autotuning limits (the ceiling the package's

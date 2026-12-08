@@ -67,7 +67,9 @@ func (e *Engine) Run(ctx context.Context, req speed.Request) (speed.Result, erro
 	if err != nil || avail < e.lim.Start {
 		return speed.Result{Reason: speed.ReasonMemoryLow}, nil
 	}
-	if allowed := e.streams(avail); req.Plan.Streams > allowed {
+	// A plan of 0 streams is the engine's own default (LibreSpeed: 6), which the guard did not
+	// cut before RTFIX3; it gets what MemAvailable pays for as well.
+	if allowed := e.streams(avail); req.Plan.Streams == 0 || req.Plan.Streams > allowed {
 		req.Plan.Streams = allowed
 	}
 	inner, cancel := context.WithCancel(ctx)

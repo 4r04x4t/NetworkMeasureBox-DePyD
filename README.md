@@ -32,7 +32,7 @@ the TP-Link TL-WR1043ND v1 image (OpenWrt, MIPS, 25 MB RAM), which carries a sli
 | Ping probe | 4 public resolvers every 500 ms; one summary per minute (loss, min/avg/max/p95, jitter) | PC/Pi, router |
 | Outages | Start, end and length when every target is lost for 15 s; an unsendable ping counts as loss | PC/Pi, router |
 | iPerf3 | Speed test against a server you choose, on a schedule and on demand, daily data limit; own iPerf3 server | PC/Pi, router (client) |
-| Other speed engines | Cloudflare, LibreSpeed, fast.com, RTR-Netztest, Ookla (after you accept its terms), mixed schedules | PC/Pi; router: LibreSpeed, Cloudflare and fast.com (download only) |
+| Other speed engines | Cloudflare, LibreSpeed, fast.com, RTR-Netztest, Ookla (after you accept its terms), mixed schedules | PC/Pi; router: LibreSpeed only (Cloudflare and fast.com removed on the router 2026-12-08: about 8 Mbit/s over TLS on its CPU) |
 | History | SQLite database with retention, import of a Python NMB database | PC/Pi |
 | Exports and reports | CSV (ping, speed, outages), SLA dossier with charts, signed report, AI summary, e-mail | PC/Pi |
 | Web page | Port 8080, password login (forced change), 11 languages, settings pages for every area below | PC/Pi; router: dashboard, results, outages, settings |
@@ -55,9 +55,9 @@ Missing or partial (state in [`WORK_STATUS.md`](WORK_STATUS.md) and
 [`docs/GAPS_2026-12-05.md`](docs/GAPS_2026-12-05.md)):
 
 - M-Lab NDT7: not started.
-- Router: Cloudflare and fast.com are built (download only, via a broker) but not yet measured on
-  the device; RTR, Ookla, database, reports, bot, VPN and the network daemon do not fit its 25 MB
-  of RAM ([`docs/router-parity.md`](docs/router-parity.md)).
+- Router: Cloudflare and fast.com are removed on the router (2026-12-08): measured there by hand at
+  8.0–8.8 Mbit/s over TLS, not sufficient. RTR, Ookla, database, reports, bot, VPN and the network
+  daemon do not fit its 25 MB of RAM ([`docs/router-parity.md`](docs/router-parity.md)).
 - Telegram: some commands only show a status (`/vpn`, `/dyndns`, `/adblock`, `/wifi`); `/reboot`,
   CPU temperature, low disk and data cap alerts are missing.
 - Web: live WAN rate, purge of old data and logs, diagnostic `.tar.gz`, data-cap usage view.

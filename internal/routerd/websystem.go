@@ -12,8 +12,8 @@ import (
 )
 
 // The system actions of the router's page (package RTUI2): the firmware update and the factory
-// reset. nmbd cannot do either (user nmb, ujail): the root helper /usr/libexec/nmb-sysop does,
-// asked through its folder (internal/sysop). Here the page's requests are checked before the
+// reset. nmbd cannot do either (user nmb, ujail): the one root helper /usr/libexec/nmb-rcfg does,
+// asked through its spool (internal/sysop). Here the page's requests are checked before the
 // helper is asked: root's switch ([web] actions = all), the session, the form, a limit, and the
 // password again for prepare, flash and the reset (a cancel only undoes). The image is
 // uploaded by the session that prepared it, only while the helper is ready for exactly its

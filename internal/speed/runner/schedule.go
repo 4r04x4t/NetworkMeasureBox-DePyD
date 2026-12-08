@@ -377,8 +377,8 @@ func (r *Runner) execute(j *job, read *speedconf.Settings) {
 	if r.executeSet(j, conf) {
 		return
 	}
-	servers, plan := serversOf(conf.Iperf), planOf(conf.Iperf)
-	if len(servers) == 0 && !r.extraFor(j) {
+	servers, plan := r.personServers(j, conf, serversOf(conf.Iperf)), planOf(conf.Iperf)
+	if len(servers) == 0 && !r.extraFor(j, conf) {
 		r.noRow(j, reasonNotConfigured, "")
 		r.finish(j, outcomeSkipped, reasonNotConfigured)
 		return

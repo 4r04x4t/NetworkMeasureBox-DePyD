@@ -92,6 +92,7 @@ func (dm *daemon) startSpeed(d SpeedDeps) {
 		}
 		dm.speed.read = d.Config
 		dm.speed.conf, dm.speed.confSet = d.Config(), true
+		dm.noteRemovedEngines(dm.speed.conf)
 	}
 	dm.countListening()
 	if !d.Enabled {

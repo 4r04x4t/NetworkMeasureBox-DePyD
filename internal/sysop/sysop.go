@@ -1,15 +1,15 @@
-// Package sysop is nmbd's side of the router's system operations helper (package RTUI2,
-// /usr/libexec/nmb-sysop): the firmware update and the factory reset of the web page. nmbd runs
-// as user nmb in ujail and can do neither, so it writes a request into the helper's folder,
-// wakes the helper through the folder's FIFO and reads the helper's answer, a file it takes only
-// as root's own (regular, one link, uid 0, at most AnswerMax bytes). The image itself is never
+// Package sysop is nmbd's side of the firmware update and the factory reset of the web page
+// (package RTUI2), done by the router's one root helper /usr/libexec/nmb-rcfg (its part
+// nmb-rcfg-fw). nmbd runs as user nmb in ujail and can do neither, so it asks the helper through
+// its spool (internal/rcfgspool) and reads the update's state out/fw, a file it takes only as
+// root's own (regular, one link, uid 0, at most AnswerMax bytes). The image itself is never
 // held here: Upload copies the request body into the helper's FIFO as it comes, in small
 // pieces, so nmbd's memory does not grow with the image.
 package sysop
 
 import (
+	"context"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -18,29 +18,32 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
-	"nmb/internal/statefile/kernrand"
+	"nmb/internal/rcfgspool"
 )
 
-// Limits of the helper (nmb-sysop SIZEMAX, ASKMAX) and of the answer.
+// Limits of the helper (nmb-rcfg-fw SIZEMAX) and of the answer.
 const (
 	// MaxImage is the largest image: the WR1043ND v1's firmware partition (7,936 KiB).
 	MaxImage = 8126464
 	// AnswerMax bounds the answer file.
 	AnswerMax = 1024
-	// DefaultDir is the folder /etc/init.d/nmb-sysop makes.
-	DefaultDir = "/tmp/nmb-sysop"
+	// DefaultDir is the root helper's spool (/etc/init.d/nmb-rcfg makes it).
+	DefaultDir = rcfgspool.DefaultDir
+	// askWait bounds a request: the helper answers after stopping services for a prepare.
+	askWait = 30 * time.Second
 	// sigBytes is a usign signature: "Ed", the key number (8) and the Ed25519 signature (64).
 	sigBytes = 74
 	// chunk is the piece Upload copies at a time.
 	chunk = 4096
 )
 
-// The verbs of a request.
+// The verbs of a request: the helper's action names (nmb-rcfg-fw).
 const (
-	VerbPrepare = "prepare"
-	VerbFlash   = "flash"
-	VerbCancel  = "cancel"
+	VerbPrepare = "fw_prepare"
+	VerbFlash   = "fw_flash"
+	VerbCancel  = "fw_cancel"
 	VerbFactory = "factory"
 )
 
@@ -100,7 +103,7 @@ type Field struct{ Name, Value string }
 
 // verbFields is the allow list of the channel: each verb with the fields it carries, in their
 // order (fieldOK checks each value); ok false is a verb outside the list. The helper holds the
-// same list (nmb-sysop VERBS); a verb or field outside it is refused here before anything is
+// same actions (nmb-rcfg handle, nmb-rcfg-fw); a verb or field outside it is refused here before anything is
 // written. A later package adds a case here, its fields' checks in fieldOK, and one in the helper.
 func verbFields(verb string) (fields []string, ok bool) {
 	switch verb {
@@ -129,39 +132,36 @@ func sizeOK(v string) bool {
 	return err == nil && n >= 1 && n <= MaxImage && strconv.FormatInt(n, 10) == v
 }
 
-// Ask writes one request (an allow-listed verb and its fields, each once) and wakes the helper;
-// it returns the request's id.
+// Ask sends one request (an allow-listed verb and its fields, each once, in order) through the
+// root helper's spool and waits for its status; it returns the request's id. A status other than
+// done (the helper refused the request or its state) is ErrRequest.
 func (c Client) Ask(verb string, fields ...Field) (string, error) {
 	names, known := verbFields(verb)
 	if !known || len(fields) != len(names) {
 		return "", ErrRequest
 	}
-	text := ""
+	out := make([]rcfgspool.Field, len(fields))
 	for i, f := range fields {
 		if f.Name != names[i] || !fieldOK(f.Name, f.Value) {
 			return "", ErrRequest
 		}
-		text += f.Name + "=" + f.Value + "\n"
+		out[i] = rcfgspool.Field{Name: f.Name, Value: f.Value}
 	}
-	id, err := newID()
+	ctx, cancel := context.WithTimeout(context.Background(), askWait)
+	defer cancel()
+	got, err := rcfgspool.Client{Dir: c.dir()}.Ask(ctx, verb, out)
 	if err != nil {
-		return "", err
+		return "", ErrNoHelper
 	}
-	in := filepath.Join(c.dir(), "in")
-	tmp := filepath.Join(in, "ask.tmp")
-	_ = os.Remove(tmp) // a leftover of a failed write
-	if err := writeNew(tmp, []byte("id="+id+"\nverb="+verb+"\n"+text)); err != nil {
-		return "", err
+	if got.Code != rcfgspool.CodeDone {
+		return got.ID, ErrRequest
 	}
-	if err := os.Rename(tmp, filepath.Join(in, "ask")); err != nil {
-		return "", err
-	}
-	return id, c.wake()
+	return got.ID, nil
 }
 
 // Read reads the answer file, only as the owner's regular file of one link.
 func (c Client) Read() (Answer, error) {
-	f, err := os.OpenFile(filepath.Join(c.dir(), "ans"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(filepath.Join(c.dir(), "out", "fw"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return Answer{}, ErrNoHelper
 	}
@@ -242,7 +242,7 @@ func word(v string) bool {
 	return true
 }
 
-// Upload copies exactly size bytes of body into the helper's FIFO fw.pipe, chunk by chunk; each
+// Upload copies exactly size bytes of body into the helper's FIFO fw.pipe (in the spool), chunk by chunk; each
 // piece calls tick (the caller's idle timer). The FIFO must be a FIFO and is opened without
 // waiting: no reader (the helper is not ready) is ErrNoReader.
 func (c Client) Upload(body io.Reader, size int64, tick func()) error {
@@ -269,38 +269,4 @@ func (c Client) Upload(body io.Reader, size int64, tick func()) error {
 		}
 	}
 	return nil
-}
-
-func (c Client) wake() error {
-	f, err := os.OpenFile(filepath.Join(c.dir(), "wake"), os.O_WRONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return ErrNoHelper
-	}
-	_, err = f.Write([]byte("go\n"))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
-}
-
-// newID is 16 lower-case hex digits from the kernel's random source.
-func newID() (string, error) {
-	var b [8]byte
-	if err := kernrand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b[:]), nil
-}
-
-// writeNew creates name 0600, never through a link or over an old file.
-func writeNew(name string, b []byte) error {
-	f, err := os.OpenFile(filepath.Clean(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		_ = f.Close() // the write error is the one reported
-		return err
-	}
-	return f.Close()
 }

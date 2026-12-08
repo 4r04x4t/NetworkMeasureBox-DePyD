@@ -1,0 +1,321 @@
+#!/bin/sh
+# shellcheck disable=SC3045 # busybox ash: read -t
+# NMB root helper of the router's web page (packages RTUI3 and RTUI2): the one way the page does a
+# root action: the router's own settings (Wi-Fi, guest Wi-Fi, WAN, LAN, system; the areas file)
+# and the firmware update and factory reset (nmb-rcfg-fw). nmbd runs as user nmb in ujail and
+# cannot run uci or sysupgrade; this process runs as root (procd, /etc/init.d/nmb-rcfg) and takes
+# one request at a time from one spool (action name + checked fields, root-owned answer, audit
+# line). Further actions are added here (a case in handle, their fields in read_request).
+# The spool (SPOOL, made by the init script): nmbd writes req/ID (0600, lines a=ACTION, then
+# NAME=VALUE) and writes ID and a newline to the FIFO wake. This script reads and deletes req/ID,
+# checks the action and every field against fixed rules (no value ever reaches a shell string:
+# uci gets each value as one argv word "config.section.option=VALUE"), writes out/ID (the answer,
+# KEY=VALUE lines, never a password) and then out/ID.st ("rc=N": 0 done, 1 a field refused, the
+# answer names it, 2 busy, 3 bad request, 4 failed). out/ belongs to root: nmbd reads, never writes.
+# Changes that can cut the owner's connection (wifi, guest, wan, lan) keep a copy of the configs;
+# unless the action confirm comes within ROLLBACK s (and not before SETTLE s), the copy is put back.
+# Every change is one syslog line "audit: ..." (field names only, never a value of a secret).
+# Usage: nmb-rcfg serve. Functions share their variables (busybox ash, no local).
+
+readonly SPOOL="${NMB_RCFG_SPOOL:-/tmp/nmb-rcfg}"
+readonly CONF="${NMB_RCFG_CONF:-/etc/config}"
+readonly LEASES="${NMB_RCFG_LEASES:-/tmp/dhcp.leases}"
+readonly ROLLBACK="${NMB_RCFG_ROLLBACK:-90}"
+readonly SETTLE="${NMB_RCFG_SETTLE:-10}"
+# NMB_RCFG_TEST=1: no reload, no reboot (the selftest in the rootfs)
+readonly TEST="${NMB_RCFG_TEST:-}"
+readonly UPTIME="${NMB_RCFG_UPTIME:-/proc/uptime}"
+readonly MEMINFO="${NMB_RCFG_MEMINFO:-/proc/meminfo}"
+readonly KEEP='wireless network dhcp firewall'
+readonly GUEST_IP=192.168.244.1
+
+log() { logger -t nmb-rcfg -p "daemon.$1" "$2" 2>/dev/null; }
+say() { printf '%s=%s\n' "$1" "$2" >>"$o"; }
+
+# refuse FIELD REASON: the answer of a refused field (rc 1).
+refuse() {
+	say field "$1"
+	say reason "$2"
+	rc=1
+}
+
+# the checks and the areas (wifi, guest, wan, lan, system)
+# shellcheck source=tools/router/image-files/usr/libexec/nmb-rcfg-areas
+. "${NMB_RCFG_AREAS:-/usr/libexec/nmb-rcfg-areas}"
+# the firmware update and the factory reset (fw_*, factory)
+# shellcheck source=tools/router/image-files/usr/libexec/nmb-rcfg-fw
+. "${NMB_RCFG_FW:-/usr/libexec/nmb-rcfg-fw}"
+
+# --- the request -----------------------------------------------------------------------------
+
+# fields: the request's fields (one variable f_NAME each, never through eval: fixed names only)
+read_request() {
+	a='' f_on='' f_ssid='' f_key='' f_enc='' f_channel='' f_country='' f_proto='' f_ip='' f_mask=''
+	f_gw='' f_dns='' f_nat='' f_user='' f_pass='' f_dhcp='' f_start='' f_limit='' f_hostname='' f_zone='' bad=''
+	f_size='' f_sig=''
+	while IFS= read -r line; do
+		k=${line%%=*}
+		v=${line#*=}
+		[ "$k" != "$line" ] || { bad=1; continue; }
+		case "$k" in
+		a) a=$v ;; on) f_on=$v ;; ssid) f_ssid=$v ;; key) f_key=$v ;; enc) f_enc=$v ;;
+		channel) f_channel=$v ;; country) f_country=$v ;; proto) f_proto=$v ;; ip) f_ip=$v ;;
+		mask) f_mask=$v ;; gw) f_gw=$v ;; dns) f_dns=$v ;; user) f_user=$v ;; pass) f_pass=$v ;;
+		dhcp) f_dhcp=$v ;; start) f_start=$v ;; limit) f_limit=$v ;; hostname) f_hostname=$v ;;
+		zone) f_zone=$v ;; nat) f_nat=$v ;; size) f_size=$v ;; sig) f_sig=$v ;;
+		*) bad=1 ;;
+		esac
+	done <"$1"
+}
+
+# uset OPTION VALUE: one uci set, the value one argv word
+uset() { uci -q set "$1=$2" || fail=1; }
+udel() { uci -q delete "$1" 2>/dev/null; }
+
+# --- rollback --------------------------------------------------------------------------------
+
+pending() { [ -f "$SPOOL/bak/pending" ]; }
+
+# keep: copy the configs before a change that can cut the connection; start the timer
+keep() {
+	rm -rf -- "$SPOOL/bak"
+	mkdir -m 0700 -- "$SPOOL/bak" || return 1
+	for c in $KEEP; do
+		[ -f "$CONF/$c" ] && cp -p -- "$CONF/$c" "$SPOOL/bak/$c"
+	done
+	now=$(cut -d. -f1 "$UPTIME")
+	until=$((now + ROLLBACK))
+	printf '%s %s %s\n' "$id" "$((now + SETTLE))" "$until" >"$SPOOL/bak/pending"
+	# the timer counts on the uptime, not on one long sleep; it ends when the change is confirmed
+	# or replaced, and a stopped timer (the service stops) leaves the rollback to the next start
+	(
+		while sleep 1; do
+			[ "$(cut -d' ' -f1 "$SPOOL/bak/pending" 2>/dev/null)" = "$id" ] || exit 0
+			[ "$(cut -d. -f1 "$UPTIME")" -ge "$until" ] && roll_back && exit 0
+		done
+	) </dev/null >/dev/null 2>&1 &
+}
+
+roll_back() {
+	for c in $KEEP; do
+		[ -f "$SPOOL/bak/$c" ] && cp -p -- "$SPOOL/bak/$c" "$CONF/$c"
+	done
+	rm -f -- "$SPOOL/bak/pending"
+	log notice "audit: rollback of the last change (not confirmed in ${ROLLBACK} s)"
+	reload_all
+}
+
+reload_all() {
+	[ -n "$TEST" ] && return 0
+	wpad_follow
+	/etc/init.d/network reload
+	/etc/init.d/firewall reload
+	dnsmasq_state
+}
+
+# dnsmasq_state: dnsmasq runs only while a DHCP server is asked for (LAN or guest); it is off at
+# first boot, since the probe is a DHCP client (its RAM is kept for the measurements).
+dnsmasq_state() {
+	[ -n "$TEST" ] && return 0
+	[ -x /etc/init.d/dnsmasq ] || return 0
+	if [ "$(uci -q get dhcp.lan.ignore)" = 0 ] || [ "$(uci -q get wireless.nmb_guest.disabled)" = 0 ]; then
+		/etc/init.d/dnsmasq enable
+		/etc/init.d/dnsmasq restart
+	else
+		/etc/init.d/dnsmasq stop
+		/etc/init.d/dnsmasq disable
+	fi
+}
+
+# later CMD...: run after the answer is written (the reload can take seconds)
+later() {
+	[ -n "$TEST" ] && return 0
+	(
+		sleep 1
+		"$@"
+	) </dev/null >/dev/null 2>&1 &
+}
+
+# masq: the WAN zone masquerades while LAN (nmb_nat) or the guest network is sent out through it.
+# The probe's first-boot firewall forwards nothing (91-nmb-uplink); only these two switches do.
+masq() {
+	m=0
+	{ [ "$(uci -q get firewall.nmb_nat)" = forwarding ] || [ "$(uci -q get wireless.nmb_guest.disabled)" = 0 ]; } && m=1
+	i=0
+	while [ "$i" -lt 16 ]; do
+		[ "$(uci -q get "firewall.@zone[$i].name")" = wan ] && { uset "firewall.@zone[$i].masq" "$m"; return; }
+		i=$((i + 1))
+	done
+	fail=1
+}
+
+# wpad_follow: the supplicant/hostapd service runs while nmb-wifi-state wants it (the uplink, the
+# access point or the guest network is on)
+wpad_follow() {
+	[ -x /etc/init.d/wpad ] || return 0
+	# shellcheck source=tools/router/image-files/usr/libexec/nmb-wifi-state
+	. /usr/libexec/nmb-wifi-state
+	if nmb_ws_want; then
+		/etc/init.d/wpad enable
+		/etc/init.d/wpad start
+	fi
+	/sbin/wifi reload
+}
+
+# --- actions ---------------------------------------------------------------------------------
+
+do_show() {
+	pend=0
+	if pending; then
+		read -r _ _ until <"$SPOOL/bak/pending"
+		now=$(cut -d. -f1 "$UPTIME")
+		pend=$((until - now))
+		[ "$pend" -gt 0 ] || pend=0
+	fi
+	say pending_s "$pend"
+	ap=$(uci -q get wireless.nmb_ap.disabled)
+	say wifi_on "$([ "$ap" = 0 ] && echo 1 || echo 0)"
+	say wifi_ssid "$(uci -q get wireless.nmb_ap.ssid)"
+	say wifi_enc "$(uci -q get wireless.nmb_ap.encryption || echo psk2)"
+	say wifi_key_set "$([ -n "$(uci -q get wireless.nmb_ap.key)" ] && echo 1 || echo 0)"
+	say wifi_channel "$(uci -q get wireless.radio0.channel || echo auto)"
+	say wifi_country "$(uci -q get wireless.radio0.country)"
+	g=$(uci -q get wireless.nmb_guest.disabled)
+	say guest_on "$([ "$g" = 0 ] && echo 1 || echo 0)"
+	say guest_ssid "$(uci -q get wireless.nmb_guest.ssid)"
+	say wan_proto "$(uci -q get network.wan.proto)"
+	say wan_ip "$(uci -q get network.wan.ipaddr)"
+	say wan_mask "$(uci -q get network.wan.netmask)"
+	say wan_gw "$(uci -q get network.wan.gateway)"
+	say wan_dns "$(uci -q get network.wan.dns)"
+	say wan_nat "$([ "$(uci -q get firewall.nmb_nat)" = forwarding ] && echo 1 || echo 0)"
+	say wan_user "$(uci -q get network.wan.username)"
+	say lan_proto "$(uci -q get network.lan.proto)"
+	say lan_ip "$(uci -q get network.lan.ipaddr)"
+	say lan_mask "$(uci -q get network.lan.netmask)"
+	say lan_dhcp "$([ "$(uci -q get dhcp.lan.ignore)" = 0 ] && echo 1 || echo 0)"
+	say lan_start "$(uci -q get dhcp.lan.start)"
+	say lan_limit "$(uci -q get dhcp.lan.limit)"
+	say hostname "$(uci -q get system.@system[0].hostname)"
+	say zone "$(uci -q get system.@system[0].zonename || echo UTC)"
+	read -r up _ <"$UPTIME"
+	say uptime_s "${up%.*}"
+	while read -r k kb _; do
+		case "$k" in MemTotal: | MemAvailable:) say "mem_${k%:}_kb" "$kb" ;; esac
+	done <"$MEMINFO"
+	# leases: expiry mac ip name; a name is cut to printable characters
+	n=0
+	[ -f "$LEASES" ] && while read -r exp mac ip name _; do
+		n=$((n + 1))
+		[ "$n" -le 64 ] || break
+		say lease "$exp $mac $ip $(printf '%s' "$name" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)"
+	done <"$LEASES"
+	if [ -z "$TEST" ]; then
+		logread -l 40 2>/dev/null | tr -cd '\n -~' | cut -c1-200 | while IFS= read -r l; do say log "$l"; done
+	fi
+}
+
+do_confirm() {
+	pending || { say confirmed 0; return; }
+	read -r _ from _ <"$SPOOL/bak/pending"
+	now=$(cut -d. -f1 "$UPTIME")
+	if [ "$now" -lt "$from" ]; then
+		say wait_s "$((from - now))"
+		rc=2
+		return
+	fi
+	rm -f -- "$SPOOL/bak/pending"
+	say confirmed 1
+	audit 'confirm: the last change is kept'
+}
+
+do_reboot() {
+	audit reboot
+	[ -n "$TEST" ] || later /sbin/reboot
+}
+
+# commit CONFIG...: write the changes; a failed set or commit drops them all
+commit() {
+	if [ -n "$fail" ]; then
+		for c in "$@"; do uci -q revert "$c"; done
+		rm -f -- "$SPOOL/bak/pending"
+		rc=4
+		return
+	fi
+	for c in "$@"; do uci -q commit "$c" || rc=4; done
+}
+
+audit() {
+	[ "$rc" = 0 ] || return 0
+	log notice "audit: $1"
+	say ok 1
+}
+
+handle() {
+	id=$1 rc=0 fail=''
+	case "$id" in '' | *[!a-z0-9]*) return ;; esac
+	[ "${#id}" -le 16 ] || return
+	r=$SPOOL/req/$id
+	o=$SPOOL/out/$id
+	# answers of earlier requests: nmbd has read them (one request at a time)
+	# (out/fw is the update's state, kept)
+	find "$SPOOL/out" -type f ! -name fw -mmin +1 -exec rm -f {} + 2>/dev/null
+	: >"$o"
+	chmod 0640 "$o"
+	chgrp nmb "$o" 2>/dev/null
+	if [ ! -f "$r" ] || [ -L "$r" ] || [ "$(wc -c <"$r")" -gt 2048 ]; then
+		rc=3
+	else
+		read_request "$r"
+	fi
+	rm -f -- "$r"
+	[ -z "$bad" ] || rc=3
+	if [ "$rc" = 0 ]; then
+		case "$a" in
+		wifi | guest | wan | lan) pending && rc=2 ;;
+		esac
+	fi
+	if [ "$rc" = 0 ]; then
+		case "$a" in
+		show) do_show ;;
+		wifi) do_wifi ;;
+		guest) do_guest ;;
+		wan) do_wan ;;
+		lan) do_lan ;;
+		system) do_system ;;
+		confirm) do_confirm ;;
+		reboot) do_reboot ;;
+		fw_prepare | fw_flash | fw_cancel | factory | fw_status) fw_handle ;;
+		*) rc=3 ;;
+		esac
+	fi
+	[ "$rc" = 3 ] && log notice "refused request $id"
+	case "$a" in wifi | guest | wan | lan) [ "$rc" = 0 ] && say rollback_s "$ROLLBACK" ;; esac
+	f_key='' f_pass=''
+	printf 'rc=%s\n' "$rc" >"$o.st.tmp" && chmod 0640 "$o.st.tmp" && chgrp nmb "$o.st.tmp" 2>/dev/null
+	mv -f -- "$o.st.tmp" "$o.st"
+}
+
+serve() {
+	# a change left pending by a restart of this helper is rolled back
+	pending && roll_back
+	fw_start
+	# the FIFO held open for reading and writing: a read waits at most TICK s, then the update's
+	# timers and its reader are looked at
+	exec 3<>"$SPOOL/wake"
+	while :; do
+		if IFS= read -r -t "$TICK" id <&3; then
+			handle "$id"
+		fi
+		fw_tick
+	done
+}
+
+case "${1:-}" in
+serve) serve ;;
+handle) handle "$2" ;;
+*)
+	echo 'usage: nmb-rcfg serve' >&2
+	exit 2
+	;;
+esac

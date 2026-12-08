@@ -44,9 +44,9 @@
 #                   first-boot firewall (fw-render.golden; router:hotplug proves the print equals
 #                   it) loaded with the PC's nft into a private network namespace: what each of the
 #                   four sides lets in must be the matrix of fw-netns.want
-#   router:fetch    shell-tools.sh (RTFIX1: scripts call only image programs); fetch-selftest.sh: the HTTPS broker nmb-fetch (allow list, fixed argv, size and
-#                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS); and
-#                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys) with the rootfs's uci
+#   router:fetch    shell-tools.sh (RTFIX1: scripts call only image programs; the fetch broker and
+#                   its fetch-selftest.sh are gone with Cloudflare/fast.com, RTFIX3); and
+#                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys), rcfg-selftest.sh: nmb-rcfg (RTUI3), with the rootfs's uci
 #                   and fw4: the zone nmbwg as enforced (fw-netns.sh --wg, fw-netns-wg.want)
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
 #                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
@@ -68,9 +68,9 @@ set -euo pipefail
 # RT-1043a3 6.4 (router:image-size: ipktool imagesize, which tools/router/imagebuilder.sh runs
 # on every image it builds; this script builds no image).
 # Earlier budgets and their measurements (RT-1043b1, RT-1043b2, M-01/SPD-1/M-09a/M-04a, M-02a) are in
-# this file's git history. Raise one only with a new measurement. RTIMG (2026-12-05, int/5
-# 8df4c8af): 5,701,823 B stripped; budget plus 5 %, up to 64 KiB.
-readonly BUDGET_STRIPPED=6029312
+# this file's git history. Raise one only with a new measurement. RTUI2+RTUI3 (2026-12-08): the file
+# grows in 64 KiB steps; 6,029,503 B, load-sum 6,037,412 of 6,291,456 (memory.sh): one step more.
+readonly BUDGET_STRIPPED=6094848
 # RTPARITY (2026-12-06, LibreSpeed over HTTP, netx's UDP name stub): 1,508,604 B xz -9e after the
 # savings (no list fetch or cache on the router); 1,507,328 left no room: plus 4 %, up to 64 KiB.
 readonly BUDGET_XZ=1572864
@@ -446,7 +446,7 @@ step_hotplug() {
 }
 
 step_fetch() {
-	"$NMB_ROOT/tools/router/shell-tools.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs"
+	"$NMB_ROOT/tools/router/shell-tools.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/rcfg-selftest.sh" --rootfs "$rootfs"
 }
 
 step_nmbd_fw() {
@@ -487,7 +487,7 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
 	NMB_STEP_TIMEOUT=${NMB_STEP_TIMEOUT:-16200} nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
-	nmb_run_step router:fetch "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips, fake uclient-fetch" step_fetch
+	nmb_run_step router:fetch "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_fetch
 	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
 	nmb_run_step router:nmbd-fw "PC, user + network namespaces, chroot into a rootfs copy, OpenWrt 22.03.7 uci and utpl via binfmt qemu-mips, the PC's nft" step_nmbd_fw
 fi

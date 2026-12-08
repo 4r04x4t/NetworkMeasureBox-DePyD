@@ -1,0 +1,12 @@
+# NMB router settings (package RTUI3): dnsmasq is in the image for the web page's DHCP server
+# (LAN, guest Wi-Fi), but the probe is a DHCP client and dnsmasq costs RAM the measurements need.
+# It runs only while the page asks for a DHCP server (dhcp.lan.ignore '0' or the guest network
+# on); /usr/libexec/nmb-rcfg switches it. Done at every boot: no file is written here.
+nmb_dhcp_wanted() {
+	[ "$(uci -q get dhcp.lan.ignore)" = 0 ] || [ "$(uci -q get wireless.nmb_guest.disabled)" = 0 ]
+}
+if [ -x /etc/init.d/dnsmasq ] && ! nmb_dhcp_wanted; then
+	/etc/init.d/dnsmasq disable
+fi
+# kept by /etc/uci-defaults: a script that ends with status 1 is run again at the next boot
+exit 1

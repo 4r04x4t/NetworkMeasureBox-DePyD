@@ -13,9 +13,8 @@ import (
 	"nmb/internal/speed/plainhttp"
 )
 
-// Transfer buffers (brief M-17 5: one 64 KiB buffer per stream on the general build).
+// Transfer limits (brief M-17 5); bufSize is per build (bufsize_*.go, RTFIX3).
 const (
-	bufSize    = 64 << 10
 	overAsked  = 64 << 10 // a download body may pass ckSize MiB by this much
 	maxStreamF = 2        // a stream ends after its second failure (one reconnect)
 )

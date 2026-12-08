@@ -1,0 +1,270 @@
+# shellcheck shell=sh
+# shellcheck disable=SC2154,SC2034,SC3045 # sourced: SPOOL, id, a, f_*, rc and log are nmb-rcfg's; busybox ash read -t
+# nmb-rcfg-fw (package RTUI2): the firmware update and the factory reset of the router's web page,
+# a part of the one root helper /usr/libexec/nmb-rcfg (sourced, not a program, mode 0644). The
+# helper takes the actions fw_prepare (fields size, sig), fw_flash, fw_cancel, factory and
+# fw_status from its spool like every other action (one request at a time, rc in out/ID.st);
+# the update's state is kept in out/fw (root's, group nmb may read: id, state, code, size,
+# sha256, version, mem_kb, where), which nmbd reads (internal/sysop). The helper's loop calls
+# fw_tick every TICK s while it waits for a request.
+#
+# The flow of an update (each step rewrites out/fw):
+#   fw_prepare  state idle or failed; size 1 .. SIZEMAX; sig the second line of the image's usign
+#            signature. The image goes to the data stick when a vfat stick is mounted with room
+#            (no RAM taken), else to RAM: the services not needed to receive it (SERVICES) are
+#            stopped, the page cache dropped, and the update is refused (memory_low, services
+#            restarted) unless MemAvailable >= size + MARGIN_KB. Then the FIFO SPOOL/fw.pipe (nmb
+#            0600) is made and a reader waits on it: state ready.
+#   upload   nmbd copies the request body into fw.pipe as it comes (it holds no copy); the reader
+#            takes at most size bytes. Below FLOOR_KB MemAvailable while it reads, the upload is
+#            stopped (memory_low). Not begun in READY_S or not ended in RECEIVE_S: timeout.
+#            Every failure removes the image and restarts the stopped services.
+#   verify   exactly size bytes; usign with PUB (the NMB image key; an image without a valid
+#            signature is refused); sysupgrade -T (board and image format); the image's OpenWrt
+#            metadata (fwtool) for the version shown; sha256. state verified.
+#   fw_flash only after verified, within CONFIRM_S: stops nmbd and the NMB services, checks the
+#            memory again (sysupgrade copies a stick image to /tmp), then sysupgrade IMG (the
+#            settings are kept). state flashing; the router reboots. A failed start: services
+#            back, state failed.
+#   fw_cancel any state but flashing and resetting: removes the image, restarts the services.
+#   factory  state idle or failed: state resetting, then firstboot -y && reboot.
+# Codes: ok, refused (wrong state), bad_size, bad_sig, no_signature, short, memory_low, timeout,
+# test_failed, flash_failed, canceled. Functions share their variables (busybox ash, no local).
+
+readonly FWD="$SPOOL/fw"
+readonly DROP="${NMB_RCFG_DROP:-/proc/sys/vm/drop_caches}"
+readonly MOUNTS="${NMB_RCFG_MOUNTS:-/proc/mounts}"
+readonly STICK="${NMB_RCFG_STICK:-/mnt/nmb-data}"
+readonly DF="${NMB_RCFG_DF:-df}"
+readonly PUB="${NMB_RCFG_PUB:-/etc/nmb/rtimg.pub}"
+readonly INITD="${NMB_RCFG_INITD:-/etc/init.d}"
+readonly SYSUPGRADE="${NMB_RCFG_SYSUPGRADE:-/sbin/sysupgrade}"
+readonly FIRSTBOOT="${NMB_RCFG_FIRSTBOOT:-/sbin/firstboot}"
+readonly REBOOT="${NMB_RCFG_REBOOT:-/sbin/reboot}"
+readonly TICK="${NMB_RCFG_TICK:-2}"
+readonly READY_S="${NMB_RCFG_READY_S:-300}"
+readonly RECEIVE_S="${NMB_RCFG_RECEIVE_S:-900}"
+readonly CONFIRM_S="${NMB_RCFG_CONFIRM_S:-600}"
+# The largest image (the WR1043ND v1's firmware partition is 7,936 KiB).
+readonly SIZEMAX=8126464
+# MemAvailable in KiB: the room kept beside an image in RAM, and the floor while receiving.
+readonly MARGIN_KB=1536
+readonly FLOOR_KB=1024
+# Stopped for an update (not nmbd, which receives it; nmb-ramdata keeps the results).
+readonly SERVICES='nmb-geo'
+readonly SIGLEN=100
+
+# fw_answer: out/fw from the current values, made whole beside it and renamed over it.
+fw_answer() {
+	printf 'id=%s\nstate=%s\ncode=%s\nsize=%s\nsha256=%s\nversion=%s\nmem_kb=%s\nwhere=%s\n' \
+		"$fw_id" "$state" "$code" "$size" "$sha" "$version" "$memkb" "$where" >"$SPOOL/out/fw.tmp" &&
+		chmod 0640 "$SPOOL/out/fw.tmp" && chgrp nmb "$SPOOL/out/fw.tmp" 2>/dev/null
+	mv -f -- "$SPOOL/out/fw.tmp" "$SPOOL/out/fw"
+}
+
+# fw_set STATE CODE: the state, its time and the answer.
+fw_set() {
+	state=$1 code=$2 since=$(fw_now)
+	fw_answer
+}
+
+fw_now() { read -r up _ <"$UPTIME" && echo "${up%.*}"; }
+
+# fw_mem: /proc/meminfo's MemAvailable (0 when it cannot be read).
+fw_mem() {
+	while read -r key kb _; do
+		[ "$key" = MemAvailable: ] || continue
+		case "$kb" in '' | *[!0-9]*) break ;; esac
+		echo "$kb"
+		return
+	done <"$MEMINFO"
+	echo 0
+}
+
+# fw_stop: the services of SERVICES that run, stopped and listed in FWD/stopped.
+fw_stop() {
+	for s in $SERVICES; do
+		[ -x "$INITD/$s" ] || continue
+		"$INITD/$s" running >/dev/null 2>&1 || continue
+		"$INITD/$s" stop >/dev/null 2>&1 && echo "$s" >>"$FWD/stopped"
+	done
+}
+
+# fw_restart: the way back, after every end of an update but the flash.
+fw_restart() {
+	if [ -f "$FWD/stopped" ]; then
+		while read -r s; do
+			case " $SERVICES nmbd " in *" $s "*) "$INITD/$s" start >/dev/null 2>&1 ;; esac
+		done <"$FWD/stopped"
+	fi
+	rm -f -- "$FWD/stopped"
+}
+
+fw_drop() {
+	sync
+	echo 3 >"$DROP" 2>/dev/null
+}
+
+# fw_stick KB: the data stick is mounted and has KB free.
+fw_stick() {
+	# a real stick only (vfat): on the RAM-only image /mnt/nmb-data is a small tmpfs (nmb-ramdata)
+	awk -v p="$STICK" '$2 == p && $3 == "vfat" { f = 1 } END { exit !f }' "$MOUNTS" 2>/dev/null || return 1
+	free=$("$DF" -Pk "$STICK" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	case "$free" in '' | *[!0-9]*) return 1 ;; esac
+	[ "$free" -ge "$1" ]
+}
+
+# fw_stop_rx and fw_clean: the reader, the FIFO and every file of the update.
+fw_stop_rx() {
+	[ -n "$rpid" ] && kill "$rpid" 2>/dev/null && wait "$rpid" 2>/dev/null
+	rpid=''
+}
+fw_clean() {
+	fw_stop_rx
+	rm -f -- "$SPOOL/fw.pipe" "$FWD/fw.sig" "$FWD/meta.json" "$FWD/fw.bin"
+	[ -n "$img" ] && rm -f -- "$img"
+	img='' sha='' version=''
+}
+
+# fw_fail CODE [STATE]: the way back of an update; the state is failed unless given (a cancel: idle).
+fw_fail() {
+	fw_clean
+	fw_restart
+	memkb=$(fw_mem)
+	fw_set "${2:-failed}" "$1"
+	log notice "firmware update ended: $1"
+}
+
+# fw_prepare: room for the image, then the reader on the FIFO.
+fw_prepare() {
+	rsize=$f_size rsig=$f_sig
+	case "$rsize" in '' | 0* | *[!0-9]*) rsize=0 ;; esac
+	[ "${#rsize}" -le 8 ] || rsize=0
+	case "$rsig" in '' | *[!A-Za-z0-9+/=]*) rsig='' ;; esac
+	if [ "$rsize" -lt 1 ] || [ "$rsize" -gt "$SIZEMAX" ]; then
+		fw_set failed bad_size
+		return
+	fi
+	if [ "${#rsig}" -ne "$SIGLEN" ]; then
+		fw_set failed no_signature
+		return
+	fi
+	size=$rsize sha='' version=''
+	kb=$((size / 1024 + 1))
+	fw_stop
+	fw_drop
+	memkb=$(fw_mem)
+	if fw_stick $((kb + 1024)); then
+		where=stick
+		[ -d "$STICK/.nmb-fw" ] || mkdir -m 0700 -- "$STICK/.nmb-fw"
+		img=$STICK/.nmb-fw/fw.bin
+	elif [ "$memkb" -ge $((kb + MARGIN_KB)) ]; then
+		where=ram img=$FWD/fw.bin
+	else
+		where=''
+		fw_fail memory_low
+		return
+	fi
+	printf 'untrusted comment: NMB image signature\n%s\n' "$rsig" >"$FWD/fw.sig"
+	rm -f -- "$img" "$SPOOL/fw.pipe"
+	if ! { mkfifo -m 0600 -- "$SPOOL/fw.pipe" && chown nmb:nmb -- "$SPOOL/fw.pipe"; }; then
+		fw_fail refused
+		return
+	fi
+	head -c "$size" <"$SPOOL/fw.pipe" >"$img" &
+	rpid=$!
+	fw_set ready ok
+	log notice "firmware update: ready for $size bytes ($where, MemAvailable ${memkb} kB)"
+}
+
+# fw_verify: the received image, step by step; any failure is the way back.
+fw_verify() {
+	fw_set verifying ok
+	got=$(wc -c <"$img" 2>/dev/null)
+	[ "$got" = "$size" ] || { fw_fail short && return; }
+	usign -V -q -m "$img" -p "$PUB" -x "$FWD/fw.sig" 2>/dev/null || { fw_fail bad_sig && return; }
+	"$SYSUPGRADE" -T "$img" >/dev/null 2>&1 || { fw_fail test_failed && return; }
+	rm -f -- "$FWD/meta.json"
+	version=''
+	if fwtool -q -i "$FWD/meta.json" "$img" 2>/dev/null; then
+		version=$(jsonfilter -i "$FWD/meta.json" -e '@.version.dist' -e '@.version.version' -e '@.version.revision' 2>/dev/null |
+			tr '\n' ' ' | tr -cd 'A-Za-z0-9._+~ -' | cut -c1-80)
+	fi
+	sha=$(sha256sum "$img" | cut -c1-64)
+	memkb=$(fw_mem)
+	fw_set verified ok
+	log notice "firmware update: verified $sha ($version)"
+}
+
+# fw_flash: nmbd and the services stopped, the memory checked, then sysupgrade keeping the settings.
+fw_flash() {
+	"$INITD/nmbd" stop >/dev/null 2>&1 && echo nmbd >>"$FWD/stopped"
+	fw_stop
+	fw_drop
+	memkb=$(fw_mem)
+	if [ "$where" = stick ] && [ "$memkb" -lt $((size / 1024 + MARGIN_KB)) ]; then
+		fw_fail memory_low
+		return
+	fi
+	fw_set flashing ok
+	log notice "firmware update: flashing $sha"
+	"$SYSUPGRADE" "$img" >/dev/null 2>&1 || fw_fail flash_failed
+}
+
+fw_factory() {
+	fw_set resetting ok
+	log notice "factory reset asked from the web page"
+	if "$FIRSTBOOT" -y >/dev/null 2>&1; then
+		"$REBOOT"
+	else
+		fw_set failed refused
+	fi
+}
+
+# fw_handle: one action of the update in the current state; an action the state does not allow
+# is answered refused (rc 2, out/fw keeps the state with code refused).
+fw_handle() {
+	case "$a:$state" in
+	fw_prepare:idle | fw_prepare:failed) fw_id=$id && fw_prepare ;;
+	fw_flash:verified) fw_flash ;;
+	fw_cancel:ready | fw_cancel:verified | fw_cancel:failed | fw_cancel:idle) fw_fail canceled idle ;;
+	factory:idle | factory:failed) fw_id=$id && fw_factory ;;
+	fw_status:*) fw_answer ;;
+	*)
+		saved=$code code=refused
+		fw_answer
+		code=$saved rc=2
+		;;
+	esac
+}
+
+# fw_tick: the reader's end, the memory floor and the timeouts.
+fw_tick() {
+	age=$(($(fw_now) - since))
+	case "$state" in
+	ready)
+		if [ -n "$rpid" ] && ! kill -0 "$rpid" 2>/dev/null; then
+			wait "$rpid" 2>/dev/null
+			rpid=''
+			fw_verify
+		elif [ "$where" = ram ] && [ "$(fw_mem)" -lt "$FLOOR_KB" ]; then
+			fw_fail memory_low
+		elif [ "$age" -ge "$RECEIVE_S" ] || { [ "$age" -ge "$READY_S" ] && [ ! -s "$img" ]; }; then
+			fw_fail timeout
+		fi
+		;;
+	verified) [ "$age" -lt "$CONFIRM_S" ] || fw_fail timeout ;;
+	esac
+}
+
+
+# fw_start: the helper's start; the leftovers of an update it did not end are undone.
+fw_start() {
+	fw_id='' state=idle code=ok size='' sha='' version='' memkb='' where='' img='' rpid=''
+	since=$(fw_now)
+	[ -d "$FWD" ] || mkdir -m 0700 -- "$FWD"
+	fw_clean
+	rm -f -- "$STICK/.nmb-fw/fw.bin" 2>/dev/null
+	fw_restart
+	fw_answer
+}

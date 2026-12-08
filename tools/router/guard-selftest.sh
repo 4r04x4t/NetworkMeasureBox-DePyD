@@ -237,16 +237,17 @@ plant_renders() {
 #   usr/libexec/nmb-data-worker, etc/hotplug.d/block/50-nmb-data
 #                                  the data stick's worker and its hook: not the sleep rule (the
 #                                  bounded fsck and mount waits, the hook's grace second, RT-1043a3)
-#   usr/libexec/nmb-fetch, usr/libexec/nmb-geo
+#   usr/libexec/nmb-geo
 #                                  procd instances (their init scripts only start them; procd runs
 #                                  them beside the boot, never in its path): only the hard rules
 #                                  (RTHTTPS fetch broker, RTGAPS GeoIP loop)
-#   usr/libexec/nmb-sysop          the root helper of the web page's firmware update and factory
-#                                  reset (RTUI2): a procd service that waits on its FIFO and does
-#                                  reboot, firstboot, sysupgrade only on the owner's request: no rule
 #   usr/sbin/nmb-wg                the owner's WireGuard command (RTHTTPS), never run at boot or
 #                                  from hotplug: no rule; its apply reloads network and fw4 on the
 #                                  owner's explicit change (the boot-time link is init.d/nmb-wg)
+#   usr/libexec/nmb-rcfg(-areas,-fw) the web page's one root helper (RTUI3, RTUI2), a procd
+#                                  service: no rule; it reloads wifi, network, fw4, dnsmasq, and
+#                                  reboots, runs sysupgrade or firstboot only on the owner's
+#                                  change from the page (password checked)
 boot_text() {
 	local d=$1 f rel s
 	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs|nohup|setsid|nice|eval|-c|timeout([[:space:]]+(-[A-Za-z-]+|[A-Z]+|[0-9.]+[smhd]?))+)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
@@ -261,11 +262,11 @@ boot_text() {
 	for f in "$d"/etc/init.d/* "$d"/etc/uci-defaults/* "$d"/etc/hotplug.d/*/* "$d"/usr/libexec/* "$d"/usr/sbin/*; do
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
-		case "$rel" in usr/sbin/nmb-wg | usr/libexec/nmb-sysop) continue ;; esac
+		case "$rel" in usr/sbin/nmb-wg | usr/libexec/nmb-rcfg | usr/libexec/nmb-rcfg-areas | usr/libexec/nmb-rcfg-fw) continue ;; esac
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
-		# nmb-geo, nmb-fetch: procd services beside or after the boot (RTGAPS, RTHTTPS); nmb-speedtest:
+		# nmb-geo: a procd service beside or after the boot (RTGAPS); nmb-speedtest:
 		# a command root runs by hand, never at boot (RTFIX2)
-		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe | usr/sbin/nmb-speedtest | usr/libexec/nmb-geo | usr/libexec/nmb-fetch) continue ;; esac
+		case "$rel" in usr/sbin/nmb-wifi | usr/sbin/nmb-guest-probe | usr/sbin/nmb-speedtest | usr/libexec/nmb-geo) continue ;; esac
 		grep -nHE -- "$boot" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		grep -nHE -- "$varcmd" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		case "$rel" in usr/libexec/nmb-data-worker | etc/hotplug.d/block/50-nmb-data) continue ;; esac
