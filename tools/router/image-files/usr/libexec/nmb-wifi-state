@@ -7,7 +7,7 @@
 # The service is wanted when the station section nmb_uplink names, by a plain name, a section of
 # type wifi-device, neither of the two has disabled '1' or 'true' (netifd's rule: a missing option,
 # and any other word, is on),
-# and the station has a network name and a key.
+# and the station has a network name and a key; or (RTUI3) an access point of the web page is on.
 
 # nmb_ws_read: nmb_ws is the committed wireless file as uci shows it (-X: an unnamed section by
 # its own name cfgNNNNNN, not as @type[N]), empty when there is none
@@ -71,10 +71,16 @@ nmb_ws_on() {
 		! nmb_ws_off nmb_uplink && ! nmb_ws_off "$nmb_ws_r"
 }
 
+# nmb_ws_ap SECTION: an access point of the web page (RTUI3: nmb_ap, nmb_guest on radio0) is on
+nmb_ws_ap() {
+	nmb_ws_has "wireless.$1=wifi-iface" && ! nmb_ws_off "$1" && ! nmb_ws_off radio0
+}
+
 # nmb_ws_want: status 0 when the service is wanted (reads the file itself)
 nmb_ws_want() {
 	nmb_ws_read
-	nmb_ws_on && nmb_ws_key wireless.nmb_uplink.ssid && nmb_ws_key wireless.nmb_uplink.key
+	{ nmb_ws_on && nmb_ws_key wireless.nmb_uplink.ssid && nmb_ws_key wireless.nmb_uplink.key; } ||
+		nmb_ws_ap nmb_ap || nmb_ws_ap nmb_guest
 	nmb_ws_rc=$?
 	nmb_ws=''
 	return "$nmb_ws_rc"

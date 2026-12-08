@@ -244,6 +244,9 @@ plant_renders() {
 #   usr/sbin/nmb-wg                the owner's WireGuard command (RTHTTPS), never run at boot or
 #                                  from hotplug: no rule; its apply reloads network and fw4 on the
 #                                  owner's explicit change (the boot-time link is init.d/nmb-wg)
+#   usr/libexec/nmb-rcfg(-areas)   the web page's router settings helper (RTUI3), a procd service:
+#                                  no rule; it reloads wifi, network, fw4, dnsmasq and reboots
+#                                  only on the owner's change from the page (password checked)
 boot_text() {
 	local d=$1 f rel s
 	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs|nohup|setsid|nice|eval|-c|timeout([[:space:]]+(-[A-Za-z-]+|[A-Z]+|[0-9.]+[smhd]?))+)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
@@ -258,7 +261,7 @@ boot_text() {
 	for f in "$d"/etc/init.d/* "$d"/etc/uci-defaults/* "$d"/etc/hotplug.d/*/* "$d"/usr/libexec/* "$d"/usr/sbin/*; do
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
-		case "$rel" in usr/sbin/nmb-wg) continue ;; esac
+		case "$rel" in usr/sbin/nmb-wg | usr/libexec/nmb-rcfg | usr/libexec/nmb-rcfg-areas) continue ;; esac
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		# nmb-geo, nmb-fetch: procd services beside or after the boot (RTGAPS, RTHTTPS); nmb-speedtest:
 		# a command root runs by hand, never at boot (RTFIX2)

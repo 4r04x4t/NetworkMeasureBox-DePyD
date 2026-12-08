@@ -1,0 +1,271 @@
+# shellcheck shell=sh
+# shellcheck disable=SC2154,SC2034 # sourced: o, rc, fail, f_* and the helpers are nmb-rcfg's, which reads rc and fail
+# nmb-rcfg-areas (package RTUI3): the field checks and the five areas of the router settings
+# helper /usr/libexec/nmb-rcfg, which sources it (not a program, mode 0644). Each check returns 0
+# for a good value; each area checks every field first and changes nothing when one is refused,
+# then sets each option with one uci argv word ("config.section.option=VALUE", never a shell
+# string) and commits.
+
+# --- checks: each returns 0 for a good value ---------------------------------------------------
+
+# text MIN MAX VALUE: MIN..MAX printable ASCII bytes (no control, no byte over 0x7e).
+text() {
+	case "$3" in *[!\ -~]*) return 1 ;; esac
+	[ "${#3}" -ge "$1" ] && [ "${#3}" -le "$2" ]
+}
+num() {
+	case "$3" in '' | *[!0-9]* | 0?*) return 1 ;; esac
+	[ "${#3}" -le 5 ] && [ "$3" -ge "$1" ] && [ "$3" -le "$2" ]
+}
+ip4() {
+	case "$1" in *[!0-9.]* | .* | *. | *..*) return 1 ;; esac
+	oIFS=$IFS
+	IFS=.
+	# shellcheck disable=SC2086 # split on the dots on purpose; only digits and dots are left
+	set -- $1
+	IFS=$oIFS
+	[ "$#" -eq 4 ] || return 1
+	for q; do num 0 255 "$q" || return 1; done
+	[ "$1" -ne 0 ] && [ "$1" -lt 224 ] && [ "$1" -ne 127 ]
+}
+mask() {
+	case "$1" in 255.255.255.0 | 255.255.0.0 | 255.0.0.0 | 255.255.255.128 | 255.255.255.192 | 255.255.255.224 | 255.255.255.240 | 255.255.255.248 | 255.255.254.0 | 255.255.252.0 | 255.255.248.0 | 255.255.240.0) return 0 ;; esac
+	return 1
+}
+onoff() { [ "$1" = 0 ] || [ "$1" = 1 ]; }
+# wpakey: 8-63 printable characters, or 64 hex digits
+wpakey() {
+	text 8 63 "$1" && return 0
+	case "$1" in *[!0-9a-fA-F]*) return 1 ;; esac
+	[ "${#1}" -eq 64 ]
+}
+hostname_ok() {
+	case "$1" in '' | -* | *- | *[!A-Za-z0-9-]*) return 1 ;; esac
+	[ "${#1}" -le 63 ]
+}
+# zone NAME: the POSIX TZ of a zone of the fixed table, in z; 1 for any other name
+zone() {
+	z=''
+	case "$1" in
+	UTC) z=UTC0 ;;
+	Europe/London | Europe/Lisbon | Europe/Dublin) z='GMT0BST,M3.5.0/1,M10.5.0' ;;
+	Europe/Budapest | Europe/Berlin | Europe/Vienna | Europe/Paris | Europe/Rome | Europe/Madrid | Europe/Prague | Europe/Warsaw | Europe/Amsterdam | Europe/Brussels | Europe/Zurich | Europe/Stockholm | Europe/Oslo | Europe/Copenhagen | Europe/Belgrade | Europe/Zagreb | Europe/Bratislava | Europe/Ljubljana) z='CET-1CEST,M3.5.0,M10.5.0/3' ;;
+	Europe/Bucharest | Europe/Kyiv | Europe/Athens | Europe/Helsinki | Europe/Sofia | Europe/Riga | Europe/Vilnius | Europe/Tallinn) z='EET-2EEST,M3.5.0/3,M10.5.0/4' ;;
+	Europe/Istanbul) z='<+03>-3' ;;
+	Europe/Moscow) z='MSK-3' ;;
+	America/New_York | America/Toronto) z='EST5EDT,M3.2.0,M11.1.0' ;;
+	America/Chicago) z='CST6CDT,M3.2.0,M11.1.0' ;;
+	America/Denver) z='MST7MDT,M3.2.0,M11.1.0' ;;
+	America/Los_Angeles) z='PST8PDT,M3.2.0,M11.1.0' ;;
+	America/Sao_Paulo) z='<-03>3' ;;
+	Asia/Shanghai | Asia/Hong_Kong | Asia/Taipei) z='CST-8' ;;
+	Asia/Tokyo) z='JST-9' ;;
+	Asia/Kolkata) z='IST-5:30' ;;
+	Australia/Sydney) z='AEST-10AEDT,M10.1.0,M4.1.0/3' ;;
+	*) return 1 ;;
+	esac
+}
+
+do_wifi() {
+	onoff "$f_on" || { refuse on bad; return; }
+	if [ "$f_on" = 1 ]; then
+		text 1 32 "$f_ssid" || { refuse ssid bad; return; }
+		case "$f_enc" in psk2 | psk-mixed | none) ;; *) refuse enc bad; return ;; esac
+		if [ "$f_enc" != none ]; then
+			# an empty key keeps the one set before
+			if [ -n "$f_key" ]; then
+				wpakey "$f_key" || { refuse key bad; return; }
+			elif [ -z "$(uci -q get wireless.nmb_ap.key)" ]; then
+				refuse key missing
+				return
+			fi
+		fi
+		case "$f_channel" in auto) ;; *) num 1 13 "$f_channel" || { refuse channel bad; return; } ;; esac
+		case "$f_country" in [A-Z][A-Z]) ;; *) refuse country bad; return ;; esac
+	fi
+	keep || { rc=4; return; }
+	uset wireless.nmb_ap wifi-iface
+	uset wireless.nmb_ap.device radio0
+	uset wireless.nmb_ap.mode ap
+	uset wireless.nmb_ap.network lan
+	uset wireless.nmb_ap.disabled "$((1 - f_on))"
+	if [ "$f_on" = 1 ]; then
+		uset wireless.nmb_ap.ssid "$f_ssid"
+		uset wireless.nmb_ap.encryption "$f_enc"
+		[ -n "$f_key" ] && uset wireless.nmb_ap.key "$f_key"
+		[ "$f_enc" = none ] && udel wireless.nmb_ap.key
+		uset wireless.radio0.channel "$f_channel"
+		uset wireless.radio0.country "$f_country"
+	fi
+	radio
+	commit wireless
+	later wpad_follow
+	audit "wifi on=$f_on ssid,enc=$f_enc,channel=$f_channel,country=$f_country${f_key:+,key changed}"
+}
+
+# radio: the radio is on while the access point, the guest network or the uplink is on
+radio() {
+	r=1
+	for s in nmb_ap nmb_guest nmb_uplink; do
+		[ "$(uci -q get "wireless.$s.disabled")" = 0 ] && r=0
+	done
+	uset wireless.radio0.disabled "$r"
+}
+
+do_guest() {
+	onoff "$f_on" || { refuse on bad; return; }
+	if [ "$f_on" = 1 ]; then
+		text 1 32 "$f_ssid" || { refuse ssid bad; return; }
+		if [ -n "$f_key" ]; then
+			wpakey "$f_key" || { refuse key bad; return; }
+		elif [ -z "$(uci -q get wireless.nmb_guest.key)" ]; then
+			refuse key missing
+			return
+		fi
+	fi
+	keep || { rc=4; return; }
+	uset wireless.nmb_guest wifi-iface
+	uset wireless.nmb_guest.device radio0
+	uset wireless.nmb_guest.mode ap
+	uset wireless.nmb_guest.network nmbguest
+	uset wireless.nmb_guest.isolate 1
+	uset wireless.nmb_guest.encryption psk2
+	uset wireless.nmb_guest.disabled "$((1 - f_on))"
+	if [ "$f_on" = 1 ]; then
+		uset wireless.nmb_guest.ssid "$f_ssid"
+		[ -n "$f_key" ] && uset wireless.nmb_guest.key "$f_key"
+	fi
+	radio
+	uset network.nmbguest interface
+	uset network.nmbguest.proto static
+	uset network.nmbguest.ipaddr "$GUEST_IP"
+	uset network.nmbguest.netmask 255.255.255.0
+	uset dhcp.nmbguest dhcp
+	uset dhcp.nmbguest.interface nmbguest
+	uset dhcp.nmbguest.start 100
+	uset dhcp.nmbguest.limit 100
+	uset dhcp.nmbguest.leasetime 1h
+	# the guest zone: out to the WAN only; to the router only DHCP and DNS
+	uset firewall.nmbguest zone
+	uset firewall.nmbguest.name nmbguest
+	uset firewall.nmbguest.network nmbguest
+	uset firewall.nmbguest.input REJECT
+	uset firewall.nmbguest.output ACCEPT
+	uset firewall.nmbguest.forward REJECT
+	uset firewall.nmbguest_wan forwarding
+	uset firewall.nmbguest_wan.src nmbguest
+	uset firewall.nmbguest_wan.dest wan
+	uset firewall.nmbguest_dhcp rule
+	uset firewall.nmbguest_dhcp.name nmb-guest-dhcp-dns
+	uset firewall.nmbguest_dhcp.src nmbguest
+	udel firewall.nmbguest_dhcp.dest_port
+	uci -q add_list firewall.nmbguest_dhcp.dest_port=53 || fail=1
+	uci -q add_list firewall.nmbguest_dhcp.dest_port=67 || fail=1
+	uset firewall.nmbguest_dhcp.target ACCEPT
+	masq
+	commit wireless network dhcp firewall
+	later reload_all
+	audit "guest on=$f_on ssid${f_key:+,key changed}"
+}
+
+do_wan() {
+	onoff "$f_nat" || { refuse nat bad; return; }
+	case "$f_proto" in
+	dhcp) ;;
+	static)
+		ip4 "$f_ip" || { refuse ip bad; return; }
+		mask "$f_mask" || { refuse mask bad; return; }
+		ip4 "$f_gw" || { refuse gw bad; return; }
+		for d in $f_dns; do ip4 "$d" || { refuse dns bad; return; }; done
+		text 0 31 "$f_dns" || { refuse dns bad; return; }
+		;;
+	pppoe)
+		[ -x /usr/sbin/pppd ] || [ -n "$TEST" ] || { refuse proto not_installed; return; }
+		case "$f_user" in *[!A-Za-z0-9@._+-]*) refuse user bad; return ;; esac
+		text 1 64 "$f_user" || { refuse user bad; return; }
+		if [ -n "$f_pass" ]; then
+			text 1 64 "$f_pass" || { refuse pass bad; return; }
+		elif [ -z "$(uci -q get network.wan.password)" ]; then
+			refuse pass missing
+			return
+		fi
+		;;
+	*) refuse proto bad; return ;;
+	esac
+	keep || { rc=4; return; }
+	uset network.wan.proto "$f_proto"
+	for opt in ipaddr netmask gateway dns username; do udel "network.wan.$opt"; done
+	# a PPPoE password is kept when none is given (it is never read back to the page)
+	[ "$f_proto" = pppoe ] || udel network.wan.password
+	case "$f_proto" in
+	static)
+		uset network.wan.ipaddr "$f_ip"
+		uset network.wan.netmask "$f_mask"
+		uset network.wan.gateway "$f_gw"
+		for d in $f_dns; do uci -q add_list "network.wan.dns=$d" || fail=1; done
+		;;
+	pppoe)
+		uset network.wan.username "$f_user"
+		[ -n "$f_pass" ] && uset network.wan.password "$f_pass"
+		;;
+	esac
+	if [ "$f_nat" = 1 ]; then
+		uset firewall.nmb_nat forwarding
+		uset firewall.nmb_nat.src lan
+		uset firewall.nmb_nat.dest wan
+	else
+		udel firewall.nmb_nat
+	fi
+	masq
+	commit network firewall
+	later reload_all
+	audit "wan proto=$f_proto nat=$f_nat${f_pass:+,password changed}"
+}
+
+do_lan() {
+	case "$f_proto" in
+	dhcp) [ "$f_dhcp" = 0 ] || { refuse dhcp needs_static; return; } ;;
+	static)
+		ip4 "$f_ip" || { refuse ip bad; return; }
+		mask "$f_mask" || { refuse mask bad; return; }
+		[ "$f_ip" != "$GUEST_IP" ] || { refuse ip bad; return; }
+		;;
+	*) refuse proto bad; return ;;
+	esac
+	onoff "$f_dhcp" || { refuse dhcp bad; return; }
+	if [ "$f_dhcp" = 1 ]; then
+		[ -x /etc/init.d/dnsmasq ] || [ -n "$TEST" ] || { refuse dhcp not_installed; return; }
+		num 1 254 "$f_start" || { refuse start bad; return; }
+		num 1 253 "$f_limit" || { refuse limit bad; return; }
+		[ "$((f_start + f_limit))" -le 255 ] || { refuse limit bad; return; }
+	fi
+	keep || { rc=4; return; }
+	uset network.lan.proto "$f_proto"
+	udel network.lan.ipaddr
+	udel network.lan.netmask
+	if [ "$f_proto" = static ]; then
+		uset network.lan.ipaddr "$f_ip"
+		uset network.lan.netmask "$f_mask"
+	fi
+	uset dhcp.lan dhcp
+	uset dhcp.lan.interface lan
+	uset dhcp.lan.ignore "$((1 - f_dhcp))"
+	if [ "$f_dhcp" = 1 ]; then
+		uset dhcp.lan.start "$f_start"
+		uset dhcp.lan.limit "$f_limit"
+	fi
+	commit network dhcp
+	later reload_all
+	audit "lan proto=$f_proto ip=$f_ip dhcp=$f_dhcp"
+}
+
+do_system() {
+	hostname_ok "$f_hostname" || { refuse hostname bad; return; }
+	zone "$f_zone" || { refuse zone bad; return; }
+	uset system.@system[0].hostname "$f_hostname"
+	uset system.@system[0].zonename "$f_zone"
+	uset system.@system[0].timezone "$z"
+	commit system
+	later /etc/init.d/system reload
+	audit "system hostname=$f_hostname zone=$f_zone"
+}

@@ -46,7 +46,7 @@
 #                   four sides lets in must be the matrix of fw-netns.want
 #   router:fetch    shell-tools.sh (RTFIX1: scripts call only image programs); fetch-selftest.sh: the HTTPS broker nmb-fetch (allow list, fixed argv, size and
 #                   time caps, body file, links refused) in the rootfs's busybox (RTHTTPS); and
-#                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys) with the rootfs's uci
+#                   wg-selftest.sh: nmb-wg (settings, uci, root-only keys), rcfg-selftest.sh: nmb-rcfg (RTUI3), with the rootfs's uci
 #                   and fw4: the zone nmbwg as enforced (fw-netns.sh --wg, fw-netns-wg.want)
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
 #                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
@@ -446,7 +446,7 @@ step_hotplug() {
 }
 
 step_fetch() {
-	"$NMB_ROOT/tools/router/shell-tools.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs"
+	"$NMB_ROOT/tools/router/shell-tools.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/fetch-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/wg-selftest.sh" --rootfs "$rootfs" && "$NMB_ROOT/tools/router/rcfg-selftest.sh" --rootfs "$rootfs"
 }
 
 step_nmbd_fw() {

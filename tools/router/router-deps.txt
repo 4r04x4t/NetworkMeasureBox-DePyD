@@ -153,6 +153,7 @@ nmb/internal/probe/outage
 nmb/internal/probe/result
 nmb/internal/probe/sock
 nmb/internal/probe/timing
+nmb/internal/rcfgspool
 nmb/internal/redact
 nmb/internal/routerd
 nmb/internal/sandbox

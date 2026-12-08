@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/rcfgspool"
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/status"
@@ -150,6 +151,9 @@ func (dm *daemon) startWeb(d WebDeps) {
 		dm.web.act = newWebActions(dm.clock, read, d.Settings, dm.jobRunner())
 		cfg.Actions = dm.web.act
 	}
+	// the router's own settings through root's helper (RTUI3); without the helper's spool every
+	// request answers unavailable
+	cfg.Router = newRouterCfg(dm.clock, rcfgspool.Client{}.Ask)
 	srv, err := lite.New(cfg)
 	if err != nil {
 		dm.web.reason = stateWebInternal

@@ -101,8 +101,8 @@ func TestEveryPostNeedsOwnOrigin(t *testing.T) {
 			t.Errorf("POST %s with its own Origin: 403", e.path)
 		}
 	}
-	if posts != 6 {
-		t.Errorf("%d POST routes, the brief names 6 (login, logout, four actions)", posts)
+	if posts != 8 {
+		t.Errorf("%d POST routes, the briefs name 8 (login, logout, four actions, RTUI3 router apply and confirm)", posts)
 	}
 	if n := len(act.called()); n != 4 || len(fa.tries()) != 1 {
 		t.Errorf("%d actions and %d logins ran; only the requests with the own Origin may", n, len(fa.tries()))
@@ -137,7 +137,7 @@ func TestActionRoutesNeedSession(t *testing.T) {
 func TestBodyLimitPerRoute(t *testing.T) {
 	b, _, act := actionBed(t)
 	limits := map[string]int{"/api/login": 256, "/api/logout": 0, "/api/settings/save": 1024, "/api/settings/reset": 512,
-		"/api/speed/run": 0, "/api/speed/stop": 0}
+		"/api/speed/run": 0, "/api/speed/stop": 0, "/api/router/apply": 1024, "/api/router/confirm": 0}
 	for _, e := range routes() {
 		if e.method != methodPost {
 			continue

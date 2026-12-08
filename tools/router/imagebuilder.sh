@@ -85,8 +85,12 @@ readonly VERSION_RE='^[0-9A-Za-z.~+-]{1,64}$'
 ADD=(
 	# the product, and ujail for user, capabilities and no_new_privs (B1)
 	nmbd procd-ujail
-	# Wi-Fi only as a WPA2 station uplink: no AP, no wolfSSL
-	wpa-supplicant-mini
+	# Wi-Fi: WPA2 station uplink and (RTUI3) the web page's access point and guest network;
+	# wpad-mini: WPA2-PSK only, its own crypto, no wolfSSL (22.03.7 has no mbedTLS wpad)
+	wpad-mini
+	# RTUI3, the web page's router settings: dnsmasq for the LAN and guest DHCP server (off until
+	# the page switches it on, 92-nmb-rcfg), ppp for a PPPoE WAN (runs only with proto pppoe)
+	dnsmasq ppp ppp-mod-pppoe
 	# USB host (default set of the profile) for storage and tethering
 	kmod-usb2 kmod-usb-ledtrig-usbport
 	# USB storage, FAT only (the stick stays readable on Windows) and fsck.fat for the dirty stick
@@ -108,11 +112,9 @@ REMOVE=(
 	opkg libustream-wolfssl
 	# the CA store is /etc/nmb/ca.pem, the roots of the allowed hosts only (ca-trim.sh)
 	ca-bundle
-	# a probe behind the main router dials nothing
-	ppp ppp-mod-pppoe
-	# the probe is a DHCP client: no DHCP/DNS server, no RA/DHCPv6 server
-	dnsmasq odhcpd-ipv6only
-	# replaced by wpa-supplicant-mini (station only)
+	# no RA/DHCPv6 server role
+	odhcpd-ipv6only
+	# replaced by wpad-mini (no wolfSSL)
 	wpad-basic-wolfssl
 	# NMB never touches the bootloader
 	uboot-envtools
@@ -254,10 +256,10 @@ stage_files() {
 	chmod 0600 -- "$f/etc/dropbear/authorized_keys" "$f/etc/shadow"
 	chmod 0755 -- "$f/usr/libexec/nmb-data-worker" "$f/usr/libexec/nmb-ssh-guard" "$f/etc/init.d/nmb-guard" \
 		"$f/usr/libexec/nmb-ramdata" "$f/etc/init.d/nmb-ramdata" "$f/usr/libexec/nmb-geo" "$f/etc/init.d/nmb-geo" \
-		"$f/usr/libexec/nmb-fetch" "$f/etc/init.d/nmb-fetch"
+		"$f/usr/libexec/nmb-fetch" "$f/etc/init.d/nmb-fetch" "$f/usr/libexec/nmb-rcfg" "$f/etc/init.d/nmb-rcfg"
 	chmod 0644 -- "$f/etc/nmb/ca.pem" "$f/etc/nmb/fetch-hosts" "$f/etc/capabilities/nmb-fetch.json"
 	chmod 0755 -- "$f/usr/sbin/nmb-wifi" "$f/usr/sbin/nmb-guest-probe" "$f/usr/sbin/nmb-speedtest"
-	chmod 0644 -- "$f/etc/hotplug.d/net/50-nmb-mob" "$f/usr/libexec/nmb-wifi-state"
+	chmod 0644 -- "$f/etc/hotplug.d/net/50-nmb-mob" "$f/usr/libexec/nmb-wifi-state" "$f/usr/libexec/nmb-rcfg-areas"
 	mkdir -m 0755 -- "$f/mnt" "$f/mnt/nmb-data"
 	local commit=${version##*.g}
 	[[ "$commit" =~ ^[0-9a-f]{12}$ ]] || commit=''
