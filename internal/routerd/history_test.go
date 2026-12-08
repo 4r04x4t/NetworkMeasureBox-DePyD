@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -13,10 +14,12 @@ import (
 )
 
 // historyPlace is a data place with the given files (name: content).
-func historyPlace(t *testing.T, files map[string]string) DataPlace {
+func historyPlace(t testing.TB, files map[string]string) DataPlace {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "nmb")
-	mkdirMode(t, dir, 0o700)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for name, body := range files {
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
@@ -82,5 +85,28 @@ func TestHistoryGateBusy(t *testing.T) {
 	clk.Advance(historyEvery)
 	if _, err := g.Page(1796716800, 1, 1); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// BenchmarkHistoryDay is the cost of one day page (24 hour files, four targets): its bytes per
+// read are the history's memory cost on the router (RTDONE).
+func BenchmarkHistoryDay(b *testing.B) {
+	files := map[string]string{}
+	const day = 1796688000 // 2026-12-08T00:00Z
+	for h := range int64(24) {
+		body := "#nmb-probe-minutes/2\n"
+		for m := range int64(60) {
+			for _, a := range []string{"1.1.1.1", "8.8.8.8", "9.9.9.9", "185.222.222.222"} {
+				body += strconv.FormatInt(day+h*3600+m*60, 10) + " " + a + " 120 0 0 0 0 0 5556 6033 6476 6476 315 205\n"
+			}
+		}
+		files[partName(day/3600+h, 1)] = body
+	}
+	place := historyPlace(b, files)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := readHistory(place, day, 24, 5); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
