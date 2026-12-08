@@ -55,8 +55,10 @@ Missing or partial (state in [`WORK_STATUS.md`](WORK_STATUS.md) and
 [`docs/GAPS_2026-12-05.md`](docs/GAPS_2026-12-05.md)):
 
 - M-Lab NDT7: not started.
-- Router: Cloudflare and fast.com (download only) are being built; RTR, Ookla, database, reports,
-  bot, VPN and the network daemon do not fit its 25 MB of RAM.
+- Router: Cloudflare and fast.com are removed on the router (2026-12-08): measured there by hand at
+  8.0–8.8 Mbit/s over TLS (its 400 MHz CPU decrypts no faster), not sufficient on a line the Pi
+  measures at about 930 Mbit/s. RTR, Ookla, database, reports, bot, VPN and the network daemon do
+  not fit its 25 MB of RAM.
 - Telegram: some commands only show a status (`/vpn`, `/dyndns`, `/adblock`, `/wifi`); `/reboot`,
   CPU temperature, low disk and data cap alerts are missing.
 - Web: live WAN rate, purge of old data and logs, diagnostic `.tar.gz`, data-cap usage view.

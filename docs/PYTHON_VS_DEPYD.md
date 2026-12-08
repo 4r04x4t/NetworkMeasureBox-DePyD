@@ -35,7 +35,8 @@ a server:
 - **System**: signed updates with rollback, backup and restore, self-healing, self-test.
 
 TP-Link router (NMB image flashed 2026-12-07): ping probe, outages, iPerf3 client, web page and
-`nmbd` command line. Cloudflare and fast.com (download only) are being built for it.
+`nmbd` command line. Cloudflare and fast.com are removed on the router (2026-12-08): about 8 Mbit/s
+over TLS on its 400 MHz CPU, results not sufficient.
 
 ## 3. What the Python version has and DePyD does not have yet
 
@@ -47,7 +48,8 @@ The field-by-field list is [`GAPS_2026-12-05.md`](GAPS_2026-12-05.md). In short:
 - **Web**: live WAN rate, purge of old data and logs, diagnostic `.tar.gz`, data-cap usage view.
 - **Network**: link aggregation, LAN IPv6 from the delegated prefix, backup WAN as PPPoE or static.
 - **Reports**: offline report command line (`--html`, `--csv-dir`, `--send-email`).
-- **Router**: every engine but iPerf3 (Cloudflare and fast.com in progress), database, reports,
+- **Router**: every engine but iPerf3 (Cloudflare and fast.com removed: results not sufficient),
+  database, reports,
   bot and VPN; most do not fit 25 MB of RAM.
 
 ## 4. What is different on purpose
