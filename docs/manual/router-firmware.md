@@ -1,6 +1,12 @@
 # Router firmware: install first, then continue development
 
-TP-Link TL-WR1043ND v1, OpenWrt 22.03.7 ath79. State of 2026-12-08: **development stopped by the owner.**
+TP-Link TL-WR1043ND v1, OpenWrt 22.03.7 ath79. State of 2026-12-08: **development stopped and closed by the owner.**
+
+**Final state (2026-12-08):** the owner's router was flashed back to official OpenWrt 22.03.7
+(sysupgrade -n, SHA-256 `4f095632…`): no NMB on it any more. The router work lives on GitHub only:
+branch `pkg/RTRELEASE` (all router work merged, plus a `--public-login` image mode: no SSH key,
+root without password as stock OpenWrt). Its full `build.sh` was stopped before it finished:
+**no release image was built or tested; the merged code never ran on a router.**
 
 ## 1. What the last image (fc393e18) does
 
@@ -37,13 +43,14 @@ ImageBuilder archive and its SHA-256, your own `~/.ssh/id_ed25519.pub`.
 
 | Branch | Content | State |
 | :--- | :--- | :--- |
+| `pkg/RTRELEASE` | int/5 + RTUI2 + RTUI3 + RTDONE merged, RTDONE fixes, `imagebuilder.sh --public-login` | pushed; build run 2 stopped, not tested on a router |
 | `int/5` | integration, last flashed code (fc393e18) | pushed, gate green |
 | `pkg/RTDONE` | LibreSpeed download stall fix, history page, busybox `nmb` CLI | pushed, build not finished |
 | `pkg/RTUI2` | firmware update page, factory reset, one root helper `nmb-rcfg` | pushed, built, not flashed |
 | `pkg/RTUI3` | Wi-Fi, guest, WAN, LAN, system pages | pushed, built (image 7e08f357), not flashed |
 
 Next steps, in this order:
-1. Merge RTDONE, RTUI2, RTUI3 into `int/5`; run `tools/router/build.sh` (2-7 h, run with `setsid`, not `nohup`).
+1. Start from `pkg/RTRELEASE` (merge already done); run `tools/router/build.sh` (2-7 h, run with `setsid`, not `nohup`).
 2. **Test on the real router before each full build** (memory is ~25 MB: one Go process at a time;
    never start extra `nmbd --status` calls; use `nmb-speedtest` / the request file).
 3. Build one final image, back up, flash, check: ping, iPerf3, LibreSpeed both ways.
