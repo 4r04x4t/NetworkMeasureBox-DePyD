@@ -114,22 +114,30 @@ func (h historyRows) Rows(after int64, limit int) (speedstore.Page, error) {
 	return p, nil
 }
 
+func readAllOutages(ctx context.Context, st *sqlite.Store) ([]store.Outage, bool, error) {
+	var out []store.Outage
+	var cur store.Cursor
+	for {
+		p, err := st.Outages(ctx, time.Time{}, time.UnixMilli(1<<53-1), cur, store.MaxPage)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, p.Rows...)
+		if p.Next == "" {
+			return out, true, nil
+		}
+		if len(out) > 1<<16 {
+			return out, false, nil
+		}
+		cur = p.Next
+	}
+}
+
 // outageRowsOf reads every outage of the database for the events list.
 func outageRowsOf(st *sqlite.Store) events.OutageRows {
 	return func(ctx context.Context) ([]store.Outage, error) {
-		var out []store.Outage
-		var cur store.Cursor
-		for {
-			p, err := st.Outages(ctx, time.Time{}, time.UnixMilli(1<<53-1), cur, store.MaxPage)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, p.Rows...)
-			if p.Next == "" || len(out) > 1<<16 {
-				return out, nil
-			}
-			cur = p.Next
-		}
+		out, _, err := readAllOutages(ctx, st)
+		return out, err
 	}
 }
 
@@ -147,12 +155,94 @@ func statusWindow(h *History) func(start, end int64) ([]figures.Minute, []outage
 		if err != nil {
 			return nil, nil, false
 		}
-		all, err := outageRowsOf(h.db)(ctx)
-		if err != nil {
+		outs, ok := windowOutages(ctx, h.db, start)
+		if !ok {
 			return nil, nil, false
 		}
-		return mins, viewOutages(all, start), true
+		return mins, outs, true
 	}
+}
+
+func windowOutages(ctx context.Context, st *sqlite.Store, start int64) ([]outage.Row, bool) {
+	all, complete, err := readAllOutages(ctx, st)
+	if err != nil || !complete {
+		return nil, false
+	}
+	return viewOutages(all, start), true
+}
+
+const lineGapMax = 5 * time.Minute
+
+func statusLineSince(h *History) func(state string, wall int64) (int64, bool) {
+	return func(state string, wall int64) (int64, bool) {
+		if h == nil || h.db == nil || wall <= 0 {
+			return 0, false
+		}
+		ctx, cancel := h.clk.WithTimeout(context.Background(), readTimeout)
+		defer cancel()
+		switch state {
+		case outage.LineDown:
+			return lineDownSince(ctx, h.db, wall)
+		case outage.LineUp:
+			return lineUpSince(ctx, h.db, wall)
+		default:
+			return 0, false
+		}
+	}
+}
+
+func lineDownSince(ctx context.Context, st *sqlite.Store, wall int64) (int64, bool) {
+	p, err := st.OpenOutages(ctx, "", 16)
+	if err != nil || len(p.Rows) == 0 {
+		return 0, false
+	}
+	var earliest int64
+	for _, o := range p.Rows {
+		ts := store.MS(o.Start)
+		if ts > 0 && ts <= wall && (earliest == 0 || ts < earliest) {
+			earliest = ts
+		}
+	}
+	return earliest, earliest > 0
+}
+
+func lineUpSince(ctx context.Context, st *sqlite.Store, wall int64) (int64, bool) {
+	open, err := st.OpenOutages(ctx, "", 1)
+	if err != nil || len(open.Rows) > 0 {
+		return 0, false
+	}
+	recent, err := st.Minutes(ctx, time.UnixMilli(wall-lineGapMax.Milliseconds()), time.UnixMilli(wall+60_000), store.None[int64](), "", 1)
+	if err != nil || len(recent.Rows) == 0 {
+		return 0, false
+	}
+	all, complete, err := readAllOutages(ctx, st)
+	if err != nil || !complete {
+		return 0, false
+	}
+	if end := latestClosedOutageEnd(all, wall); end > 0 {
+		return end, true
+	}
+	first, err := st.Minutes(ctx, time.Time{}, time.UnixMilli(wall+1), store.None[int64](), "", 1)
+	if err != nil || len(first.Rows) == 0 {
+		return 0, false
+	}
+	ts := store.MS(first.Rows[0].TS)
+	return ts, ts > 0 && ts <= wall
+}
+
+func latestClosedOutageEnd(all []store.Outage, wall int64) int64 {
+	var latest int64
+	for _, o := range all {
+		end, ok := o.End.Get()
+		if !ok {
+			continue
+		}
+		ms := store.MS(end)
+		if ms > 0 && ms <= wall && ms > latest {
+			latest = ms
+		}
+	}
+	return latest
 }
 
 // windowMinutes reads the minutes of [start, end] of the targets in idx, as the view's ids.

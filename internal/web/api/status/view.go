@@ -95,7 +95,7 @@ func (v *View) marks(f *Feed, wall int64) marks {
 	if f != nil && f.Line != nil {
 		state = f.Line()
 	}
-	m.line = v.b.line.observe(state, wall)
+	m.line = v.b.line.observe(state, wall, v.d.InitialLine)
 	if v.d.Runner != nil {
 		st := v.d.Runner()
 		m.hasRun, m.running, m.nextRun, m.interval = true, st.Running, st.NextRunTS, st.IntervalS

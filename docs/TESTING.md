@@ -11,10 +11,9 @@
 
 ### S-02a status API (general build)
 
-- Ping figures for the 24 h window are served from the SQLite history store (`S-02y`), falling back to the in-memory minute ring (minutes measured since `nmbd` started, up to 24 h) when no history database is attached.
-- More than 64 outages in 24 h (routerd keeps the newest 64 closed rows): `uptime_pct`, `outages_count` and `total_outage_sec` are null, never an undercount.
-- `line.since_ts` after a restart of nmbd is when the restarted box first saw the state, not the real change; a state lasting under 1 s may be missed (polled once a second).
+- Ping and outage figures for the 24 h window are served from the SQLite history store (`S-02y`, serving all 24 h outages without a 64-row cap); the `>64` outages `null` fallback applies only to `routerd`'s in-memory list when no SQLite history database is attached (or if pagination truncates past 65,536 rows).
+- `line.since_ts` is seeded on startup from persistent outage and minute history when the SQLite history store is attached (resumed open outages for `down`, continuous recent measurement + latest closed outage end or earliest minute for `up`); without recent history it starts at when `nmbd` first observed the state, and a transition lasting under 1 s may be missed (polled once a second).
 - `system_time_ms` is the wall time of the last build (at least once a minute), up to 60 s old; making it the request's time would mean work per request.
-- Ping targets are fixed at nmbd's start; the minute ring is keyed by target index (id = index + 1). All targets count as line targets (no gateway role yet); `label` absent.
+- `[probe]` settings (`targets`, `ping_interval_ms`, `outage_loss_seconds`, `socket_buffer_kb`, `batch_flush_sec`) are read from `/etc/nmb/nmb.conf` at `nmbd` startup (`Targets` are fixed until restart; the minute ring is keyed by target index `id = index + 1`; `label` absent).
 - Absent on this build: Wi-Fi, clients, live traffic, port checks, chart, ISP, public address, `latest_script` (no M-10), `system_info.setup` (until C-11).
 - Tests: `go test ./internal/web/api/status/` (`TestS02a_*`, `TestS02_*`); routerd hand-off `TestStatusFeedHandOff`.

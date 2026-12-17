@@ -82,6 +82,9 @@ type Deps struct {
 	// database (package S-02y); target ids are the probe's index + 1. nil: the in-memory ring
 	// and routerd's outage list. ok false: not read, the figures are not known this minute.
 	Window func(start, end int64) (minutes []figures.Minute, outages []outage.Row, ok bool)
+	// InitialLine, when set, supplies a persisted transition time (wall ms) for the first
+	// known line state observed after startup so line.since_ts survives a daemon restart.
+	InitialLine func(state string, wall int64) (sinceTS int64, ok bool)
 }
 
 // View builds the status.get object and keeps the last one.

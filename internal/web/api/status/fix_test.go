@@ -195,3 +195,36 @@ func TestS02a_OutageListFullOldestOutsideNotPartial(t *testing.T) {
 		t.Fatal("full list with its oldest row inside the window not partial")
 	}
 }
+
+func TestS02a_LineSinceSeededOnRestart(t *testing.T) {
+	b := newBed(t, 1, true)
+	b.view.d.InitialLine = func(state string, wall int64) (int64, bool) {
+		if state == outage.LineUp {
+			return wall - 3_600_000, true
+		}
+		return 0, false
+	}
+	b.pr.line = outage.LineUnknown
+	b.view.Step()
+	b.pr.line = outage.LineUp
+	b.step()
+	wantSeed := float64(b.clk.Wall().UnixMilli() - 3_600_000)
+	if got := b.status()["line"].(map[string]any)["since_ts"]; got != wantSeed {
+		t.Fatalf("seeded up since_ts = %v, want %v", got, wantSeed)
+	}
+	b.pr.line = outage.LineDown
+	b.step()
+	wantDown := float64(b.clk.Wall().UnixMilli())
+	if got := b.status()["line"].(map[string]any)["since_ts"]; got != wantDown {
+		t.Fatalf("transitioned down since_ts = %v, want %v", got, wantDown)
+	}
+
+	b2 := newBed(t, 1, true)
+	b2.view.d.InitialLine = func(_ string, wall int64) (int64, bool) { return wall + 1000, true }
+	b2.pr.line = outage.LineDown
+	b2.view.Step()
+	wantNow := float64(b2.clk.Wall().UnixMilli())
+	if got := b2.status()["line"].(map[string]any)["since_ts"]; got != wantNow {
+		t.Fatalf("future initial seed not rejected: %v, want %v", got, wantNow)
+	}
+}

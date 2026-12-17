@@ -191,6 +191,7 @@ func TestProbeDefaults(t *testing.T) {
 		t.Fatalf("probe targets %q, the default of spec/config/keys.json is %q", probeTargets, def)
 	}
 	p := madeUp()
+	p.ConfFolder = t.TempDir()
 	cfg := p.Probe()
 	if cfg == nil {
 		t.Fatal("no probe")

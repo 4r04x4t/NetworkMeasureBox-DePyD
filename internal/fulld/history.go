@@ -73,16 +73,24 @@ type History struct {
 	botst []ipc.Verb // package BOTP: the bot's status summaries
 	md    *diagLive  // package GAPS-4: the diagnostics Markdown for the bot; nil: none
 	llm   *llmLive   // package LLMB: the AI summary for the bot's /ai and /llm; nil: none
-	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
+	// closeStore closes the store after the last flush (openHistoryWith); nil: the caller's.
 	closeStore func() error
+	flushEvery time.Duration
 }
 
-// NewHistory makes sure every probe target has its row and starts the writer.
+// NewHistory makes sure every probe target has its row and starts the writer with the default flush interval.
 func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets []netip.Addr) (*History, error) {
+	return newHistoryWithFlush(ctx, st, clk, targets, historyFlush)
+}
+
+func newHistoryWithFlush(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets []netip.Addr, flush time.Duration) (*History, error) {
+	if flush <= 0 {
+		flush = historyFlush
+	}
 	h := &History{st: st, clk: clk, ch: make(chan store.Sample, historyQueue),
 		outs: make(chan outage.Event, historyOutages), open: map[int64]int64{},
-		speeds: make(chan speedstore.Row, historyOutages),
-		stop:   make(chan struct{}), done: make(chan struct{}), byAddr: map[netip.Addr]int64{}}
+		speeds: make(chan speedstore.Row, historyOutages), flushEvery: flush,
+		stop: make(chan struct{}), done: make(chan struct{}), byAddr: map[netip.Addr]int64{}}
 	for _, a := range targets {
 		r, err := st.EnsureTarget(ctx, a.String(), a.String(), historyRole)
 		if err != nil {
@@ -95,7 +103,8 @@ func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets 
 	if err := h.loadOpen(ctx); err != nil {
 		return nil, err
 	}
-	go h.run()
+	t := h.clk.NewTicker(flush)
+	go h.run(t)
 	return h, nil
 }
 
@@ -133,9 +142,8 @@ func (h *History) Sample(r result.Result) {
 // Dropped is the number of samples a full queue dropped.
 func (h *History) Dropped() int64 { return h.dropped.Load() }
 
-func (h *History) run() {
+func (h *History) run(t clock.Ticker) {
 	defer close(h.done)
-	t := h.clk.NewTicker(historyFlush)
 	defer t.Stop()
 	for {
 		select {
@@ -229,10 +237,10 @@ func (p Places) historyProfile() sqlite.Profile {
 	return selectHistoryProfile(setting, ram)
 }
 
-// openHistory opens the store in its two folders and the probe's sink on it (ProbeConfig.History).
+// openHistoryWith opens the store in its two folders and the probe's sink on it (ProbeConfig.History).
 // The run folder is made 0750 by the unit like the daemon's own; the store wants no group access,
 // so the daemon, its owner, takes the group bits away first.
-func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
+func (p Places) openHistoryWith(clk clock.Clock, targets []netip.Addr, flush time.Duration) (routerd.HistorySink, error) {
 	run := filepath.Join(p.RunRoot, historyFolder)
 	if err := restrictFolder(run); err != nil {
 		return nil, err
@@ -242,7 +250,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := NewHistory(context.Background(), st, clk, Targets())
+	h, err := newHistoryWithFlush(context.Background(), st, clk, targets, flush)
 	if err != nil {
 		_ = st.Close()
 		return nil, err

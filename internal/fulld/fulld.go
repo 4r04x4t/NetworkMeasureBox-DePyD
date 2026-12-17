@@ -64,11 +64,9 @@ const (
 	rootUID = 0
 )
 
-// The probe of the full profile (brief 6): the default of [probe] targets of
-// spec/config/keys.json, the same four public resolvers as on the router, until the full build
-// reads the probe keys of nmb.conf (C-01's reader is not wired here: declared gap); every
-// 500 ms over a datagram ICMP socket, which needs no capability but net.ipv4.ping_group_range
-// to cover the daemon's group (packaging/sysctl.d/90-nmbd-ping.conf).
+// The defaults of [probe] in nmb.conf (spec/config/keys.json; read by probeSettings): four
+// public resolvers every 500 ms over a datagram ICMP socket, which needs no capability once
+// net.ipv4.ping_group_range covers the daemon's group (packaging/sysctl.d/90-nmbd-ping.conf).
 const (
 	probeTargets  = "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222"
 	probeInterval = 500 * time.Millisecond
@@ -289,27 +287,31 @@ func parseTargets(list string) []netip.Addr {
 // Probe is the probe's configuration: the minute files and the outage engine's state and list
 // go to the state folder.
 func (p Places) Probe() *routerd.ProbeConfig {
-	targets := Targets()
-	if targets == nil {
+	pc := p.probeSettings()
+	if len(pc.targets) == 0 {
 		return nil
 	}
 	file := p.fileRule()
 	file.MaxBytes = dataFileMax
 	cfg := &routerd.ProbeConfig{
-		Targets:  targets,
-		Interval: probeInterval,
-		Open:     openEcho,
+		Targets:  pc.targets,
+		Interval: pc.interval,
+		Open:     openEchoBuf(pc.rcvBuf),
 		Random:   kernrand.Read,
 		Data:     routerd.DataPlace{Path: filepath.Join(p.StateRoot, folderName), Rule: p.stateRule(), File: file},
-		Outage:   routerd.OutageConfig{Stick: p.openState, StickRule: p.fileRule()},
+		Outage:   routerd.OutageConfig{Threshold: pc.outageThreshold, Stick: p.openState, StickRule: p.fileRule()},
 	}
-	cfg.History = p.openHistory
+	cfg.History = func(clk clock.Clock) (routerd.HistorySink, error) {
+		return p.openHistoryWith(clk, pc.targets, pc.flush)
+	}
 	return cfg
 }
 
-// openEcho opens the echo socket.
-func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
-	return sock.Open(f, probeRcvBuf, probeQueue, c)
+// openEchoBuf opens the echo socket with the configured receive buffer size.
+func openEchoBuf(rcvBuf int) func(echo.Family, clock.Clock) (engine.Conn, error) {
+	return func(f echo.Family, c clock.Clock) (engine.Conn, error) {
+		return sock.Open(f, rcvBuf, probeQueue, c)
+	}
 }
 
 // Speed wires the settings reader, the result store in the state folder and the runner.

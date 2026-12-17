@@ -217,7 +217,7 @@ func (g *generalWeb) newView(p routerd.GeneralParts, health func() string) (*sta
 		d.Rows = p.Store
 	}
 	if h, ok := p.History.(*History); ok && h != nil && h.db != nil { // the history database (S-02y)
-		d.Rows, d.Window = historyRows{st: h.db, clk: h.clk}, statusWindow(h)
+		d.Rows, d.Window, d.InitialLine = historyRows{st: h.db, clk: h.clk}, statusWindow(h), statusLineSince(h)
 	}
 	v, err := status.New(d)
 	if err != nil {

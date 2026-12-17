@@ -4,8 +4,10 @@ package fulld
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/netip"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/probe/engine"
 	"nmb/internal/probe/minute"
 	"nmb/internal/report/dossier"
 	"os"
@@ -21,6 +23,7 @@ import (
 	"nmb/internal/store"
 	"nmb/internal/store/sqlite"
 	fakeclock "nmb/internal/testbed/clock"
+	"nmb/internal/web/api/status"
 )
 
 // The probe's outcomes reach the store as raw samples: answered with its RTT in µs, lost
@@ -339,5 +342,80 @@ func TestSelectHistoryProfile(t *testing.T) {
 		if got.Name != tc.want {
 			t.Errorf("selectHistoryProfile(%q, %d) = %q, want %q", tc.setting, tc.ram, got.Name, tc.want)
 		}
+	}
+}
+
+func newTestHistoryAt(t *testing.T, t0 time.Time) (*sqlite.Store, *History, netip.Addr, *fakeclock.FakeClock) {
+	t.Helper()
+	clk := fakeclock.New(t0, nil)
+	st := newStoreAt(t, t0)
+	a := netip.MustParseAddr("192.0.2.1")
+	h, err := NewHistory(t.Context(), st, clk, []netip.Addr{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close(time.Minute) })
+	h.db = st
+	return st, h, a, clk
+}
+
+func TestStatusWindowOver64Outages(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	st, h, a, clk := newTestHistoryAt(t, t0)
+	outs := make([]store.Outage, 80)
+	for i := range outs {
+		s := t0.Add(-20*time.Hour + time.Duration(i)*2*time.Minute)
+		outs[i] = store.Outage{Start: s, End: store.Some(s.Add(20 * time.Second)), CauseCode: store.Some("all_targets_lost")}
+	}
+	mins := []sqlite.ImportMinute{{TargetID: h.ids[0], TS: t0.Add(-2 * time.Minute), Sent: 120, RTTAvg: store.Some[int64](5000)}}
+	if _, err := st.ImportFiles(t.Context(), sqlite.Import{Floor: t0, Minutes: mins, Outages: outs}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := status.New(status.Deps{Clock: clk, Health: func() string { return "ok" }, Window: statusWindow(h)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Attach(status.Feed{Line: func() string { return outage.LineUp }, Probe: func() []engine.TargetReading { return []engine.TargetReading{{Addr: a}} }})
+	v.Step()
+	var body map[string]any
+	if err := json.Unmarshal(v.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["outages_count"] != 80.0 || body["uptime_pct"] == nil || body["total_outage_sec"] == nil {
+		t.Fatalf("got count=%v uptime=%v total=%v", body["outages_count"], body["uptime_pct"], body["total_outage_sec"])
+	}
+}
+
+func TestStatusLineSinceFromHistory(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	wall := t0.UnixMilli()
+	st1, h1, _, _ := newTestHistoryAt(t, t0)
+	if _, err := st1.OpenOutage(t.Context(), t0.Add(-10*time.Minute), "all_targets_lost", store.Setup{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := statusLineSince(h1)(outage.LineDown, wall); !ok || got != t0.Add(-10*time.Minute).UnixMilli() {
+		t.Fatalf("open outage down since = %d %v", got, ok)
+	}
+	st2, h2, _, _ := newTestHistoryAt(t, t0)
+	recentMin := sqlite.ImportMinute{TargetID: h2.ids[0], TS: t0.Add(-2 * time.Minute), Sent: 120}
+	closed := store.Outage{Start: t0.Add(-2 * time.Hour), End: store.Some(t0.Add(-118 * time.Minute)), CauseCode: store.Some("all_targets_lost")}
+	if _, err := st2.ImportFiles(t.Context(), sqlite.Import{Floor: t0, Minutes: []sqlite.ImportMinute{recentMin}, Outages: []store.Outage{closed}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := statusLineSince(h2)(outage.LineUp, wall); !ok || got != t0.Add(-118*time.Minute).UnixMilli() {
+		t.Fatalf("closed outage up since = %d %v", got, ok)
+	}
+	st3, h3, _, _ := newTestHistoryAt(t, t0)
+	early := sqlite.ImportMinute{TargetID: h3.ids[0], TS: t0.Add(-3 * time.Hour), Sent: 120}
+	late := sqlite.ImportMinute{TargetID: h3.ids[0], TS: t0.Add(-1 * time.Minute), Sent: 120}
+	if _, err := st3.ImportFiles(t.Context(), sqlite.Import{Floor: t0, Minutes: []sqlite.ImportMinute{early, late}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := statusLineSince(h3)(outage.LineUp, wall); !ok || got != t0.Add(-3*time.Hour).UnixMilli() {
+		t.Fatalf("no-outage earliest minute up since = %d %v", got, ok)
+	}
+	_, h4, _, _ := newTestHistoryAt(t, t0)
+	if _, ok := statusLineSince(h4)(outage.LineUp, wall); ok {
+		t.Fatal("stale history without recent minute should not seed since_ts")
 	}
 }

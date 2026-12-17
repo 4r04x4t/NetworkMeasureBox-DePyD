@@ -30,18 +30,24 @@ func lineCode(s string) string {
 	return outage.LineUnknown
 }
 
-// observe takes the state at wall ms and gives it as a code.
-func (l *lineTracker) observe(raw string, wall int64) string {
+// observe takes the state at wall ms and gives it as a code, seeding the initial known state's
+// since timestamp from initial when available.
+func (l *lineTracker) observe(raw string, wall int64, initial func(string, int64) (int64, bool)) string {
 	s := lineCode(raw)
-	switch {
-	case l.state == "":
-		l.state = s
-		if s != outage.LineUnknown {
-			l.since, l.known = wall, true
-		}
-	case s != l.state:
-		l.state, l.since, l.known = s, wall, true
+	if l.state == s && l.state != "" {
+		return s
 	}
+	l.state = s
+	if s == outage.LineUnknown && !l.known {
+		return s
+	}
+	since := wall
+	if !l.known && s != outage.LineUnknown && initial != nil {
+		if prev, ok := initial(s, wall); ok && prev > 0 && prev <= wall {
+			since = prev
+		}
+	}
+	l.since, l.known = since, true
 	return s
 }
 
