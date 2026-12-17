@@ -15,11 +15,12 @@ import (
 // its own row (S-01g has no alias rows).
 func TestS02_RoutesMatchTable(t *testing.T) {
 	want := map[string]server.RouteInfo{
-		"speed.run":         {ID: "speed.run", Method: "POST", Pattern: "/api/speedtest", Role: "O", Rate: "a"},
-		"speed.stop":        {ID: "speed.stop", Method: "POST", Pattern: "/api/speedtest/stop", Role: "O", Rate: "a"},
-		"speed.stop.cancel": {ID: "speed.stop.cancel", Method: "POST", Pattern: "/api/speedtest/cancel", Role: "O", Rate: "a"},
-		"speed.results":     {ID: "speed.results", Method: "GET", Pattern: "/api/speed/results", Role: "O", Rate: "r"},
-		"speed.antiban":     {ID: "speed.antiban", Method: "GET", Pattern: "/api/speed/anti-ban", Role: "O", Rate: "r"},
+		"speed.run":               {ID: "speed.run", Method: "POST", Pattern: "/api/speedtest", Role: "O", Rate: "a"},
+		"speed.stop":              {ID: "speed.stop", Method: "POST", Pattern: "/api/speedtest/stop", Role: "O", Rate: "a"},
+		"speed.stop.cancel":       {ID: "speed.stop.cancel", Method: "POST", Pattern: "/api/speedtest/cancel", Role: "O", Rate: "a"},
+		"speed.experimental_stop": {ID: "speed.experimental_stop", Method: "POST", Pattern: "/api/speedtest/experimental/stop", Role: "O", Rate: "a"},
+		"speed.results":           {ID: "speed.results", Method: "GET", Pattern: "/api/speed/results", Role: "O", Rate: "r"},
+		"speed.antiban":           {ID: "speed.antiban", Method: "GET", Pattern: "/api/speed/anti-ban", Role: "O", Rate: "r"},
 		"speed.antiban.clear": {ID: "speed.antiban.clear", Method: "POST", Pattern: "/api/speed/anti-ban/clear", Role: "O",
 			Rate: "a"},
 	}

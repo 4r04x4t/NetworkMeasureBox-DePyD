@@ -18,6 +18,7 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -136,6 +137,11 @@ func (a *Area) snapshot(ctx context.Context, secrets bool) Archive {
 		}
 	}
 	return ar
+}
+
+// ExportJSON returns an indented JSON snapshot with secrets redacted.
+func (a *Area) ExportJSON(ctx context.Context) ([]byte, error) {
+	return json.MarshalIndent(a.snapshot(ctx, false), "", "  ")
 }
 
 func (a *Area) serveExport(r *server.Request) server.Answer {

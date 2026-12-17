@@ -4,6 +4,8 @@ package fulld
 
 import (
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"nmb/internal/statefile/kernrand"
 	"nmb/internal/store"
 	"nmb/internal/store/sqlite"
+	"nmb/internal/sysact"
 	"nmb/internal/web/api/backup"
 )
 
@@ -35,6 +38,7 @@ const botActionBound = 2 * time.Minute
 // Audit events of the actions (codes and numbers only).
 const (
 	eventBotRestart = "bot_service_restart"
+	eventBotReboot  = "bot_system_reboot"
 	eventBotBackup  = "bot_backup_stored"
 	eventBotPurge   = "bot_history_purge"
 )
@@ -51,47 +55,35 @@ const (
 type storedBackups interface {
 	StoredList() ([]backup.StoredEntry, error)
 	SaveStored(ctx context.Context, by string) (int, error)
+	ExportJSON(ctx context.Context) ([]byte, error)
 }
 
 // botActions are the parts behind the verbs; a seam for the tests.
 type botActions struct {
 	status  func() (maint.Status, error)
 	want    func(b []byte) error
+	reboot  func(b []byte) error
+	helper  func() bool
 	random  func(p []byte) error
 	backups storedBackups // nil: none on this box
 	purge   func(ctx context.Context, days int) (int64, error)
 	audit   func(event string, kv ...string)
-	mode    *botMode // nil: no /mode verbs
+	mode    *botMode      // nil: no /mode verbs
+	p3      *botP3Actions // nil: no P3 mutating bot verbs
 	clk     clock.Clock
 }
 
 // realBotActions are the box's parts over the store db.
 func (p Places) realBotActions(clk clock.Clock, db *sqlite.Store) botActions {
-	lg := p.logger()
+	sysDir := filepath.Join(p.StateRoot, folderName, sysactFolder)
 	a := botActions{
 		clk:    clk,
 		status: func() (maint.Status, error) { return maint.ReadStatus(maint.StatusFile()) },
 		want:   func(b []byte) error { return writeWant(filepath.Join(p.StateRoot, folderName, maintFolder), b) },
+		reboot: func(b []byte) error { return writeWant(sysDir, b) },
+		helper: helperAt(sysact.StateDir, "nmb-sysact-apply"),
 		random: kernrand.Read,
-		audit: func(event string, kv ...string) {
-			if lg == nil {
-				return
-			}
-			var fs []log.Field
-			for i := 0; i+1 < len(kv); i += 2 {
-				fs = append(fs, log.Str(kv[i], kv[i+1]))
-			}
-			switch event { // loglint: each event code a constant at its call
-			case eventBotRestart:
-				lg.Info(eventBotRestart, "owner action from the bot", fs...)
-			case eventBotBackup:
-				lg.Info(eventBotBackup, "owner action from the bot", fs...)
-			case eventBotPurge:
-				lg.Info(eventBotPurge, "owner action from the bot", fs...)
-			case eventBotMode:
-				lg.Info(eventBotMode, "owner action from the bot", fs...)
-			}
-		},
+		audit:  p.botAuditFunc(),
 	}
 	a.mode = &botMode{audit: a.audit, newID: newChangeID,
 		read: func(ctx context.Context) (netdsvc.Status, error) { return netdsvc.Read(ctx, netdDial, clk) },
@@ -101,6 +93,7 @@ func (p Places) realBotActions(clk clock.Clock, db *sqlite.Store) botActions {
 	if ar, err := backup.New(p.backupDeps(netdDial, clk, nil)); err == nil {
 		a.backups = ar
 	}
+	a.p3 = p.newBotP3(clk, a.backups)
 	if db != nil {
 		a.purge = func(ctx context.Context, days int) (int64, error) {
 			r, err := db.Purge(ctx, clk.Wall(), syncedNow(), days)
@@ -122,6 +115,31 @@ func (p Places) logger() *log.Logger {
 	return p.log.Logger()
 }
 
+func (p Places) botAuditFunc() func(event string, kv ...string) {
+	lg := p.logger()
+	return func(event string, kv ...string) {
+		if lg == nil {
+			return
+		}
+		var fs []log.Field
+		for i := 0; i+1 < len(kv); i += 2 {
+			fs = append(fs, log.Str(kv[i], kv[i+1]))
+		}
+		switch event { // loglint: each event code a constant at its call
+		case eventBotRestart:
+			lg.Info(eventBotRestart, "owner action from the bot", fs...)
+		case eventBotReboot:
+			lg.Info(eventBotReboot, "owner action from the bot", fs...)
+		case eventBotBackup:
+			lg.Info(eventBotBackup, "owner action from the bot", fs...)
+		case eventBotPurge:
+			lg.Info(eventBotPurge, "owner action from the bot", fs...)
+		case eventBotMode:
+			lg.Info(eventBotMode, "owner action from the bot", fs...)
+		}
+	}
+}
+
 // verbs are the five verbs over a.
 func (a botActions) verbs() []ipc.Verb {
 	callers := ipc.Callers{Components: []string{routerd.RootComponent}}
@@ -135,12 +153,16 @@ func (a botActions) verbs() []ipc.Verb {
 	out := []ipc.Verb{
 		v(botstat.VerbServices, func(context.Context, *ipc.Request) (any, error) { return a.services(), nil }),
 		v(botstat.VerbRestart, a.restart),
+		v(botstat.VerbReboot, a.systemReboot),
 		v(botstat.VerbBackups, func(context.Context, *ipc.Request) (any, error) { return a.backupList() }),
 		v(botstat.VerbBackupSave, a.backupSave),
 		v(botstat.VerbPurge, a.purgeDays),
 	}
 	if a.mode != nil {
 		out = append(out, a.mode.verbs(v)...)
+	}
+	if a.p3 != nil {
+		out = append(out, a.p3.verbs(v)...)
 	}
 	return out
 }
@@ -230,4 +252,24 @@ func (a botActions) purgeDays(ctx context.Context, r *ipc.Request) (any, error) 
 	}
 	a.audit(eventBotPurge, "days", strconv.Itoa(args.Days), "result", "done", "rows", strconv.FormatInt(n, 10))
 	return botstat.Done{Done: true, Rows: n}, nil
+}
+
+func (a botActions) systemReboot(_ context.Context, _ *ipc.Request) (any, error) {
+	if a.reboot == nil || (a.helper != nil && !a.helper()) {
+		return botstat.Done{Code: codeFailed}, nil
+	}
+	var rnd [8]byte
+	if err := a.random(rnd[:]); err != nil {
+		return botstat.Done{Code: codeFailed}, nil
+	}
+	w := sysact.Want{Action: sysact.ActReboot, ID: hex.EncodeToString(rnd[:]), At: a.clk.Wall().Unix()}
+	b, _ := json.Marshal(w)
+	if _, err := sysact.ParseWant(b); err != nil {
+		return botstat.Done{Code: codeNotAllowed}, nil
+	}
+	if err := a.reboot(b); err != nil {
+		return botstat.Done{Code: codeFailed}, nil
+	}
+	a.audit(eventBotReboot)
+	return botstat.Done{Done: true}, nil
 }

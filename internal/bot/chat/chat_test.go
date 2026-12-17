@@ -381,7 +381,7 @@ func TestHelpAndUnknown(t *testing.T) {
 			t.Errorf("%s: %q", c, text)
 		}
 	}
-	if text := b.one("/reboot"); !strings.Contains(text, "Unknown command") {
+	if text := b.one("/unknowncmd"); !strings.Contains(text, "Unknown command") {
 		t.Errorf("unknown: %q", text)
 	}
 	if got := b.say("hello"); len(got) != 0 {

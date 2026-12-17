@@ -38,7 +38,7 @@ func commands() map[string]handler {
 		"dyndns": (*Bot).cmdDyndns, "duckdns": (*Bot).cmdDyndns,
 		"drivers": (*Bot).cmdDrivers, "driver": (*Bot).cmdDrivers,
 		"tasks": (*Bot).cmdTasks, "top": (*Bot).cmdTasks, "ps": (*Bot).cmdTasks, "htop": (*Bot).cmdTasks,
-		"kill": (*Bot).cmdKill, "backup": (*Bot).cmdBackup, "purge": (*Bot).cmdPurge,
+		"kill": (*Bot).cmdKill, "backup": (*Bot).cmdBackup, "purge": (*Bot).cmdPurge, "reboot": (*Bot).cmdReboot,
 		"mode": (*Bot).cmdMode,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,

@@ -24,6 +24,10 @@ func (f *fakeBackups) StoredList() ([]backup.StoredEntry, error) {
 
 func (f *fakeBackups) SaveStored(context.Context, string) (int, error) { f.saved++; return 2, nil }
 
+func (f *fakeBackups) ExportJSON(context.Context) ([]byte, error) {
+	return []byte(`{"format":"nmb-backup/1"}`), nil
+}
+
 type actionBed struct {
 	a       botActions
 	wants   [][]byte

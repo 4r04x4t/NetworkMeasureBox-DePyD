@@ -109,6 +109,18 @@ func (b *Bot) cmdVPN(ctx context.Context, chat int64, args []string, known bool)
 	switch {
 	case len(args) == 0:
 		b.vpnStatus(ctx, chat)
+	case len(args) == 1 && (args[0] == "start" || args[0] == "stop"):
+		b.confirm(ctx, chat, kindVPNAct, args[0], known, x.fill("vpn_act_confirm", "{action}", args[0]), "/vpn go ")
+	case len(args) == 2 && args[0] == argGo:
+		p, ok := b.take(chat, kindVPNAct, args[1], known)
+		if !ok {
+			b.reply(ctx, chat, x.fill("confirm_expired"))
+			return
+		}
+		b.p3Actions(ctx, chat, func(pl P3ActionLink) {
+			d, err := pl.VPNAct(ctx, p.name)
+			b.done(ctx, chat, kindVPNAct, d, err, x.fill("vpn_act_done", "{action}", p.name))
+		})
 	case len(args) == 2 && args[0] == "add" && validName(args[1]):
 		b.vpnConfirm(ctx, chat, args[1], known)
 	case len(args) == 2 && args[0] == "send":

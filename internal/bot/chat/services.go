@@ -29,14 +29,36 @@ type ServiceLink interface {
 	Purge(ctx context.Context, days int) (botstat.Done, error)
 }
 
+// P3ActionLink is the optional mutating action set implemented by nmbdctl.Link.
+type P3ActionLink interface {
+	Reboot(ctx context.Context) (botstat.Done, error)
+	AdblockAct(ctx context.Context, action string) (botstat.Done, error)
+	DyndnsAct(ctx context.Context, action string) (botstat.Done, error)
+	VPNAct(ctx context.Context, action string) (botstat.Done, error)
+	BackupExport(ctx context.Context) (botstat.BackupExport, error)
+}
+
 // Kinds of the held actions and the log event of an action and its outcome (codes only).
 const (
 	kindRestart  = "restart"
+	kindReboot   = "reboot"
 	kindBackup   = "backup"
 	kindPurge    = "purge"
+	kindAdblock  = "adblock"
+	kindDyndns   = "dyndns"
+	kindVPNAct   = "vpn_act"
 	EventService = "bot_service_action"
 	argGo        = "go"
 )
+
+func (b *Bot) p3Actions(ctx context.Context, chat int64, f func(P3ActionLink)) {
+	pl, ok := b.cfg.Nmbd.(P3ActionLink)
+	if !ok {
+		b.reply(ctx, chat, b.tx(chat).fill("nmbd_unreachable"))
+		return
+	}
+	f(pl)
+}
 
 // services runs f on the link when it has the service verbs, else says nmbd cannot be reached.
 func (b *Bot) services(ctx context.Context, chat int64, f func(ServiceLink)) {
@@ -149,6 +171,10 @@ func (b *Bot) cmdBackup(ctx context.Context, chat int64, args []string, known bo
 		})
 		return
 	}
+	if len(args) == 1 && args[0] == "send" {
+		b.sendBackupDoc(ctx, chat)
+		return
+	}
 	if len(args) != 0 {
 		b.reply(ctx, chat, x.fill("backup_usage"))
 		return
@@ -166,6 +192,46 @@ func (b *Bot) cmdBackup(ctx context.Context, chat int64, args []string, known bo
 		}
 		b.confirm(ctx, chat, kindBackup, "", known, strings.Join(lines, "\n")+"\n\n"+x.fill("backup_confirm"), "/backup go ")
 	})
+}
+
+func (b *Bot) sendBackupDoc(ctx context.Context, chat int64) {
+	x := b.tx(chat)
+	doc, canSend := b.cfg.Send.(DocumentSender)
+	if !canSend {
+		b.reply(ctx, chat, x.fill("nmbd_unreachable"))
+		return
+	}
+	b.p3Actions(ctx, chat, func(pl P3ActionLink) {
+		ex, err := pl.BackupExport(ctx)
+		if err != nil || len(ex.Data) == 0 {
+			b.reply(ctx, chat, x.fill("nmbd_unreachable"))
+			return
+		}
+		if r := doc.SendDocument(ctx, chat, ex.Name, x.fill("backup_sent_caption"), ex.Data); r.Outcome != "ok" {
+			b.reply(ctx, chat, x.fill("diag_failed"))
+		}
+	})
+}
+
+// cmdReboot: /reboot or /reboot now asks for confirmation; /reboot go TOKEN triggers sys.reboot.
+func (b *Bot) cmdReboot(ctx context.Context, chat int64, args []string, known bool) {
+	x := b.tx(chat)
+	if len(args) == 2 && args[0] == argGo {
+		if _, ok := b.take(chat, kindReboot, args[1], known); !ok {
+			b.reply(ctx, chat, x.fill("confirm_expired"))
+			return
+		}
+		b.p3Actions(ctx, chat, func(pl P3ActionLink) {
+			d, err := pl.Reboot(ctx)
+			b.done(ctx, chat, kindReboot, d, err, x.fill("reboot_done"))
+		})
+		return
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "now") {
+		b.confirm(ctx, chat, kindReboot, "", known, x.fill("reboot_confirm"), "/reboot go ")
+		return
+	}
+	b.reply(ctx, chat, x.fill("reboot_usage"))
 }
 
 // cmdPurge: /purge N asks to confirm the deletion of the measured rows older than N days;

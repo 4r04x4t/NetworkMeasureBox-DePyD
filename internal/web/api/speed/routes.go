@@ -40,7 +40,7 @@ const (
 // engines is the enum of speed.run's engine (F-04e 4.17); librespeed is a value of the setting
 // that is also refused as not supported here.
 func engines() []string {
-	return []string{"ookla", "cloudflare", "fastcom", "rtr", engineIperf3, "librespeed", engineAll}
+	return []string{"ookla", "cloudflare", "fastcom", "rtr", engineIperf3, "librespeed", "ndt7", engineAll}
 }
 
 // routes is the area's table: one row per address (REQ-RM-1248).
@@ -62,6 +62,8 @@ func (a *Area) routes() []server.Route {
 			Handler: a.serveStop},
 		{ID: RouteStopAlias, Method: http.MethodPost, Pattern: pathCancel, Role: server.RoleOwner,
 			Rate: server.RateAction, Handler: a.serveStop},
+		{ID: "speed.experimental_stop", Method: http.MethodPost, Pattern: "/api/speedtest/experimental/stop", Role: server.RoleOwner,
+			Rate: server.RateAction, Handler: a.serveExperimentalStop},
 		{ID: RouteResults, Method: http.MethodGet, Pattern: pathResults, Role: server.RoleOwner, Rate: server.RateRead,
 			Query: results, Handler: a.serveResults},
 	}, a.antiBanRoutes()...)

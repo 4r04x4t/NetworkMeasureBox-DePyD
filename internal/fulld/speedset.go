@@ -15,6 +15,7 @@ import (
 	"nmb/internal/speed/cloudflare"
 	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
+	"nmb/internal/speed/ndt7"
 	"nmb/internal/speed/rtr"
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile"
@@ -36,7 +37,7 @@ func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state Sta
 	}
 	return runner.GeneralOptions{
 		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)),
-			ooklaEngine(state, ooklaDial, fo), cloudFlare(Identity(read), src)},
+			ooklaEngine(state, ooklaDial, fo), cloudFlare(Identity(read), src), ndt7Engine(Identity(read), src)},
 		Lookup:    lookup(src),
 		Pauses:    pauseStore{st: rtrState{o: state}},
 		OoklaGone: fo.Gone,
@@ -163,6 +164,26 @@ func cloudFlare(identity string, src netx.Sources) runner.EngineMaker {
 		Bounds: func(speedconf.Settings) (time.Duration, uint64) {
 			n, _ := tcpRmemMax()
 			return cloudflare.RunBound(), cloudflare.Overshoot(uint64(max(n, 0)))
+		},
+	}
+}
+
+func ndt7Engine(identity string, src netx.Sources) runner.EngineMaker {
+	look := lookup(src)
+	return runner.EngineMaker{
+		Code:    ndt7.Code,
+		Version: ndt7.EngineVersion,
+		Make: func(speedconf.Settings) (speed.Engine, error) {
+			return ndt7.New(ndt7.Deps{
+				Random:    kernrand.Read,
+				UserAgent: identity,
+				Resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
+					return look(ctx, "ip", host)
+				},
+			})
+		},
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) {
+			return ndt7.RunBound(), ndt7.Overshoot()
 		},
 	}
 }

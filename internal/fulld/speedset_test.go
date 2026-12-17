@@ -15,6 +15,7 @@ import (
 	"nmb/internal/speed/cloudflare"
 	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
+	"nmb/internal/speed/ndt7"
 	"nmb/internal/speed/rtr"
 	"nmb/internal/speed/runner"
 )
@@ -24,7 +25,7 @@ import (
 // server dns_failed); names resolve through resolv.conf's servers and none is an error.
 func TestSpeedRunWiresEngineSet(t *testing.T) {
 	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{}, nil)
-	if rd.Engine == nil || rd.Resolve == nil || len(rd.General.Engines) != 5 || rd.General.Lookup == nil {
+	if rd.Engine == nil || rd.Resolve == nil || len(rd.General.Engines) != 6 || rd.General.Lookup == nil {
 		t.Fatalf("deps %+v", rd)
 	}
 	if r := rd.General.Engines[0]; r.Code != rtr.Code || r.Version != rtr.EngineVersion {
@@ -34,7 +35,7 @@ func TestSpeedRunWiresEngineSet(t *testing.T) {
 	for _, c := range []struct {
 		i             int
 		code, version string
-	}{{1, librespeed.Code, librespeed.EngineVersion}, {2, fastcom.Code, fastcom.EngineVersion}, {4, cloudflare.Code, cloudflare.EngineVersion}} {
+	}{{1, librespeed.Code, librespeed.EngineVersion}, {2, fastcom.Code, fastcom.EngineVersion}, {4, cloudflare.Code, cloudflare.EngineVersion}, {5, ndt7.Code, ndt7.EngineVersion}} {
 		checkMaker(t, rd.General.Engines[c.i], st, c.code, c.version)
 	}
 	checkBounds(t, rd.General.Engines, st)

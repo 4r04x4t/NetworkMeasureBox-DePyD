@@ -70,16 +70,48 @@ func (b *Bot) cmdWifi(ctx context.Context, chat int64, _ []string, _ bool) {
 	})
 }
 
-func (b *Bot) cmdAdblock(ctx context.Context, chat int64, _ []string, _ bool) {
+func (b *Bot) cmdAdblock(ctx context.Context, chat int64, args []string, known bool) {
 	x := b.tx(chat)
+	if len(args) == 2 && args[0] == argGo {
+		p, ok := b.take(chat, kindAdblock, args[1], known)
+		if !ok {
+			b.reply(ctx, chat, x.fill("confirm_expired"))
+			return
+		}
+		b.p3Actions(ctx, chat, func(pl P3ActionLink) {
+			d, err := pl.AdblockAct(ctx, p.name)
+			b.done(ctx, chat, kindAdblock, d, err, x.fill("adblock_action_done", "{action}", p.name))
+		})
+		return
+	}
+	if len(args) == 1 && (args[0] == "on" || args[0] == "off" || args[0] == "update") {
+		b.confirm(ctx, chat, kindAdblock, args[0], known, x.fill("adblock_confirm", "{action}", args[0]), "/adblock go ")
+		return
+	}
 	b.status(ctx, chat, func(sr StatusReader) (string, error) {
 		a, err := sr.Adblock(ctx)
 		return x.fill("adblock_status", "{state}", x.word(a.State), "{lists}", strconv.Itoa(a.Lists)), err
 	})
 }
 
-func (b *Bot) cmdDyndns(ctx context.Context, chat int64, _ []string, _ bool) {
+func (b *Bot) cmdDyndns(ctx context.Context, chat int64, args []string, known bool) {
 	x := b.tx(chat)
+	if len(args) == 2 && args[0] == argGo {
+		p, ok := b.take(chat, kindDyndns, args[1], known)
+		if !ok {
+			b.reply(ctx, chat, x.fill("confirm_expired"))
+			return
+		}
+		b.p3Actions(ctx, chat, func(pl P3ActionLink) {
+			d, err := pl.DyndnsAct(ctx, p.name)
+			b.done(ctx, chat, kindDyndns, d, err, x.fill("dyndns_action_done", "{action}", p.name))
+		})
+		return
+	}
+	if len(args) == 1 && (args[0] == "on" || args[0] == "off" || args[0] == "update") {
+		b.confirm(ctx, chat, kindDyndns, args[0], known, x.fill("dyndns_confirm", "{action}", args[0]), "/dyndns go ")
+		return
+	}
 	b.status(ctx, chat, func(sr StatusReader) (string, error) {
 		d, err := sr.Dyndns(ctx)
 		if err != nil || !d.Enabled {

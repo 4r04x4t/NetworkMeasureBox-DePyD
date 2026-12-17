@@ -22,20 +22,27 @@ import (
 
 // Route ids and addresses.
 const (
-	RouteStatus = "wg.status"
-	RouteToggle = "wg.toggle"
-	RouteAdd    = "wg.peer.add"
-	RouteDelete = "wg.peer.delete"
-	RouteSave   = "wg.save"
-	base        = "/api/wg"
-	auditToggle = "web_wg_toggled"
-	auditAdd    = "web_wg_peer_added"
-	auditDelete = "web_wg_peer_removed"
-	auditSave   = "web_wg_settings_saved"
-	memberPW    = "current_password"
-	maxPassword = 128
-	maxBody     = 1024
+	RouteStatus      = "wg.status"
+	RouteToggle      = "wg.toggle"
+	RouteAdd         = "wg.peer.add"
+	RouteDelete      = "wg.peer.delete"
+	RouteSave        = "wg.save"
+	RouteSuggestions = "wg.endpoint_suggestions"
+	base             = "/api/wg"
+	auditToggle      = "web_wg_toggled"
+	auditAdd         = "web_wg_peer_added"
+	auditDelete      = "web_wg_peer_removed"
+	auditSave        = "web_wg_settings_saved"
+	memberPW         = "current_password"
+	maxPassword      = 128
+	maxBody          = 1024
 )
+
+// EndpointSuggestion is one candidate public endpoint for WireGuard clients.
+type EndpointSuggestion struct {
+	Endpoint string `json:"endpoint"`
+	Source   string `json:"source"` // configured, dyndns, upnp, local_ip
+}
 
 // Reply is the service's answer (ctlproto.Reply's fields the area reads).
 type Reply struct {
@@ -51,7 +58,8 @@ type Deps struct {
 	Call  func(ctx context.Context, verb, name, endpoint, publicKey string) (Reply, error)
 	Audit func(event string, names []string) // nil: none
 	// Save sends settings.set with the change as JSON (nil: the route answers unavailable).
-	Save func(ctx context.Context, change json.RawMessage) (Reply, error)
+	Save        func(ctx context.Context, change json.RawMessage) (Reply, error)
+	Suggestions func(ctx context.Context) ([]EndpointSuggestion, error)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -75,6 +83,7 @@ func (a *Area) Register(r Registrar) error {
 	name := server.Field{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 32, Check: name32}
 	for _, rt := range []server.Route{
 		{ID: RouteStatus, Method: http.MethodGet, Pattern: base, Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveStatus},
+		{ID: RouteSuggestions, Method: http.MethodGet, Pattern: base + "/endpoint-suggestions", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveSuggestions},
 		{ID: RouteToggle, Method: http.MethodPost, Pattern: base + "/state", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Body: []server.Field{{Name: "state", Kind: server.KindEnum, Required: true, Enum: []string{"on", "off"}}}, Handler: a.serveToggle},
 		{ID: RouteAdd, Method: http.MethodPost, Pattern: base + "/peers", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
@@ -296,3 +305,17 @@ func LoginRefusal(ans lite.LoginAnswer) *server.Error {
 }
 
 func seconds(d time.Duration) int64 { return max(int64((d+time.Second-1)/time.Second), 1) }
+
+func (a *Area) serveSuggestions(r *server.Request) server.Answer {
+	if a.d.Suggestions == nil {
+		return server.Answer{Body: map[string]any{"suggestions": []EndpointSuggestion{}}}
+	}
+	list, err := a.d.Suggestions(r.Ctx)
+	if err != nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: err.Error()}}
+	}
+	if list == nil {
+		list = []EndpointSuggestion{}
+	}
+	return server.Answer{Body: map[string]any{"suggestions": list}}
+}

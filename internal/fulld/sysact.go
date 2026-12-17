@@ -22,10 +22,16 @@ func (p Places) sysactArea(clk clock.Clock) area {
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
 		dir := filepath.Join(p.StateRoot, folderName, sysactFolder)
 		a, err := sysactions.New(sysactions.Deps{
-			Result: func(action string) (sysact.Result, error) { return sysact.ReadResult(sysact.StateDir, action) },
-			Helper: helperAt(sysact.StateDir, "nmb-sysact-apply"),
-			Write:  func(b []byte) error { return writeWant(dir, b) },
-			Random: kernrand.Read, Now: clk.Wall, Audit: gp.Audit})
+			Result:         func(action string) (sysact.Result, error) { return sysact.ReadResult(sysact.StateDir, action) },
+			Helper:         helperAt(sysact.StateDir, "nmb-sysact-apply"),
+			Write:          func(b []byte) error { return writeWant(dir, b) },
+			Random:         kernrand.Read,
+			Now:            clk.Wall,
+			Audit:          gp.Audit,
+			RebootRequired: func() bool { return rebootRequiredExists(rebootRequiredPath) },
+			AutoReboot:     p.autoRebootView,
+			SetAutoReboot:  p.saveAutoRebootConfig,
+		})
 		if err != nil {
 			return err
 		}

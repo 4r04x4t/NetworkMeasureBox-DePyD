@@ -115,6 +115,12 @@ func (l Link) Restart(ctx context.Context, unit string) (botstat.Done, error) {
 	return v, l.call(ctx, botstat.VerbRestart, botstat.RestartArgs{Unit: unit}, actionTimeout, &v)
 }
 
+// Reboot asks nmbd to request a system reboot through the sysact helper.
+func (l Link) Reboot(ctx context.Context) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbReboot, nil, actionTimeout, &v)
+}
+
 // Backups asks for backup.list.
 func (l Link) Backups(ctx context.Context) (botstat.Backups, error) {
 	var v botstat.Backups
@@ -149,4 +155,28 @@ func (l Link) ChooseMode(ctx context.Context, m string) (botstat.ModeDone, error
 func (l Link) KeepMode(ctx context.Context, id string) (botstat.ModeDone, error) {
 	var v botstat.ModeDone
 	return v, l.call(ctx, botstat.VerbModeKeep, botstat.KeepArgs{ChangeID: id}, actionTimeout, &v)
+}
+
+// AdblockAct asks nmbd to run adblock.act (on, off, update).
+func (l Link) AdblockAct(ctx context.Context, action string) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbAdblockAct, botstat.ActionArgs{Action: action}, actionTimeout, &v)
+}
+
+// DyndnsAct asks nmbd to run dyndns.act (on, off, update).
+func (l Link) DyndnsAct(ctx context.Context, action string) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbDyndnsAct, botstat.ActionArgs{Action: action}, actionTimeout, &v)
+}
+
+// VPNAct asks nmbd to run vpn.act (start, stop).
+func (l Link) VPNAct(ctx context.Context, action string) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbVPNAct, botstat.ActionArgs{Action: action}, actionTimeout, &v)
+}
+
+// BackupExport asks nmbd for a redacted JSON backup snapshot.
+func (l Link) BackupExport(ctx context.Context) (botstat.BackupExport, error) {
+	var v botstat.BackupExport
+	return v, l.call(ctx, botstat.VerbBackupSend, nil, actionTimeout, &v)
 }

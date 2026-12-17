@@ -193,7 +193,17 @@
     "why.pppoe_answers": "a PPPoE server answers and a login is saved",
     "why.still_no_router": "still no router on the WAN port",
     "diag_caption": "{name}: diagnostics as Markdown (secrets, MAC addresses and personal values masked). Hand it to a person or an AI helper.",
-    "diag_failed": "The diagnostics could not be made or sent. Try again later, or open them on the web page."
+    "diag_failed": "The diagnostics could not be made or sent. Try again later, or open them on the web page.",
+    "reboot_confirm": "{name}: reboot the system now?",
+    "reboot_done": "Reboot requested.",
+    "reboot_usage": "Use: /reboot or /reboot now",
+    "backup_sent_caption": "{name}: redacted configuration backup",
+    "adblock_confirm": "{name}: run adblock {action}?",
+    "adblock_action_done": "Adblock {action} applied.",
+    "dyndns_confirm": "{name}: run DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} applied.",
+    "vpn_act_confirm": "{name}: run VPN {action}?",
+    "vpn_act_done": "VPN {action} applied."
   },
   "hu": {
     "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/sla – mit jelent a jelentés értékelése\n/diag (/ai, /llm) – a diagnosztika Markdown-fájlként, kitakarva\n/vpn – a VPN-szerver; /vpn add NÉV eszközt ad hozzá\n/wifi, /adblock, /dyndns, /drivers – a Wi-Fi, a reklámszűrő, a DynDNS és az illesztőprogramok állapota\n/tasks (/top, /ps) – az NMB-szolgáltatások állapota, memóriája és CPU-ideje\n/kill [SZOLGÁLTATÁS] – egy NMB-szolgáltatás újraindítása\n/backup – a tárolt beállításmentések; mentés most\n/purge N – az N napnál régebbi mérési adatok törlése\n/mode [auto|standalone|router] – a hálózati mód; módosítás\n/heal, /audit, /repair NÉV – önjavítás: állapot, új ellenőrzés, szolgáltatás újraindítása vagy beállításfájl visszaállítása\n/users – a bot használatára jogosult chatek\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
@@ -389,7 +399,17 @@
     "why.pppoe_answers": "egy PPPoE-szerver válaszol, és van mentett belépés",
     "why.still_no_router": "még mindig nincs router a WAN-porton",
     "diag_caption": "{name}: diagnosztika Markdown-fájlban (titkok, MAC-címek és személyes adatok kitakarva). Átadható egy szakembernek vagy MI-segédnek.",
-    "diag_failed": "A diagnosztikát nem sikerült elkészíteni vagy elküldeni. Próbáld újra később, vagy nyisd meg a weboldalon."
+    "diag_failed": "A diagnosztikát nem sikerült elkészíteni vagy elküldeni. Próbáld újra később, vagy nyisd meg a weboldalon.",
+    "reboot_confirm": "{name}: újraindítod a rendszert most?",
+    "reboot_done": "Újraindítás elindítva.",
+    "reboot_usage": "Használat: /reboot vagy /reboot now",
+    "backup_sent_caption": "{name}: anonimizált konfigurációs mentés",
+    "adblock_confirm": "{name}: adblock {action} végrehajtása?",
+    "adblock_action_done": "Adblock {action} végrehajtva.",
+    "dyndns_confirm": "{name}: DynDNS {action} végrehajtása?",
+    "dyndns_action_done": "DynDNS {action} végrehajtva.",
+    "vpn_act_confirm": "{name}: VPN {action} végrehajtása?",
+    "vpn_act_done": "VPN {action} végrehajtva."
   },
   "de": {
     "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/sla – was die Bewertung im Bericht bedeutet\n/diag (/ai, /llm) – die Diagnose als Markdown-Datei, maskiert\n/vpn – der VPN-Server; /vpn add NAME fügt ein Gerät hinzu\n/wifi, /adblock, /dyndns, /drivers – Zustand von WLAN, Werbeblocker, DynDNS und Treibern\n/tasks (/top, /ps) – Zustand, Speicher und CPU-Zeit der NMB-Dienste\n/kill [DIENST] – einen NMB-Dienst neu starten\n/backup – die gespeicherten Einstellungs-Sicherungen; jetzt eine speichern\n/purge N – Messdaten älter als N Tage löschen\n/mode [auto|standalone|router] – der Netzwerkmodus; ändern\n/heal, /audit, /repair NAME – Selbstheilung: Zustand, neue Prüfung, Dienst neu starten oder Einstellungsdatei wiederherstellen\n/users – die Chats, die diesen Bot nutzen dürfen\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
@@ -585,7 +605,17 @@
     "why.pppoe_answers": "ein PPPoE-Server antwortet und ein Login ist gespeichert",
     "why.still_no_router": "weiterhin kein Router am WAN-Port",
     "diag_caption": "{name}: Diagnose als Markdown (Geheimnisse, MAC-Adressen und persönliche Werte maskiert). Für eine Fachperson oder einen KI-Helfer.",
-    "diag_failed": "Die Diagnose konnte nicht erstellt oder gesendet werden. Später erneut versuchen oder auf der Webseite öffnen."
+    "diag_failed": "Die Diagnose konnte nicht erstellt oder gesendet werden. Später erneut versuchen oder auf der Webseite öffnen.",
+    "reboot_confirm": "{name}: System jetzt neu starten?",
+    "reboot_done": "Neustart angefordert.",
+    "reboot_usage": "Verwendung: /reboot oder /reboot now",
+    "backup_sent_caption": "{name}: bereinigtes Konfigurationsbackup",
+    "adblock_confirm": "{name}: Adblock {action} ausführen?",
+    "adblock_action_done": "Adblock {action} ausgeführt.",
+    "dyndns_confirm": "{name}: DynDNS {action} ausführen?",
+    "dyndns_action_done": "DynDNS {action} ausgeführt.",
+    "vpn_act_confirm": "{name}: VPN {action} ausführen?",
+    "vpn_act_done": "VPN {action} ausgeführt."
   },
   "fr": {
     "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/sla – ce que signifie l'évaluation du rapport\n/diag (/ai, /llm) – le diagnostic en fichier Markdown, masqué\n/vpn – le serveur VPN ; /vpn add NOM ajoute un appareil\n/wifi, /adblock, /dyndns, /drivers – l'état du Wi-Fi, du bloqueur de publicités, de DynDNS et des pilotes\n/tasks (/top, /ps) – état, mémoire et temps CPU des services NMB\n/kill [SERVICE] – redémarrer un service NMB\n/backup – les sauvegardes des réglages stockées ; en stocker une maintenant\n/purge N – supprimer les mesures de plus de N jours\n/mode [auto|standalone|router] – le mode réseau ; le changer\n/heal, /audit, /repair NOM – auto-réparation : l'état, une nouvelle vérification, redémarrer un service ou restaurer un fichier de réglages\n/users – les discussions autorisées à utiliser ce bot\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
@@ -781,7 +811,17 @@
     "why.pppoe_answers": "un serveur PPPoE répond et un identifiant est enregistré",
     "why.still_no_router": "toujours aucun routeur sur le port WAN",
     "diag_caption": "{name} : diagnostic en Markdown (secrets, adresses MAC et valeurs personnelles masqués). À remettre à une personne ou à un assistant IA.",
-    "diag_failed": "Le diagnostic n'a pas pu être créé ou envoyé. Réessayez plus tard ou ouvrez-le sur la page web."
+    "diag_failed": "Le diagnostic n'a pas pu être créé ou envoyé. Réessayez plus tard ou ouvrez-le sur la page web.",
+    "reboot_confirm": "{name}: redémarrer le système maintenant ?",
+    "reboot_done": "Redémarrage demandé.",
+    "reboot_usage": "Utilisation : /reboot ou /reboot now",
+    "backup_sent_caption": "{name}: sauvegarde de configuration expurgée",
+    "adblock_confirm": "{name}: exécuter adblock {action} ?",
+    "adblock_action_done": "Adblock {action} appliqué.",
+    "dyndns_confirm": "{name}: exécuter DynDNS {action} ?",
+    "dyndns_action_done": "DynDNS {action} appliqué.",
+    "vpn_act_confirm": "{name}: exécuter VPN {action} ?",
+    "vpn_act_done": "VPN {action} appliqué."
   },
   "uk": {
     "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/sla – що означає оцінка у звіті\n/diag (/ai, /llm) – діагностика як файл Markdown, з прихованими даними\n/vpn – сервер VPN; /vpn add ІМ'Я додає пристрій\n/wifi, /adblock, /dyndns, /drivers – стан Wi-Fi, блокувальника реклами, DynDNS і драйверів\n/tasks (/top, /ps) – стан, пам'ять і час CPU служб NMB\n/kill [СЛУЖБА] – перезапустити службу NMB\n/backup – збережені резервні копії налаштувань; зберегти зараз\n/purge N – видалити дані вимірювань, старші за N днів\n/mode [auto|standalone|router] – режим мережі; змінити\n/heal, /audit, /repair НАЗВА – самовідновлення: стан, нова перевірка, перезапуск служби або відновлення файлу налаштувань\n/users – чати, яким дозволено користуватися ботом\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
@@ -977,7 +1017,17 @@
     "why.pppoe_answers": "відповідає PPPoE-сервер, і логін збережено",
     "why.still_no_router": "досі немає роутера на порту WAN",
     "diag_caption": "{name}: діагностика у Markdown (секрети, MAC-адреси та особисті дані приховано). Передайте її фахівцеві або ШІ-помічнику.",
-    "diag_failed": "Не вдалося створити або надіслати діагностику. Спробуйте пізніше або відкрийте її на вебсторінці."
+    "diag_failed": "Не вдалося створити або надіслати діагностику. Спробуйте пізніше або відкрийте її на вебсторінці.",
+    "reboot_confirm": "{name}: перезавантажити систему зараз?",
+    "reboot_done": "Перезавантаження запущено.",
+    "reboot_usage": "Використання: /reboot або /reboot now",
+    "backup_sent_caption": "{name}: знеособлена резервна копія",
+    "adblock_confirm": "{name}: виконати adblock {action}?",
+    "adblock_action_done": "Adblock {action} застосовано.",
+    "dyndns_confirm": "{name}: виконати DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} застосовано.",
+    "vpn_act_confirm": "{name}: виконати VPN {action}?",
+    "vpn_act_done": "VPN {action} застосовано."
   },
   "es": {
     "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/sla – qué significa la evaluación del informe\n/diag (/ai, /llm) – el diagnóstico como archivo Markdown, oculto\n/vpn – el servidor VPN; /vpn add NOMBRE añade un dispositivo\n/wifi, /adblock, /dyndns, /drivers – el estado del Wi-Fi, el bloqueador de anuncios, DynDNS y los controladores\n/tasks (/top, /ps) – estado, memoria y tiempo de CPU de los servicios NMB\n/kill [SERVICIO] – reiniciar un servicio NMB\n/backup – las copias de la configuración guardadas; guardar una ahora\n/purge N – borrar las mediciones de más de N días\n/mode [auto|standalone|router] – el modo de red; cambiarlo\n/heal, /audit, /repair NOMBRE – autorreparación: el estado, una nueva comprobación, reiniciar un servicio o restaurar un archivo de ajustes\n/users – los chats autorizados a usar este bot\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
@@ -1173,7 +1223,17 @@
     "why.pppoe_answers": "un servidor PPPoE responde y hay un acceso guardado",
     "why.still_no_router": "sigue sin haber router en el puerto WAN",
     "diag_caption": "{name}: diagnóstico en Markdown (secretos, direcciones MAC y datos personales ocultos). Para una persona o un asistente de IA.",
-    "diag_failed": "No se pudo crear ni enviar el diagnóstico. Inténtalo más tarde o ábrelo en la página web."
+    "diag_failed": "No se pudo crear ni enviar el diagnóstico. Inténtalo más tarde o ábrelo en la página web.",
+    "reboot_confirm": "{name}: ¿reiniciar el sistema ahora?",
+    "reboot_done": "Reinicio solicitado.",
+    "reboot_usage": "Uso: /reboot o /reboot now",
+    "backup_sent_caption": "{name}: copia de seguridad redactada",
+    "adblock_confirm": "{name}: ¿ejecutar adblock {action}?",
+    "adblock_action_done": "Adblock {action} aplicado.",
+    "dyndns_confirm": "{name}: ¿ejecutar DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} aplicado.",
+    "vpn_act_confirm": "{name}: ¿ejecutar VPN {action}?",
+    "vpn_act_done": "VPN {action} aplicado."
   },
   "it": {
     "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/sla – cosa significa la valutazione del report\n/diag (/ai, /llm) – la diagnostica come file Markdown, oscurata\n/vpn – il server VPN; /vpn add NOME aggiunge un dispositivo\n/wifi, /adblock, /dyndns, /drivers – lo stato di Wi-Fi, blocco pubblicità, DynDNS e driver\n/tasks (/top, /ps) – stato, memoria e tempo CPU dei servizi NMB\n/kill [SERVIZIO] – riavviare un servizio NMB\n/backup – i backup delle impostazioni salvati; salvarne uno ora\n/purge N – eliminare le misure più vecchie di N giorni\n/mode [auto|standalone|router] – la modalità di rete; cambiarla\n/heal, /audit, /repair NOME – autoriparazione: lo stato, un nuovo controllo, riavviare un servizio o ripristinare un file di impostazioni\n/users – le chat autorizzate a usare questo bot\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
@@ -1369,7 +1429,17 @@
     "why.pppoe_answers": "un server PPPoE risponde e un login è salvato",
     "why.still_no_router": "ancora nessun router sulla porta WAN",
     "diag_caption": "{name}: diagnostica in Markdown (segreti, indirizzi MAC e dati personali oscurati). Da dare a una persona o a un assistente IA.",
-    "diag_failed": "Non è stato possibile creare o inviare la diagnostica. Riprova più tardi o aprila nella pagina web."
+    "diag_failed": "Non è stato possibile creare o inviare la diagnostica. Riprova più tardi o aprila nella pagina web.",
+    "reboot_confirm": "{name}: riavviare il sistema ora?",
+    "reboot_done": "Riavvio richiesto.",
+    "reboot_usage": "Uso: /reboot o /reboot now",
+    "backup_sent_caption": "{name}: backup configurazione oscurato",
+    "adblock_confirm": "{name}: eseguire adblock {action}?",
+    "adblock_action_done": "Adblock {action} applicato.",
+    "dyndns_confirm": "{name}: eseguire DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} applicato.",
+    "vpn_act_confirm": "{name}: eseguire VPN {action}?",
+    "vpn_act_done": "VPN {action} applicato."
   },
   "pt": {
     "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/sla – o que significa a avaliação do relatório\n/diag (/ai, /llm) – o diagnóstico em ficheiro Markdown, ocultado\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/wifi, /adblock, /dyndns, /drivers – o estado do Wi-Fi, do bloqueador de anúncios, do DynDNS e dos controladores\n/tasks (/top, /ps) – estado, memória e tempo de CPU dos serviços NMB\n/kill [SERVIÇO] – reiniciar um serviço NMB\n/backup – as cópias de segurança das definições guardadas; guardar uma agora\n/purge N – apagar as medições com mais de N dias\n/mode [auto|standalone|router] – o modo de rede; alterá-lo\n/heal, /audit, /repair NOME – autorreparação: o estado, uma nova verificação, reiniciar um serviço ou repor um ficheiro de definições\n/users – as conversas autorizadas a usar este bot\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
@@ -1565,7 +1635,17 @@
     "why.pppoe_answers": "um servidor PPPoE responde e há um login guardado",
     "why.still_no_router": "continua sem router na porta WAN",
     "diag_caption": "{name}: diagnóstico em Markdown (segredos, endereços MAC e dados pessoais ocultados). Para uma pessoa ou um assistente de IA.",
-    "diag_failed": "Não foi possível criar ou enviar o diagnóstico. Tente mais tarde ou abra-o na página web."
+    "diag_failed": "Não foi possível criar ou enviar o diagnóstico. Tente mais tarde ou abra-o na página web.",
+    "reboot_confirm": "{name}: reiniciar o sistema agora?",
+    "reboot_done": "Reinício solicitado.",
+    "reboot_usage": "Uso: /reboot ou /reboot now",
+    "backup_sent_caption": "{name}: cópia de segurança ocultada",
+    "adblock_confirm": "{name}: executar adblock {action}?",
+    "adblock_action_done": "Adblock {action} aplicado.",
+    "dyndns_confirm": "{name}: executar DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} aplicado.",
+    "vpn_act_confirm": "{name}: executar VPN {action}?",
+    "vpn_act_done": "VPN {action} aplicado."
   },
   "pt_br": {
     "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/sla – o que significa a avaliação do relatório\n/diag (/ai, /llm) – o diagnóstico em arquivo Markdown, ocultado\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/wifi, /adblock, /dyndns, /drivers – o estado do Wi-Fi, do bloqueador de anúncios, do DynDNS e dos drivers\n/tasks (/top, /ps) – estado, memória e tempo de CPU dos serviços NMB\n/kill [SERVIÇO] – reiniciar um serviço NMB\n/backup – os backups das configurações salvos; salvar um agora\n/purge N – apagar as medições com mais de N dias\n/mode [auto|standalone|router] – o modo de rede; alterá-lo\n/heal, /audit, /repair NOME – autorreparo: o estado, uma nova verificação, reiniciar um serviço ou restaurar um arquivo de configurações\n/users – as conversas autorizadas a usar este bot\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
@@ -1761,7 +1841,17 @@
     "why.pppoe_answers": "um servidor PPPoE responde e há um login salvo",
     "why.still_no_router": "continua sem roteador na porta WAN",
     "diag_caption": "{name}: diagnóstico em Markdown (segredos, endereços MAC e dados pessoais ocultados). Para uma pessoa ou um assistente de IA.",
-    "diag_failed": "Não foi possível criar ou enviar o diagnóstico. Tente mais tarde ou abra-o na página da web."
+    "diag_failed": "Não foi possível criar ou enviar o diagnóstico. Tente mais tarde ou abra-o na página da web.",
+    "reboot_confirm": "{name}: reiniciar o sistema agora?",
+    "reboot_done": "Reinicialização solicitada.",
+    "reboot_usage": "Uso: /reboot ou /reboot now",
+    "backup_sent_caption": "{name}: backup de configuração ocultado",
+    "adblock_confirm": "{name}: executar adblock {action}?",
+    "adblock_action_done": "Adblock {action} aplicado.",
+    "dyndns_confirm": "{name}: executar DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} aplicado.",
+    "vpn_act_confirm": "{name}: executar VPN {action}?",
+    "vpn_act_done": "VPN {action} aplicado."
   },
   "ro": {
     "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/sla – ce înseamnă evaluarea din raport\n/diag (/ai, /llm) – diagnoza ca fișier Markdown, mascată\n/vpn – serverul VPN; /vpn add NUME adaugă un dispozitiv\n/wifi, /adblock, /dyndns, /drivers – starea Wi-Fi, a blocării reclamelor, DynDNS și a driverelor\n/tasks (/top, /ps) – starea, memoria și timpul CPU ale serviciilor NMB\n/kill [SERVICIU] – repornește un serviciu NMB\n/backup – copiile de siguranță ale setărilor stocate; stochează una acum\n/purge N – șterge datele măsurate mai vechi de N zile\n/mode [auto|standalone|router] – modul de rețea; schimbă-l\n/heal, /audit, /repair NUME – autoreparare: starea, o nouă verificare, repornirea unui serviciu sau restaurarea unui fișier de setări\n/users – conversațiile autorizate să folosească acest bot\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
@@ -1957,7 +2047,17 @@
     "why.pppoe_answers": "un server PPPoE răspunde și un login este salvat",
     "why.still_no_router": "tot niciun router pe portul WAN",
     "diag_caption": "{name}: diagnoza în Markdown (secretele, adresele MAC și datele personale sunt mascate). Pentru o persoană sau un asistent IA.",
-    "diag_failed": "Diagnoza nu a putut fi creată sau trimisă. Încercați mai târziu sau deschideți-o pe pagina web."
+    "diag_failed": "Diagnoza nu a putut fi creată sau trimisă. Încercați mai târziu sau deschideți-o pe pagina web.",
+    "reboot_confirm": "{name}: reporniți sistemul acum?",
+    "reboot_done": "Repornire solicitată.",
+    "reboot_usage": "Utilizare: /reboot sau /reboot now",
+    "backup_sent_caption": "{name}: copie de rezervă anonimizată",
+    "adblock_confirm": "{name}: rulați adblock {action}?",
+    "adblock_action_done": "Adblock {action} aplicat.",
+    "dyndns_confirm": "{name}: rulați DynDNS {action}?",
+    "dyndns_action_done": "DynDNS {action} aplicat.",
+    "vpn_act_confirm": "{name}: rulați VPN {action}?",
+    "vpn_act_done": "VPN {action} aplicat."
   },
   "zh": {
     "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/sla – 报告中评估的含义\n/diag (/ai, /llm) – 诊断信息的 Markdown 文件（已遮盖）\n/vpn – VPN 服务器；/vpn add 名称 添加设备\n/wifi、/adblock、/dyndns、/drivers – Wi-Fi、广告拦截、DynDNS 和驱动的状态\n/tasks（/top、/ps）– NMB 服务的状态、内存和 CPU 时间\n/kill [服务] – 重启一个 NMB 服务\n/backup – 已存储的设置备份；立即存储一份\n/purge N – 删除超过 N 天的测量数据\n/mode [auto|standalone|router] – 网络模式；更改\n/heal、/audit、/repair 名称 – 自我修复：状态、重新检查、重启服务或恢复设置文件\n/users – 可以使用此机器人的聊天\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
@@ -2153,6 +2253,16 @@
     "why.pppoe_answers": "PPPoE 服务器有应答且已保存登录信息",
     "why.still_no_router": "WAN 口仍无路由器",
     "diag_caption": "{name}：Markdown 格式的诊断信息（已遮盖密钥、MAC 地址和个人信息），可交给技术人员或 AI 助手。",
-    "diag_failed": "无法生成或发送诊断信息。请稍后再试，或在网页上打开。"
+    "diag_failed": "无法生成或发送诊断信息。请稍后再试，或在网页上打开。",
+    "reboot_confirm": "{name}: 立即重启系统？",
+    "reboot_done": "已请求重启。",
+    "reboot_usage": "用法：/reboot 或 /reboot now",
+    "backup_sent_caption": "{name}: 已脱敏的配置备份",
+    "adblock_confirm": "{name}: 执行 adblock {action}？",
+    "adblock_action_done": "Adblock {action} 已应用。",
+    "dyndns_confirm": "{name}: 执行 DynDNS {action}？",
+    "dyndns_action_done": "DynDNS {action} 已应用。",
+    "vpn_act_confirm": "{name}: 执行 VPN {action}？",
+    "vpn_act_done": "VPN {action} 已应用。"
   }
 }

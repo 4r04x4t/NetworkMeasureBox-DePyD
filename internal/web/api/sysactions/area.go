@@ -25,6 +25,7 @@ import (
 const (
 	RouteState       = "system.actions.get"
 	RouteReboot      = "system.reboot"
+	RouteAutoReboot  = "system.auto_reboot.set"
 	RouteRestart     = "system.restart_services"
 	RouteTasks       = "system.tasks.get"
 	RouteTasksRun    = "system.tasks.refresh"
@@ -34,6 +35,7 @@ const (
 	RouteUpd         = "system.updates.get"
 	RouteUpdRun      = "system.updates.check"
 	auditReboot      = "web_system_reboot"
+	auditAutoReboot  = "web_auto_reboot_config"
 	auditRestart     = "web_system_restart"
 	memberPW         = "current_password"
 	memberConfirm    = "confirm"
@@ -42,14 +44,26 @@ const (
 	confirmRestart   = "restart"
 )
 
+// AutoRebootView is the auto-reboot policy and last trigger time.
+type AutoRebootView struct {
+	Enabled       bool  `json:"enabled"`
+	Hour          int   `json:"hour"`
+	MinUptimeMin  int   `json:"min_uptime_min"`
+	CooldownHours int   `json:"cooldown_hours"`
+	LastTS        int64 `json:"last_ts,omitempty"`
+}
+
 // Deps are the area's outside parts.
 type Deps struct {
-	Result func(action string) (sysact.Result, error) // the helper's published result
-	Helper func() bool                                // the helper is installed (its folder exists)
-	Write  func(b []byte) error                       // the request file (atomic)
-	Random func(p []byte) error
-	Now    func() time.Time
-	Audit  func(event string, names []string)
+	Result         func(action string) (sysact.Result, error) // the helper's published result
+	Helper         func() bool                                // the helper is installed (its folder exists)
+	Write          func(b []byte) error                       // the request file (atomic)
+	Random         func(p []byte) error
+	Now            func() time.Time
+	Audit          func(event string, names []string)
+	RebootRequired func() bool
+	AutoReboot     func() AutoRebootView
+	SetAutoReboot  func(enabled bool, hour int) error
 }
 
 // Registrar is where the area puts its routes.
@@ -80,7 +94,7 @@ func (a *Area) Register(r Registrar) error {
 		return server.Route{ID: id, Method: http.MethodPost, Pattern: p, Role: own, Rate: act, MaxBody: maxBody, Body: b, Handler: h}
 	}
 	logUnits := append([]string{sysact.JournalSystem}, sysact.Units...)
-	for _, rt := range []server.Route{
+	routes := []server.Route{
 		get(RouteState, "/api/system/actions", a.serveState),
 		post(RouteReboot, "/api/system/reboot", a.serveReboot,
 			server.Field{Name: memberConfirm, Kind: server.KindEnum, Required: true, Enum: []string{confirmReboot}}, pw()),
@@ -96,7 +110,13 @@ func (a *Area) Register(r Registrar) error {
 			server.Field{Name: "lines", Kind: server.KindInt, Min: sysact.LinesMin, Max: sysact.LinesMax}),
 		get(RouteUpd, "/api/system/updates", a.serveResult(sysact.ActUpdates)),
 		post(RouteUpdRun, "/api/system/updates/check", a.serveAsk(sysact.ActUpdates)),
-	} {
+	}
+	if a.d.SetAutoReboot != nil {
+		routes = append(routes, post(RouteAutoReboot, "/api/system/auto-reboot", a.serveAutoReboot,
+			server.Field{Name: "enabled", Kind: server.KindBool, Required: true},
+			server.Field{Name: "hour", Kind: server.KindInt, Required: true, Min: 0, Max: 23}, pw()))
+	}
+	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err
 		}
@@ -106,11 +126,13 @@ func (a *Area) Register(r Registrar) error {
 
 // StateView is the actions page's record.
 type StateView struct {
-	Helper  string         `json:"helper"` // ok, missing
-	Units   []string       `json:"units"`
-	Reboot  *sysact.Result `json:"reboot,omitempty"`
-	Restart *sysact.Result `json:"restart,omitempty"`
-	Now     int64          `json:"now"`
+	Helper         string          `json:"helper"` // ok, missing
+	Units          []string        `json:"units"`
+	Reboot         *sysact.Result  `json:"reboot,omitempty"`
+	Restart        *sysact.Result  `json:"restart,omitempty"`
+	RebootRequired bool            `json:"reboot_required"`
+	AutoReboot     *AutoRebootView `json:"auto_reboot,omitempty"`
+	Now            int64           `json:"now"`
 }
 
 func (a *Area) last(action string) *sysact.Result {
@@ -131,6 +153,13 @@ func (a *Area) helper() string {
 func (a *Area) serveState(*server.Request) server.Answer {
 	v := StateView{Helper: a.helper(), Units: append([]string(nil), sysact.Units...), Now: a.d.Now().Unix()}
 	v.Reboot, v.Restart = a.last(sysact.ActReboot), a.last(sysact.ActRestart)
+	if a.d.RebootRequired != nil {
+		v.RebootRequired = a.d.RebootRequired()
+	}
+	if a.d.AutoReboot != nil {
+		ar := a.d.AutoReboot()
+		v.AutoReboot = &ar
+	}
 	return server.Answer{Body: v}
 }
 
@@ -224,6 +253,22 @@ func (a *Area) serveReboot(r *server.Request) server.Answer {
 		a.d.Audit(auditReboot, nil)
 	}
 	return ans
+}
+
+func (a *Area) serveAutoReboot(r *server.Request) server.Answer {
+	if a.d.SetAutoReboot == nil {
+		return refuse(server.CodeUnavailable, "auto-reboot config not available")
+	}
+	if e := loginRefusal(r.Confirm([]byte(r.Body.Str(memberPW)))); e != nil {
+		return server.Answer{Err: e}
+	}
+	enabled := r.Body.Bool("enabled")
+	hour := int(r.Body.Int("hour"))
+	if err := a.d.SetAutoReboot(enabled, hour); err != nil {
+		return refuse(server.CodeInvalid, err.Error())
+	}
+	a.d.Audit(auditAutoReboot, []string{fmt.Sprintf("%t@%d", enabled, hour)})
+	return a.serveState(r)
 }
 
 func (a *Area) serveRestart(r *server.Request) server.Answer {

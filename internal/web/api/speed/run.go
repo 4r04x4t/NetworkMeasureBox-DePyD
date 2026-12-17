@@ -219,6 +219,27 @@ func (a *Area) serveStop(*server.Request) server.Answer {
 	return server.Answer{Body: stopBody{Running: false}}
 }
 
+// serveExperimentalStop force-stops any running or queued speedtest job (including scheduled).
+func (a *Area) serveExperimentalStop(*server.Request) server.Answer {
+	a.mu.Lock()
+	now := a.d.Clock.Mono().Sub(a.base)
+	if wait := a.stops.wait(now); wait > 0 {
+		a.mu.Unlock()
+		return rateLimited(wait)
+	}
+	a.stops.add(now)
+	a.mu.Unlock()
+	stopped := a.d.Runner.Stop(0)
+	if stopped == nil {
+		stopped = []int64{}
+	}
+	return server.Answer{Body: map[string]any{
+		"stopped": stopped,
+		"count":   len(stopped),
+		"running": a.d.Runner.Status().Running,
+	}}
+}
+
 // safeCode echoes a code only when it is one of the enum (the input was checked; the setting
 // may hold anything).
 func safeCode(s string) string {

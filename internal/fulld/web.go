@@ -160,10 +160,8 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports, clk: p.Clock}
-	go func() {
-		defer close(r.done)
-		view.Run(ctx)
-	}()
+	go runAutoRebootLoop(ctx, p.Clock, g.box.p.newAutoRebootDeps(p.Clock, p))
+	go func() { defer close(r.done); view.Run(ctx) }()
 	return r, nil
 }
 

@@ -15,14 +15,22 @@ import "nmb/internal/maint"
 const (
 	VerbServices   = "services.status"
 	VerbRestart    = "service.restart"
+	VerbReboot     = "sys.reboot"
 	VerbBackups    = "backup.list"
 	VerbBackupSave = "backup.save"
+	VerbBackupSend = "backup.send"
 	VerbPurge      = "history.purge"
+	VerbAdblockAct = "adblock.act"
+	VerbDyndnsAct  = "dyndns.act"
+	VerbVPNAct     = "vpn.act"
 )
 
 // ActionVerbs lists the slice's verbs (the bot's allow-list and the tests).
 func ActionVerbs() []string {
-	return []string{VerbServices, VerbRestart, VerbBackups, VerbBackupSave, VerbPurge, VerbModeStatus, VerbModeChoose, VerbModeKeep}
+	return []string{
+		VerbServices, VerbRestart, VerbReboot, VerbBackups, VerbBackupSave, VerbBackupSend,
+		VerbPurge, VerbAdblockAct, VerbDyndnsAct, VerbVPNAct, VerbModeStatus, VerbModeChoose, VerbModeKeep,
+	}
 }
 
 // Bounds of a purge (the store's own).
@@ -60,6 +68,22 @@ type RestartArgs struct {
 // PurgeArgs is the purge's days.
 type PurgeArgs struct {
 	Days int `json:"days"`
+}
+
+// ActionArgs names one subcommand action (on, off, update, start, stop).
+type ActionArgs struct {
+	Action string `json:"action"`
+}
+
+// BackupExport is a redacted backup JSON payload for /backup send.
+type BackupExport struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
+// Check holds an answer to its form.
+func (b BackupExport) Check() bool {
+	return plain(b.Name, 64, false) && len(b.Data) > 0 && len(b.Data) <= 4<<20
 }
 
 // Done is an action's answer: Done, or the refusal's Code; Rows a purge's deleted rows, Slot a
