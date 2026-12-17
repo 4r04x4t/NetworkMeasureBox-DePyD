@@ -92,3 +92,15 @@ func driversOK(dr botstat.Drivers) bool {
 	return dr.Known && dr.MissingFirmware == 1 && dr.Unbound == 3 && len(dr.Ifaces) == 2 && dr.Check() &&
 		dr.Ifaces[0] == (botstat.DriverIface{Name: "eth0", Bus: "pci", IDs: "10ec:8168", Driver: "r8169"}) && dr.Ifaces[1].IDs == ""
 }
+
+func TestBotHealthSummary(t *testing.T) {
+	want := botstat.Health{CPUTempKnown: true, CPUTempC: 61.5, DiskKnown: true, DiskTotalMB: 16000, DiskFreeMB: 3200, DiskFreePct: 20, MinFreeMB: 512}
+	r := botStatusReads{health: func() botstat.Health { return want }}
+	if got := r.healthSummary(); got != want || !got.Check() {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	bad := botStatusReads{health: func() botstat.Health { return botstat.Health{CPUTempKnown: true, CPUTempC: 999} }}
+	if got := bad.healthSummary(); got != (botstat.Health{}) {
+		t.Fatalf("bad health not zeroed: %+v", got)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nmb/internal/bot"
+	"nmb/internal/clock"
 	"nmb/internal/config/schema"
 )
 
@@ -32,7 +33,7 @@ const (
 
 // DefaultQuality is the alerts as keys.json's defaults give them.
 func DefaultQuality() Quality {
-	q := Quality{OnFailover: true}
+	q := Quality{OnFailover: true, OnHealth: true}
 	keys := schema.Load()
 	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyJitterMs, keyOnFlood} {
 		if k, ok := keys.Lookup(name); ok {
@@ -101,15 +102,45 @@ func qualityText(t map[string]string, name string, n qualityNote) string {
 		"{primary}", n.primary, "{active}", n.active).Replace(t[n.key])
 }
 
+type qualityState struct {
+	w  qualityWatch
+	fw floodWatch
+	fo failoverWatch
+	hm healthMonitors
+}
+
+func (s *qualityState) step(ctx context.Context, d Deps, base clock.Mono) []qualityNote {
+	var details []byte
+	var ok bool
+	if d.Details != nil {
+		ask, cancel := d.Clock.WithTimeout(ctx, qualityAskLimit)
+		details, ok = d.Details(ask)
+		cancel()
+	}
+	now := d.Clock.Mono().Sub(base)
+	var notes []qualityNote
+	if ok {
+		notes = append(notes, s.w.observe(details, now)...)
+		if d.Quality.OnFlood {
+			notes = append(notes, s.fw.observe(details, now)...)
+		}
+		if d.Quality.OnFailover {
+			notes = append(notes, s.fo.observe(details)...)
+		}
+	}
+	if d.Quality.OnHealth {
+		notes = append(notes, s.hm.observe(ctx, d, details, ok, now)...)
+	}
+	return notes
+}
+
 // qualityLoop asks nmbd's record every qualityEvery and sends the alerts to every listed chat.
 func qualityLoop(ctx context.Context, d Deps, send *Paced) {
-	if d.Details == nil || !d.Quality.Any() {
+	if !d.Quality.Any() || (d.Details == nil && d.Health == nil && d.Services == nil) {
 		return
 	}
 	texts := qualityTextsOf(d.Settings.Language)
-	w := &qualityWatch{q: d.Quality}
-	var fw floodWatch
-	var fo failoverWatch
+	st := &qualityState{w: qualityWatch{q: d.Quality}}
 	base := d.Clock.Mono()
 	tick := d.Clock.NewTicker(qualityEvery)
 	defer tick.Stop()
@@ -119,20 +150,7 @@ func qualityLoop(ctx context.Context, d Deps, send *Paced) {
 			return
 		case <-tick.C():
 		}
-		ask, cancel := d.Clock.WithTimeout(ctx, qualityAskLimit)
-		details, ok := d.Details(ask)
-		cancel()
-		if !ok {
-			continue
-		}
-		notes := w.observe(details, d.Clock.Mono().Sub(base))
-		if d.Quality.OnFlood {
-			notes = append(notes, fw.observe(details, d.Clock.Mono().Sub(base))...)
-		}
-		if d.Quality.OnFailover {
-			notes = append(notes, fo.observe(details)...)
-		}
-		for _, n := range notes {
+		for _, n := range st.step(ctx, d, base) {
 			d.Log.Emit(bot.LevelInfo, EventQuality, bot.Code("change", n.key))
 			for _, id := range d.Settings.ChatIDs {
 				send.SendMessage(ctx, id, qualityText(texts, d.Settings.Name, n))

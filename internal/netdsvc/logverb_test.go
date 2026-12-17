@@ -64,6 +64,9 @@ func TestServerLogVerbs(t *testing.T) {
 	if err != nil || rep.Log == nil || rep.Log.Component != "netd" || !rep.Log.Trace {
 		t.Fatalf("CallLog: %+v %v", rep, err)
 	}
+	if got := ask(owner, nil, `{"op":"log.purge"}`); !strings.Contains(got, `"purged"`) {
+		t.Fatalf("purge: %q", got)
+	}
 }
 
 func has(want string) func(string) bool {

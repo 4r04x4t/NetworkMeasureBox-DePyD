@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"nmb/internal/netdrivers"
 	"nmb/internal/netdsvc"
 	"nmb/internal/routerd"
+	"nmb/internal/web/api/boxinfo"
 )
 
 // The bot's status verbs (package BOTP, slice 2; internal/botstat): each is a small fixed
@@ -42,6 +44,7 @@ type botStatusReads struct {
 	dyndns  func() (dyndns.Settings, *dyndns.Status)
 	maint   func() (maint.Status, error)
 	ifaces  func() []netdrivers.Iface // package GAPS-4
+	health  func() botstat.Health
 	clk     clock.Clock
 }
 
@@ -76,10 +79,11 @@ func (p Places) realBotStatusReads(clk clock.Clock) botStatusReads {
 		},
 		maint:  func() (maint.Status, error) { return maint.ReadStatus(maint.StatusFile()) },
 		ifaces: sysIfaces,
+		health: p.readBotHealth,
 	}
 }
 
-// verbs are the five verbs over r.
+// verbs are the six read-only bot status verbs over r.
 func (r botStatusReads) verbs() []ipc.Verb {
 	callers := ipc.Callers{Components: []string{routerd.RootComponent}}
 	v := func(name string, f func(ctx context.Context) any) ipc.Verb {
@@ -95,6 +99,7 @@ func (r botStatusReads) verbs() []ipc.Verb {
 		v(botstat.VerbAdblock, func(ctx context.Context) any { return r.adblockSummary(ctx) }),
 		v(botstat.VerbDyndns, func(context.Context) any { return r.dyndnsSummary() }),
 		v(botstat.VerbDrivers, func(context.Context) any { return r.driversSummary() }),
+		v(botstat.VerbHealth, func(context.Context) any { return r.healthSummary() }),
 	}
 }
 
@@ -206,4 +211,36 @@ func (r botStatusReads) driversSummary() botstat.Drivers {
 	}
 	return botstat.Drivers{Known: true, MissingFirmware: min(len(st.Drivers.MissingFirmware), 10000), Unbound: min(len(st.Drivers.Unbound), 10000),
 		Ifaces: r.driverIfaces()}
+}
+
+func (p Places) readBotHealth() botstat.Health {
+	var h botstat.Health
+	if t := boxinfo.System().CPUTemp(); t != nil {
+		h.CPUTempKnown, h.CPUTempC = true, *t
+	}
+	disk := boxinfo.DiskOf(filepath.Join(p.StateRoot, folderName))
+	if disk == nil && p.StateRoot != "" {
+		disk = boxinfo.DiskOf(p.StateRoot)
+	}
+	if disk != nil && disk.TotalBytes > 0 {
+		h.DiskKnown = true
+		h.DiskTotalMB = disk.TotalBytes / (1024 * 1024)
+		h.DiskFreeMB = disk.FreeBytes / (1024 * 1024)
+		h.DiskFreePct = min(max(float64(disk.FreeBytes)*100/float64(disk.TotalBytes), 0), 100)
+	}
+	if s := storageSettings(boxConf{p}.stored()); s.MinFreeMB != nil && *s.MinFreeMB >= 0 {
+		h.MinFreeMB = *s.MinFreeMB
+	}
+	return h
+}
+
+func (r botStatusReads) healthSummary() botstat.Health {
+	if r.health == nil {
+		return botstat.Health{}
+	}
+	h := r.health()
+	if !h.Check() {
+		return botstat.Health{}
+	}
+	return h
 }

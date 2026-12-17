@@ -64,8 +64,21 @@ func updateSource(dir string) devlog.Source {
 
 // moreSources are the services' sources over their sockets and the update ring.
 func (p Places) moreSources(clk clock.Clock, bound func() time.Time) []devlog.Source {
+	botSrc := socketSource("bot", botLogCall(BotLogSocket, bound))
+	botSrc.Purge = func(ctx context.Context) ([]log.Cleared, error) {
+		rep, err := logsock.Call(ctx, BotLogSocket, logsock.Request{Verb: svclog.VerbPurge, By: "owner"}, bound())
+		if err == nil && !rep.OK {
+			return nil, errRefused()
+		}
+		if err != nil {
+			return nil, err
+		}
+		var out []log.Cleared
+		_ = json.Unmarshal(rep.Purged, &out)
+		return out, nil
+	}
 	return []devlog.Source{socketSource("adblock", adblockLogCall(bound)), socketSource("wg", wgLogCall(bound)),
-		socketSource("bot", botLogCall(BotLogSocket, bound)),
+		botSrc,
 		socketSource("ookla", ooklaLogCall(ooklaDial, clk, bound)),
 		updateSource(filepath.Join(p.StateRoot, folderName, updateFolder))}
 }

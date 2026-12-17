@@ -86,6 +86,14 @@ func socket(state sandbox.Outcome) nmbcli.Socket {
 			text, _, err := link.LLM(ctx)
 			return text, err
 		},
+		Report: func(opts nmbcli.ReportOptions, o, e io.Writer) int {
+			return guard(e, func(sandbox.Proof) int {
+				return fulld.ReportSystem(p, fulld.ReportOptions{
+					Window: opts.Window, Lang: opts.Lang, HTMLPath: opts.HTMLPath,
+					CSVDir: opts.CSVDir, JSONSummary: opts.JSONSummary, SendEmail: opts.SendEmail,
+				}, rootCallArgs(), o, e)
+			})
+		},
 	}
 }
 

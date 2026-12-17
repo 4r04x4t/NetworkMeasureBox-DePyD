@@ -67,6 +67,12 @@ func (l Link) Drivers(ctx context.Context) (botstat.Drivers, error) {
 	return v, l.stat(ctx, botstat.VerbDrivers, &v)
 }
 
+// Health asks for health.status.
+func (l Link) Health(ctx context.Context) (botstat.Health, error) {
+	var v botstat.Health
+	return v, l.stat(ctx, botstat.VerbHealth, &v)
+}
+
 // Heal asks for heal.status (package HEAL).
 func (l Link) Heal(ctx context.Context) (botstat.Heal, error) {
 	var v botstat.Heal

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	obslog "nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
 )
 
@@ -40,12 +41,13 @@ type Request struct {
 	Limit      int    `json:"limit,omitempty"`
 }
 
-// Reply is the answer: the State (Log) or the Page (Tail), or a refusal code.
+// Reply is the answer: the State (Log), the Page (Tail), Purged items, or a refusal code.
 type Reply struct {
-	OK   bool            `json:"ok"`
-	Code string          `json:"code,omitempty"`
-	Log  json.RawMessage `json:"log,omitempty"`
-	Tail json.RawMessage `json:"tail,omitempty"`
+	OK     bool            `json:"ok"`
+	Code   string          `json:"code,omitempty"`
+	Log    json.RawMessage `json:"log,omitempty"`
+	Tail   json.RawMessage `json:"tail,omitempty"`
+	Purged json.RawMessage `json:"purged,omitempty"`
 }
 
 var errRequest = errors.New("logsock: request refused")
@@ -62,7 +64,7 @@ func ParseRequest(b []byte) (Request, error) {
 	if err := dec.Decode(&r); err != nil || dec.More() {
 		return Request{}, errRequest
 	}
-	if !svclog.IsVerb(r.Verb) || r.Minutes < 0 || r.Minutes > svclog.TTLMinMax || r.MaxMinutes < 0 ||
+	if (!svclog.IsVerb(r.Verb) && r.Verb != svclog.VerbPurge) || r.Minutes < 0 || r.Minutes > svclog.TTLMinMax || r.MaxMinutes < 0 ||
 		r.MaxMinutes > svclog.TTLMinMax || r.Limit < 0 || r.Limit > svclog.TailMax || len(r.Q) > svclog.QMax ||
 		len(r.Level) > 8 || len(r.By) > byMax {
 		return Request{}, errRequest
@@ -72,13 +74,21 @@ func ParseRequest(b []byte) (Request, error) {
 
 // Answer runs one parsed request on the service's log.
 func Answer(lg *svclog.Svc, r Request) Reply {
-	if r.Verb == svclog.VerbTail {
+	switch r.Verb {
+	case svclog.VerbTail:
 		pg, code := lg.Tail(r.Level, r.Q, r.Limit, nil)
 		if code != "" {
 			return Reply{Code: code}
 		}
 		b, _ := json.Marshal(pg)
 		return Reply{OK: true, Tail: b}
+	case svclog.VerbPurge:
+		cl, code := lg.Purge(obslog.ScopeAll)
+		if code != "" {
+			return Reply{Code: code}
+		}
+		b, _ := json.Marshal(cl)
+		return Reply{OK: true, Purged: b}
 	}
 	st, code := lg.Answer(r.Verb, r.Level, r.Minutes, r.MaxMinutes, r.By)
 	if code != "" {

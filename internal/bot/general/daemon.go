@@ -34,6 +34,7 @@ import (
 	"nmb/internal/bot/tg"
 	"nmb/internal/bot/tgapi"
 	"nmb/internal/bot/watch"
+	"nmb/internal/botstat"
 	"nmb/internal/clock"
 )
 
@@ -110,6 +111,9 @@ type Deps struct {
 	Photos chat.Photos
 	// Tailscale reads tailscaled for /tailscale (SystemTSRead; nil: the command is not there).
 	Tailscale TSRead
+	// Health and Services read host health and systemd unit states from nmbd (nil: disabled).
+	Health   func(ctx context.Context) (botstat.Health, error)
+	Services func(ctx context.Context) (botstat.Services, error)
 }
 
 // Run runs the daemon until a stop signal and returns the exit code. The settings must be

@@ -23,14 +23,19 @@ import (
 
 // Route ids.
 const (
-	RouteLevels = "dev.log.levels"
-	RouteLevel  = "dev.log.level"
-	RouteLogs   = "dev.logs"
-	RouteDiag   = "dev.diagnostics"
-	auditLevel  = "web_log_level_changed"
-	maxBody     = 512
-	perService  = 300
-	diagLines   = 100
+	RouteLevels       = "dev.log.levels"
+	RouteLevel        = "dev.log.level"
+	RouteLogs         = "dev.logs"
+	RouteLogsDownload = "dev.logs.download"
+	RouteLogsRaw      = "dev.logs.raw"
+	RoutePurge        = "dev.logs.purge"
+	RouteDiag         = "dev.diagnostics"
+	RouteDiagBundle   = "dev.diagnostics.bundle"
+	auditLevel        = "web_log_level_changed"
+	auditPurge        = "web_logs_purged"
+	maxBody           = 512
+	perService        = 300
+	diagLines         = 100
 )
 
 // Source is one service's log over its control socket.
@@ -41,6 +46,7 @@ type Source struct {
 	Get   func(ctx context.Context) (svclog.State, error)
 	Level func(ctx context.Context, level string, minutes, max int) (svclog.State, error)
 	Tail  func(ctx context.Context, minLevel, q string, limit int) (obslog.Page, error)
+	Purge func(ctx context.Context) ([]obslog.Cleared, error)
 }
 
 // Deps are the area's outside parts.
@@ -87,6 +93,11 @@ func (a *Area) names() []string {
 // Register adds the routes.
 func (a *Area) Register(r Registrar) error {
 	lv := []string{"all", "trace", "debug", "info", "warn", "error"}
+	comps := append([]string{"all"}, a.names()...)
+	logQuery := []server.Field{{Name: "level", Kind: server.KindEnum, Enum: lv},
+		{Name: "component", Kind: server.KindEnum, Enum: comps},
+		{Name: "q", Kind: server.KindStr, Max: svclog.QMax}}
+	dlQuery := append(slices.Clone(logQuery), server.Field{Name: "format", Kind: server.KindEnum, Enum: []string{"text", "jsonl"}})
 	for _, rt := range []server.Route{
 		{ID: RouteLevels, Method: http.MethodGet, Pattern: "/api/dev/log-levels", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveLevels},
 		{ID: RouteLevel, Method: http.MethodPost, Pattern: "/api/dev/log-level", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
@@ -94,11 +105,17 @@ func (a *Area) Register(r Registrar) error {
 				{Name: "level", Kind: server.KindEnum, Required: true, Enum: []string{"trace", "debug", "info", "warn", "error"}},
 				{Name: "minutes", Kind: server.KindInt, Required: true, Min: 0, Max: svclog.TTLMinMax}}, Handler: a.serveLevel},
 		{ID: RouteLogs, Method: http.MethodGet, Pattern: "/api/dev/logs", Role: server.RoleOwner, Rate: server.RateRead,
-			Query: []server.Field{{Name: "level", Kind: server.KindEnum, Enum: lv},
-				{Name: "component", Kind: server.KindEnum, Enum: append([]string{"all"}, a.names()...)},
-				{Name: "q", Kind: server.KindStr, Max: svclog.QMax}}, Handler: a.serveLogs},
+			Query: logQuery, Handler: a.serveLogs},
+		{ID: RouteLogsDownload, Method: http.MethodGet, Pattern: "/api/dev/logs/download", Role: server.RoleOwner, Rate: server.RateAction,
+			Query: dlQuery, Handler: a.serveLogsDownload},
+		{ID: RouteLogsRaw, Method: http.MethodGet, Pattern: "/api/dev/logs/raw", Role: server.RoleOwner, Rate: server.RateRead,
+			Query: logQuery, Handler: a.serveLogsRaw},
+		{ID: RoutePurge, Method: http.MethodPost, Pattern: "/api/dev/logs/purge", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 256,
+			Body: []server.Field{{Name: "confirm", Kind: server.KindEnum, Required: true, Enum: []string{"PURGE"}},
+				{Name: "component", Kind: server.KindEnum, Enum: comps}}, Handler: a.servePurge},
 		{ID: RouteDiag, Method: http.MethodGet, Pattern: "/api/dev/diagnostics", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveDiag},
 		{ID: RouteDiagMD, Method: http.MethodGet, Pattern: "/api/dev/diagnostics.md", Role: server.RoleOwner, Rate: server.RateAction, Handler: a.serveDiagMD},
+		{ID: RouteDiagBundle, Method: http.MethodGet, Pattern: "/api/dev/diagnostics.tar.gz", Role: server.RoleOwner, Rate: server.RateAction, Handler: a.serveDiagBundle},
 		{ID: RouteLLM, Method: http.MethodGet, Pattern: "/api/dev/llm.md", Role: server.RoleOwner, Rate: server.RateAction,
 			Query: []server.Field{{Name: "fresh", Kind: server.KindEnum, Enum: []string{"0", "1"}}}, Handler: a.serveLLM},
 	} {
@@ -207,21 +224,25 @@ func (a *Area) serveLogs(r *server.Request) server.Answer {
 	return server.Answer{Body: map[string]any{"lines": lines, "unavailable": missing}}
 }
 
+func (a *Area) diagBody(ctx context.Context) map[string]any {
+	lines, missing := a.gather(ctx, "", "warn", "", diagLines)
+	facts := map[string]any{}
+	if a.d.Facts != nil {
+		facts = a.d.Facts(ctx)
+	}
+	body := map[string]any{"generated": a.d.Now().UTC().Format(time.RFC3339),
+		"facts": facts, "levels": a.levels(ctx), "warnings": lines, "unavailable": missing}
+	for key, part := range map[string]func(context.Context) any{"settings": a.d.Settings, "services": a.d.Services} {
+		if part != nil {
+			body[key] = part(ctx)
+		}
+	}
+	return body
+}
+
 // serveDiag is the diagnostics bundle: facts, levels, the settings without secrets, the
 // services' states and the newest warn and error lines. Every
 // line was scrubbed when written (tokens, keys, PSKs, MAC addresses, chat ids never reach it).
 func (a *Area) serveDiag(r *server.Request) server.Answer {
-	lines, missing := a.gather(r.Ctx, "", "warn", "", diagLines)
-	facts := map[string]any{}
-	if a.d.Facts != nil {
-		facts = a.d.Facts(r.Ctx)
-	}
-	body := map[string]any{"generated": a.d.Now().UTC().Format(time.RFC3339),
-		"facts": facts, "levels": a.levels(r.Ctx), "warnings": lines, "unavailable": missing}
-	for key, part := range map[string]func(context.Context) any{"settings": a.d.Settings, "services": a.d.Services} {
-		if part != nil {
-			body[key] = part(r.Ctx)
-		}
-	}
-	return server.Answer{Body: body}
+	return server.Answer{Body: a.diagBody(r.Ctx)}
 }

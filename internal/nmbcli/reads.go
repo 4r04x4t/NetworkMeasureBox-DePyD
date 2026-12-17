@@ -64,7 +64,7 @@ func screenPaths(name string) ([]string, bool) {
 
 // apiAllowed: api reads only these addresses, exactly (no query, no other host, GET only).
 func apiAllowed(path string) bool {
-	extra := []string{"/api/dev/log-levels", "/api/config/keys", "/api/system/updates", "/api/report/dossier"}
+	extra := []string{"/api/dev/log-levels", "/api/config/keys", "/api/system/updates", "/api/report/dossier", "/api/data-cap", "/api/network/live-qos"}
 	if slices.Contains(extra, path) {
 		return true
 	}

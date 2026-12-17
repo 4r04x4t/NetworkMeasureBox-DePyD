@@ -180,6 +180,18 @@ func TestReadOnlyViews(t *testing.T) {
 	if len(b.wrote) != 2 || !strings.Contains(b.wrote[0], `"action":"journal"`) || !strings.Contains(b.wrote[1], `"action":"updates"`) {
 		t.Fatalf("%v", b.wrote)
 	}
+	if w := b.do("GET", "/api/system/syslog/download", "", false); errCode(w) != server.CodeNotFound {
+		t.Fatalf("syslog download before snapshot: %d %s", w.Code, w.Body)
+	}
+	b.res["journal"] = sysact.Result{
+		ID: "cdcdcdcdcdcdcdcd", Action: "journal", Outcome: "ok",
+		Journal: []sysact.Line{{TimeUS: 1700000000000000, Unit: "nmbd.service", Priority: 6, Message: "started\nline"}},
+	}
+	if w := b.do("GET", "/api/system/syslog/download", "", false); w.Code != 200 ||
+		w.Header().Get("Content-Type") != server.DocText ||
+		!strings.Contains(w.Body.String(), "[nmbd.service] <6> started line") {
+		t.Fatalf("syslog download: %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
 	b.noHelp = true
 	if w := b.do("POST", "/api/system/tasks", `{}`, true); errCode(w) != server.CodeUnavailable {
 		t.Fatalf("no helper: %d %s", w.Code, w.Body)

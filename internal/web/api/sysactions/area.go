@@ -7,10 +7,13 @@
 package sysactions
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"nmb/internal/sysact"
@@ -20,22 +23,23 @@ import (
 
 // Route ids and fixed words.
 const (
-	RouteState     = "system.actions.get"
-	RouteReboot    = "system.reboot"
-	RouteRestart   = "system.restart_services"
-	RouteTasks     = "system.tasks.get"
-	RouteTasksRun  = "system.tasks.refresh"
-	RouteLog       = "system.syslog.get"
-	RouteLogRun    = "system.syslog.refresh"
-	RouteUpd       = "system.updates.get"
-	RouteUpdRun    = "system.updates.check"
-	auditReboot    = "web_system_reboot"
-	auditRestart   = "web_system_restart"
-	memberPW       = "current_password"
-	memberConfirm  = "confirm"
-	maxBody        = 512
-	confirmReboot  = "reboot"
-	confirmRestart = "restart"
+	RouteState       = "system.actions.get"
+	RouteReboot      = "system.reboot"
+	RouteRestart     = "system.restart_services"
+	RouteTasks       = "system.tasks.get"
+	RouteTasksRun    = "system.tasks.refresh"
+	RouteLog         = "system.syslog.get"
+	RouteLogRun      = "system.syslog.refresh"
+	RouteLogDownload = "system.syslog.download"
+	RouteUpd         = "system.updates.get"
+	RouteUpdRun      = "system.updates.check"
+	auditReboot      = "web_system_reboot"
+	auditRestart     = "web_system_restart"
+	memberPW         = "current_password"
+	memberConfirm    = "confirm"
+	maxBody          = 512
+	confirmReboot    = "reboot"
+	confirmRestart   = "restart"
 )
 
 // Deps are the area's outside parts.
@@ -86,6 +90,7 @@ func (a *Area) Register(r Registrar) error {
 		get(RouteTasks, "/api/system/tasks", a.serveResult(sysact.ActTasks)),
 		post(RouteTasksRun, "/api/system/tasks", a.serveAsk(sysact.ActTasks)),
 		get(RouteLog, "/api/system/syslog", a.serveResult(sysact.ActJournal)),
+		{ID: RouteLogDownload, Method: http.MethodGet, Pattern: "/api/system/syslog/download", Role: own, Rate: act, Handler: a.serveLogDownload},
 		post(RouteLogRun, "/api/system/syslog", a.serveAsk(sysact.ActJournal),
 			server.Field{Name: "unit", Kind: server.KindEnum, Required: true, Enum: logUnits},
 			server.Field{Name: "lines", Kind: server.KindInt, Min: sysact.LinesMin, Max: sysact.LinesMax}),
@@ -140,6 +145,37 @@ func (a *Area) serveResult(action string) server.Handler {
 	return func(*server.Request) server.Answer {
 		return server.Answer{Body: ResultView{Helper: a.helper(), Result: a.last(action), Now: a.d.Now().Unix()}}
 	}
+}
+
+func formatJournalLine(l sysact.Line) string {
+	ts := time.UnixMicro(l.TimeUS).UTC().Format(time.RFC3339)
+	msg := strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' {
+			return ' '
+		}
+		return r
+	}, l.Message)
+	if l.Unit != "" {
+		return fmt.Sprintf("%s [%s] <%d> %s\n", ts, l.Unit, l.Priority, msg)
+	}
+	return fmt.Sprintf("%s <%d> %s\n", ts, l.Priority, msg)
+}
+
+func (a *Area) serveLogDownload(*server.Request) server.Answer {
+	res := a.last(sysact.ActJournal)
+	if res == nil {
+		return refuse(server.CodeNotFound, "no syslog snapshot available; refresh first")
+	}
+	var buf bytes.Buffer
+	for _, l := range res.Journal {
+		buf.WriteString(formatJournalLine(l))
+	}
+	return server.Answer{Body: server.Document{
+		Type:     server.DocText,
+		Inline:   false,
+		FileName: "nmb-syslog.txt",
+		Bytes:    buf.Bytes(),
+	}}
 }
 
 func refuse(code, detail string) server.Answer {

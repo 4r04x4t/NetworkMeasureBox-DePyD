@@ -20,10 +20,25 @@ const (
 
 // options are the command options besides --json and --web.
 type options struct {
-	yes, apply bool
-	lines      int
-	level      string
-	grep       string
+	yes, apply             bool
+	lines                  int
+	level, grep            string
+	window, lang           string
+	htmlPath, csvDir       string
+	jsonSummary, sendEmail bool
+}
+
+func (c call) hasReportFlags() bool {
+	o := c.opt
+	return o.window != "" || o.lang != "" || o.htmlPath != "" || o.csvDir != "" || o.jsonSummary || o.sendEmail
+}
+
+func (c call) reportOptions() ReportOptions {
+	o := c.opt
+	return ReportOptions{
+		Window: o.window, Lang: o.lang, HTMLPath: o.htmlPath, CSVDir: o.csvDir,
+		JSONSummary: o.jsonSummary || c.json, SendEmail: o.sendEmail,
+	}
 }
 
 // commands is the whole surface; the usage text lists the same rows.
@@ -38,7 +53,8 @@ func commands() []command {
 		{name: "config list", maxArg: 1, route: routeRoot, help: "config list [SECT]   the settings, or one section of them"},
 		{name: "config get", minArg: 1, maxArg: 1, route: routeRoot, help: "config get KEY       one setting"},
 		{name: "config set", minArg: 1, maxArg: 1, write: true, route: routeRoot, help: "config set KEY=VAL   change one setting (root)"},
-		{name: "report", route: routeWeb, help: "report               the measurement report (web API)"},
+		{name: "report", route: routeWeb, flags: "window lang html csv-dir json-summary send-email",
+			help: "report [OPTS]        SLA dossier (--window, --html, --csv-dir, --send-email)"},
 		{name: "llm", maxArg: 1, route: routeWeb, help: "llm [fresh]          AI summary (Markdown); fresh runs MTR, PMTU, STUN, DNS"},
 		{name: "logs", maxArg: 1, route: routeWeb, flags: "lines level grep",
 			help: "logs [SERVICE]       log lines, newest last (-n N, --level L, --grep TEXT)"},
@@ -109,7 +125,13 @@ func (c *call) option(args []string) (string, int, error) {
 	case "--apply":
 		c.opt.apply = true
 		return "apply", 0, nil
-	case "-n", "--lines", "--level", "--grep":
+	case "--json-summary":
+		c.opt.jsonSummary = true
+		return "json-summary", 0, nil
+	case "--send-email":
+		c.opt.sendEmail = true
+		return "send-email", 0, nil
+	case "-n", "--lines", "--level", "--grep", "--window", "--lang", "--html", "--csv-dir":
 		return c.valueOption(a, val, args)
 	}
 	return "", 0, fmt.Errorf("unknown option %q", args[0])
@@ -132,9 +154,30 @@ func (c *call) valueOption(name, val string, args []string) (string, int, error)
 	case "--level":
 		c.opt.level, err = levelValue(val)
 		return "level", took, err
+	case "--window", "--lang", "--html", "--csv-dir":
+		return c.reportValueOption(name, val, took)
 	}
 	c.opt.grep, err = grepValue(val)
 	return "grep", took, err
+}
+
+func (c *call) reportValueOption(name, val string, took int) (string, int, error) {
+	if val == "" || len(val) > 512 || strings.ContainsFunc(val, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return "", 0, fmt.Errorf("%s takes a non-empty value without control characters", name)
+	}
+	switch name {
+	case "--window":
+		c.opt.window = val
+		return "window", took, nil
+	case "--lang":
+		c.opt.lang = val
+		return "lang", took, nil
+	case "--html":
+		c.opt.htmlPath = val
+		return "html", took, nil
+	}
+	c.opt.csvDir = val
+	return "csv-dir", took, nil
 }
 
 func linesValue(v string) (int, error) {

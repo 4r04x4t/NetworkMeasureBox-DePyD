@@ -50,6 +50,7 @@ type History struct {
 	imports sync.WaitGroup
 	// conf is the settings file the report reads ([isp], [system]); reports the bot's reports.
 	conf    ispConf
+	mail    mailConf
 	reports reportCache
 	// key is the box's export key that signs the reports (brief R-03 B4); nil: unsigned.
 	key *exportKey
@@ -257,6 +258,7 @@ func (p Places) openHistoryWith(clk clock.Clock, targets []netip.Addr, flush tim
 	}
 	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
 	h.conf = ispConf{src: p.speedconfSource(), box: boxConf{p}}
+	h.mail = mailConf{p}
 	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
 	h.bot = &botConf{p}                                       // package BOTCONF
 	h.key = p.exportKey()                                     // brief R-03 B4

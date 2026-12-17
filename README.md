@@ -34,10 +34,10 @@ the TP-Link TL-WR1043ND v1 image (OpenWrt, MIPS, 25 MB RAM), which carries a sli
 | iPerf3 | Speed test against a server you choose, on a schedule and on demand, daily data limit; own iPerf3 server | PC/Pi, router (client) |
 | Other speed engines | Cloudflare, LibreSpeed, fast.com, RTR-Netztest, Ookla (after you accept its terms), mixed schedules | PC/Pi |
 | History | SQLite database with retention, import of a Python NMB database | PC/Pi |
-| Exports and reports | CSV (ping, speed, outages), SLA dossier with charts, signed report, AI summary, e-mail | PC/Pi |
-| Web page | Port 8080, password login (forced change), 11 languages, settings pages for every area below | PC/Pi; router: dashboard, results, outages, settings |
+| Exports and reports | CSV (ping, speed, outages), SLA dossier with charts, signed report, AI summary, e-mail, offline/live `nmb-cli report` exports (`--window`, `--html`, `--csv-dir`, `--json-summary`, `--send-email`) | PC/Pi |
+| Web page | Port 8080, password login (forced change), 11 languages, settings pages, `/api/data-cap`, `/api/network/live-qos`, log/history purge & exports (`/api/dev/diagnostics.tar.gz`, `/api/system/syslog/download`) | PC/Pi; router: dashboard, results, outages, settings |
 | Command line | `nmbd --status/--results/--outages/--speedtest`; `nmb-cli` for the rest | PC/Pi; router: `nmbd` only |
-| Telegram bot | `nmb-bot`: alerts and commands, pairing confirmed by the owner | PC/Pi |
+| Telegram bot | `nmb-bot`: loss/latency/jitter, flood, failover, CPU temperature, low disk, data cap, service health alerts & commands, pairing confirmed by the owner | PC/Pi |
 | Network | `nmb-netd`: modes, DHCP, PPPoE, firewall, Wi-Fi client and access point, failover | PC/Pi |
 | Remote access | WireGuard (`nmb-wg`), OpenVPN (`nmb-ovpn`), Tailscale, DynDNS, proxy (`nmb-proxy`) | PC/Pi |
 | Diagnostics | DNS blocker (`nmb-adblock`), traceroute, port check, packet capture, OONI | PC/Pi |
@@ -60,11 +60,9 @@ Missing or partial (state in [`WORK_STATUS.md`](WORK_STATUS.md) and
   8.0–8.8 Mbit/s over TLS (its 400 MHz CPU decrypts no faster), not sufficient on a line the Pi
   measures at about 930 Mbit/s. RTR, Ookla, database, reports, bot, VPN and the network daemon do
   not fit its 25 MB of RAM.
-- Telegram: some commands only show a status (`/vpn`, `/dyndns`, `/adblock`, `/wifi`); `/reboot`,
-  CPU temperature, low disk and data cap alerts are missing.
-- Web: live WAN rate, purge of old data and logs, diagnostic `.tar.gz`, data-cap usage view.
+- Telegram: some mutating commands (`/vpn`, `/dyndns`, `/adblock`, `/wifi`, `/reboot`, `/backup send`)
+  only show status or remain missing.
 - Network: link aggregation, LAN IPv6 (DHCPv6-PD), backup WAN as PPPoE or static.
-- Reports: offline report command line (`--html`, `--csv-dir`); today from the web page only.
 
 [`docs/PYTHON_VS_DEPYD.md`](docs/PYTHON_VS_DEPYD.md) lists the differences to the Python version.
 

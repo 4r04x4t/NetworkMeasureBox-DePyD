@@ -29,6 +29,10 @@ const (
 	DocCSS = "text/css; charset=utf-8"
 	// DocPCAP is a packet capture file the box's capture helper wrote (package G7b); saved only.
 	DocPCAP = "application/vnd.tcpdump.pcap"
+	// DocGzip is a gzip-compressed tar bundle written by the box; saved only, never double-compressed.
+	DocGzip = "application/gzip"
+	// DocText is plain text or NDJSON log content written by the box.
+	DocText = "text/plain; charset=utf-8"
 )
 
 // cspDocument is the dossier's policy: no script, no request of any kind; its own inline style
@@ -48,8 +52,12 @@ func safeFileName(n string) bool {
 	return true
 }
 
+func allowedDocType(t string) bool {
+	return t == DocHTML || t == DocCSV || t == DocCSS || t == DocPCAP || t == DocGzip || t == DocText
+}
+
 func writeDocument(x *exchange, d Document) {
-	if d.Type != DocHTML && d.Type != DocCSV && d.Type != DocCSS && d.Type != DocPCAP {
+	if !allowedDocType(d.Type) {
 		x.fail(errCode(CodeInternal, "the answer could not be encoded"))
 		return
 	}
@@ -59,7 +67,7 @@ func writeDocument(x *exchange, d Document) {
 	h.Set("Content-Security-Policy", cspDocument)
 	h.Set("Vary", "Accept-Encoding")
 	disp := "attachment"
-	if d.Inline && d.Type != DocPCAP {
+	if d.Inline && d.Type != DocPCAP && d.Type != DocGzip {
 		disp = "inline"
 	}
 	if safeFileName(d.FileName) {
@@ -69,7 +77,7 @@ func writeDocument(x *exchange, d Document) {
 		h.Set("Content-Disposition", disp)
 	}
 	body := d.Bytes
-	if len(body) > gzipFrom && acceptsGzip(x.r) {
+	if d.Type != DocGzip && len(body) > gzipFrom && acceptsGzip(x.r) {
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
 		_, _ = zw.Write(body)

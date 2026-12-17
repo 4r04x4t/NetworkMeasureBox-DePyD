@@ -13,6 +13,7 @@ import (
 	"errors"
 	"net/http"
 	"nmb/internal/clock"
+	"strconv"
 	"time"
 
 	"nmb/internal/web/api/boxinfo"
@@ -23,8 +24,10 @@ import (
 const (
 	RouteGet     = "system.storage.get"
 	RouteCleanup = "system.storage.cleanup"
+	RoutePurge   = "system.storage.purge"
 	base         = "/api/system/storage"
 	auditEvent   = "web_storage_cleanup"
+	auditPurge   = "web_storage_purge"
 	// cleanupWait bounds one cleanup (the store's prune is batched; a large table takes seconds).
 	cleanupWait = 60 * time.Second
 )
@@ -63,8 +66,10 @@ type Deps struct {
 	// Cleanup runs the history database's cleanup now; nil: no database (the route answers
 	// unavailable).
 	Cleanup func(ctx context.Context) (Cleaned, error)
-	Clock   clock.Clock // the view's time and the cleanup's bound
-	Audit   func(event string, names []string)
+	// Purge deletes history rows older than days; nil: unavailable.
+	Purge func(ctx context.Context, days int) (Cleaned, error)
+	Clock clock.Clock // the view's time and the cleanup's bound
+	Audit func(event string, names []string)
 }
 
 // Registrar is where the area puts its routes.
@@ -84,10 +89,14 @@ func New(d Deps) (*Area, error) {
 // Register adds the routes.
 func (a *Area) Register(r Registrar) error {
 	yes := server.Field{Name: "confirm", Kind: server.KindEnum, Enum: []string{"YES"}, Required: true}
+	purge := server.Field{Name: "confirm", Kind: server.KindEnum, Enum: []string{"PURGE"}, Required: true}
+	days := server.Field{Name: "days", Kind: server.KindInt, Required: true, Min: 1, Max: 3650}
 	for _, rt := range []server.Route{
 		{ID: RouteGet, Method: http.MethodGet, Pattern: base, Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveGet},
 		{ID: RouteCleanup, Method: http.MethodPost, Pattern: base + "/cleanup", Role: server.RoleOwner, Rate: server.RateAction,
 			MaxBody: 64, Body: []server.Field{yes}, Handler: a.serveCleanup},
+		{ID: RoutePurge, Method: http.MethodPost, Pattern: base + "/purge", Role: server.RoleOwner, Rate: server.RateAction,
+			MaxBody: 128, Body: []server.Field{purge, days}, Handler: a.servePurge},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -102,6 +111,7 @@ type View struct {
 	Stores   []Store       `json:"stores"`
 	Settings Settings      `json:"settings"`
 	Cleanup  bool          `json:"cleanup"` // a cleanup can be asked for
+	Purge    bool          `json:"purge"`   // an age purge can be asked for
 	Now      int64         `json:"now"`
 }
 
@@ -110,7 +120,8 @@ func (a *Area) view() View {
 	if st == nil {
 		st = []Store{}
 	}
-	return View{Disk: a.d.Disk(), Stores: st, Settings: a.d.Settings(), Cleanup: a.d.Cleanup != nil, Now: a.d.Clock.Wall().Unix()}
+	return View{Disk: a.d.Disk(), Stores: st, Settings: a.d.Settings(),
+		Cleanup: a.d.Cleanup != nil, Purge: a.d.Purge != nil, Now: a.d.Clock.Wall().Unix()}
 }
 
 func (a *Area) serveGet(*server.Request) server.Answer { return server.Answer{Body: a.view()} }
@@ -122,15 +133,9 @@ type CleanupAnswer struct {
 	View    View             `json:"view"`
 }
 
-func (a *Area) serveCleanup(r *server.Request) server.Answer {
-	if a.d.Cleanup == nil {
-		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "no history database"}}
-	}
-	ctx, cancel := a.d.Clock.WithTimeout(r.Ctx, cleanupWait)
-	defer cancel()
-	c, err := a.d.Cleanup(ctx)
+func (a *Area) finishClean(c Cleaned, err error, event string, names []string) server.Answer {
 	if a.d.Audit != nil {
-		a.d.Audit(auditEvent, nil)
+		a.d.Audit(event, names)
 	}
 	if err != nil {
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the cleanup did not finish"}}
@@ -143,4 +148,25 @@ func (a *Area) serveCleanup(r *server.Request) server.Answer {
 		c.Deleted = map[string]int64{}
 	}
 	return server.Answer{Body: CleanupAnswer{Result: res, Deleted: c.Deleted, View: a.view()}}
+}
+
+func (a *Area) serveCleanup(r *server.Request) server.Answer {
+	if a.d.Cleanup == nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "no history database"}}
+	}
+	ctx, cancel := a.d.Clock.WithTimeout(r.Ctx, cleanupWait)
+	defer cancel()
+	c, err := a.d.Cleanup(ctx)
+	return a.finishClean(c, err, auditEvent, nil)
+}
+
+func (a *Area) servePurge(r *server.Request) server.Answer {
+	if a.d.Purge == nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "no history database"}}
+	}
+	days := int(r.Body.Int("days"))
+	ctx, cancel := a.d.Clock.WithTimeout(r.Ctx, cleanupWait)
+	defer cancel()
+	c, err := a.d.Purge(ctx, days)
+	return a.finishClean(c, err, auditPurge, []string{strconv.Itoa(days)})
 }

@@ -15,7 +15,9 @@ const (
 )
 
 // Verbs lists the verbs (the bot's allow-list and the tests).
-func Verbs() []string { return []string{VerbWifi, VerbVPN, VerbAdblock, VerbDyndns, VerbDrivers} }
+func Verbs() []string {
+	return []string{VerbWifi, VerbVPN, VerbAdblock, VerbDyndns, VerbDrivers, VerbHealth}
+}
 
 // Unavailable is the state of a part whose service did not answer.
 const Unavailable = "unavailable"

@@ -30,16 +30,17 @@ const (
 )
 
 type bed struct {
-	t      *testing.T
-	clk    *fake.FakeClock
-	srv    *server.Server
-	cleans int
-	synced bool
-	fail   bool
-	peer   string
-	audits []string
-	cookie string
-	csrf   string
+	t          *testing.T
+	clk        *fake.FakeClock
+	srv        *server.Server
+	cleans     int
+	purgedDays int
+	synced     bool
+	fail       bool
+	peer       string
+	audits     []string
+	cookie     string
+	csrf       string
 }
 
 func newBed(t *testing.T, noDB bool) *bed {
@@ -58,9 +59,16 @@ func newBed(t *testing.T, noDB bool) *bed {
 			}
 			return area.Cleaned{Deleted: map[string]int64{"ping_sample": 3}, Synced: b.synced}, nil
 		},
+		Purge: func(_ context.Context, days int) (area.Cleaned, error) {
+			b.purgedDays = days
+			if b.fail {
+				return area.Cleaned{}, errors.New("disk I/O")
+			}
+			return area.Cleaned{Deleted: map[string]int64{"ping_sample": 42}, Synced: b.synced}, nil
+		},
 	}
 	if noDB {
-		d.Cleanup = nil
+		d.Cleanup, d.Purge = nil, nil
 	}
 	a, err := area.New(d)
 	if err != nil {
@@ -173,10 +181,31 @@ func TestViewAndCleanup(t *testing.T) {
 func TestNoDatabase(t *testing.T) {
 	b := newBed(t, true)
 	b.signIn()
-	if w := b.do("GET", "/api/system/storage", "", false); !strings.Contains(w.Body.String(), `"cleanup":false`) {
+	if w := b.do("GET", "/api/system/storage", "", false); !strings.Contains(w.Body.String(), `"cleanup":false`) || !strings.Contains(w.Body.String(), `"purge":false`) {
 		t.Fatalf("%s", w.Body)
 	}
 	if w := b.do("POST", "/api/system/storage/cleanup", yes, true); errCode(w) != "unavailable" {
 		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if w := b.do("POST", "/api/system/storage/purge", `{"confirm":"PURGE","days":30}`, true); errCode(w) != "unavailable" {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+func TestStoragePurge(t *testing.T) {
+	b := newBed(t, false)
+	b.signIn()
+	for _, bad := range []string{`{"confirm":"YES","days":30}`, `{"confirm":"PURGE","days":0}`, `{"confirm":"PURGE","days":4000}`} {
+		if w := b.do("POST", "/api/system/storage/purge", bad, true); w.Code < 400 {
+			t.Fatalf("accepted bad purge %s: %d", bad, w.Code)
+		}
+	}
+	b.synced = true
+	w := b.do("POST", "/api/system/storage/purge", `{"confirm":"PURGE","days":14}`, true)
+	if w.Code != 200 || b.purgedDays != 14 || !strings.Contains(w.Body.String(), `"ping_sample":42`) {
+		t.Fatalf("purge: %d days=%d %s", w.Code, b.purgedDays, w.Body)
+	}
+	if len(b.audits) != 1 || b.audits[0] != "web_storage_purge:14" {
+		t.Fatalf("audits: %v", b.audits)
 	}
 }

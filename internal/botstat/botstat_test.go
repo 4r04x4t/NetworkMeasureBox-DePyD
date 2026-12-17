@@ -29,7 +29,7 @@ func TestCheck(t *testing.T) {
 			t.Errorf("took %+v", b)
 		}
 	}
-	if len(Verbs()) != 5 {
+	if len(Verbs()) != 6 {
 		t.Fatal(Verbs())
 	}
 }

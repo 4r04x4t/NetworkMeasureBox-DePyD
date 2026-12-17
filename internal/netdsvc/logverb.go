@@ -28,23 +28,29 @@ type LogRequest struct {
 	After json.RawMessage `json:"after,omitempty"`
 }
 
-// LogReply is the level in force, or the refusal.
+// LogReply is the level in force, tail page, purge summary, or the refusal.
 type LogReply struct {
-	Log     *svclog.State `json:"log,omitempty"`
-	Tail    *obslog.Page  `json:"tail,omitempty"`
-	Refused string        `json:"refused,omitempty"`
+	Log     *svclog.State    `json:"log,omitempty"`
+	Tail    *obslog.Page     `json:"tail,omitempty"`
+	Purged  []obslog.Cleared `json:"purged,omitempty"`
+	Refused string           `json:"refused,omitempty"`
 }
 
 func (s *Server) logVerb(line []byte) []byte {
 	var r LogRequest
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
-	if d.Decode(&r) != nil || d.More() || !svclog.IsVerb(r.Op) {
+	if d.Decode(&r) != nil || d.More() || (!svclog.IsVerb(r.Op) && r.Op != svclog.VerbPurge) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	if r.Op == svclog.VerbTail {
+	switch r.Op {
+	case svclog.VerbTail:
 		pg, code := s.Log.Tail(r.Level, r.Q, r.Limit, r.After)
 		b, _ := json.Marshal(LogReply{Tail: pg, Refused: code}) // plain types
+		return b
+	case svclog.VerbPurge:
+		cl, code := s.Log.Purge(obslog.ScopeAll)
+		b, _ := json.Marshal(LogReply{Purged: cl, Refused: code}) // plain types
 		return b
 	}
 	st, code := s.Log.Answer(r.Op, r.Level, r.Minutes, r.MaxMinutes, r.By)

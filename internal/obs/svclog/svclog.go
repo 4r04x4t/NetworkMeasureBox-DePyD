@@ -230,14 +230,34 @@ const (
 // VerbTail reads the newest lines of the service's ring (the owner's Logs page).
 const VerbTail = "log.tail"
 
-// IsVerb reports a log verb.
-func IsVerb(v string) bool { return v == VerbGet || v == VerbLevel || v == VerbTail }
+// VerbPurge clears the service's in-memory log ring buffer.
+const VerbPurge = "log.purge"
+
+// IsVerb reports whether v is one of the baseline log inspection verbs (get, level, tail).
+func IsVerb(v string) bool {
+	return v == VerbGet || v == VerbLevel || v == VerbTail
+}
 
 // Tail limits: lines per answer; the search text.
 const (
 	TailMax = 500
 	QMax    = 64
 )
+
+// Purge clears the service's own log items (default ScopeAll); nil Svc answers "unsupported".
+func (s *Svc) Purge(scope string) ([]obslog.Cleared, string) {
+	if s == nil {
+		return nil, "unsupported"
+	}
+	if scope == "" {
+		scope = obslog.ScopeAll
+	}
+	c, err := s.l.Purge(scope)
+	if err != nil {
+		return nil, "invalid"
+	}
+	return c, ""
+}
 
 // Tail answers log.tail: the newest lines (or those after the cursor) at or above minLevel
 // ("" or "all": every level), whose text holds q. The lines were scrubbed when written.

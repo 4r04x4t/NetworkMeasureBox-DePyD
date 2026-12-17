@@ -20,7 +20,7 @@ Commands:
   config list [SECT]   the settings, or one section of them
   config get KEY       one setting
   config set KEY=VAL   change one setting (root)
-  report               the measurement report (web API)
+  report [OPTS]        SLA dossier (--window, --html, --csv-dir, --send-email)
   llm [fresh]          AI summary (Markdown); fresh runs MTR, PMTU, STUN, DNS
   logs [SERVICE]       log lines, newest last (-n N, --level L, --grep TEXT)
   show SCREEN          the data of one screen as JSON
@@ -65,7 +65,7 @@ as `nmbd --help`'s.
   `--update-apply --yes`), and the settings area of `nmbd --config-*` for `config`. The same
   seccomp filter as nmbd is installed first.
 - **Any other user**, and root with `--web`, reads through the web API on `127.0.0.1:8080` with
-  the web login (user `admin`). The password is the first line of standard input from a pipe or a
+  the web login (user `admin`). The password is the first line of standard input from a pipe or
   file; a terminal is refused (it would echo). It is never an argument, a variable, an address or
   a log line. The session is ended after the read. A login whose password must be changed first
   is refused. No proxy is used and no redirect followed.
@@ -82,10 +82,10 @@ as `nmbd --help`'s.
 | `speed results`, `outages` | socket / `/api/speed/results`, `/api/outages` | JSON rows |
 | `latest [ENGINE]` | `/api/speed/results?status=ok&limit=200` | newest ok row per engine (`ookla`, `cloudflare`, `fastcom`, `librespeed`, `rtr`, `iperf3`); an engine without a row is `null` / "no result yet", never 0 |
 | `config list [SECT]`, `config get KEY` | settings area / `/api/config` | |
-| `report` | `/api/report/dossier` | printed as it comes; `--json` wraps it as `{"report": "..."}` |
+| `report [OPTS]` | `/api/report/dossier`, or socket / offline read-only SQLite (root) | bare `report` prints web HTML (`--json` wraps `{"report": "..."}`); root with `--window`, `--lang`, `--html`, `--csv-dir`, `--json-summary`, or `--send-email` exports directly (up to `365d` live/offline) |
 | `logs [SERVICE]` | `/api/dev/logs?component=&level=&q=` | the web's scrubbed log rings of every service; `-n` 1..10000 (default 200) newest lines, oldest first; `--level` all, trace, debug, info, warn (or warning), error; `--grep` 1..128 bytes without control characters. Services that did not answer go to stderr (`unavailable` in JSON) |
 | `show SCREEN` | fixed addresses | `home`, `speed`, `outages`, `events`, `settings`, `network`, `components`, `box`, `update`, `logs`, `iperf`; prints `{address: answer}` |
-| `api PATH` | one GET | only the addresses of `show` and `/api/dev/log-levels`, `/api/config/keys`, `/api/system/updates`, `/api/report/dossier`, exactly (no query, no host, no other method). Python's `api` took any method and path; the native one is a read only |
+| `api PATH` | one GET | only the addresses of `show` and `/api/dev/log-levels`, `/api/config/keys`, `/api/system/updates`, `/api/report/dossier`, `/api/data-cap`, `/api/network/live-qos`, exactly (no query, no host, no other method). Python's `api` took any method and path; the native one is a read only |
 | `run ACTION [K=V] [--yes]` | root | `speed.run`, `speed.cancel`, `update.check`, `update.apply` (needs `--yes`), `config.set KEY=VALUE`: each the same body as its own command |
 | `update [--apply --yes]` | root: `nmbd --update-check` / `--update-apply`; others: `/api/update` | a user sees the last check's state; only root fetches. `--apply` needs `--yes` |
 | `terms list` | root: the terms records in nmbd's state folder | each engine with terms (`ookla`, `rtr`, `ooni`): `not_accepted`, `accepted`, `installed` or `running`, and where its terms are |

@@ -41,6 +41,16 @@ const (
 	ConfigSet
 )
 
+// ReportOptions selects report window, language, and offline/file exports (root).
+type ReportOptions struct {
+	Window      string
+	Lang        string
+	HTMLPath    string
+	CSVDir      string
+	JSONSummary bool
+	SendEmail   bool
+}
+
 // Socket is root's way in: nmbd's own client bodies. Each returns an exit code and has
 // written its own output.
 type Socket struct {
@@ -54,6 +64,8 @@ type Socket struct {
 	Terms func(op, engine string, stdin io.Reader, stdout, stderr io.Writer) int
 	// LLM is a fresh summary for AI made by nmbd (verb diag.llm, as the bot's /llm): the text.
 	LLM func() ([]byte, error)
+	// Report runs offline or live dossier exports (--window, --html, --csv-dir, --json-summary, --send-email).
+	Report func(opts ReportOptions, stdout, stderr io.Writer) int
 }
 
 // Deps are everything the program takes from outside.
@@ -118,6 +130,8 @@ func dispatch(d Deps, c call) int {
 	switch {
 	case c.cmd.route == routeLocal:
 		return local(d, c)
+	case c.name == "report" && c.hasReportFlags():
+		return dispatchReport(d, c)
 	case d.Root && !c.web && c.cmd.route == routeRoot && !needsWebForJSON(c):
 		return viaSocket(d, c)
 	case d.Root && !c.web && c.name == "llm":
@@ -127,6 +141,22 @@ func dispatch(d Deps, c call) int {
 		return ExitFailure
 	}
 	return viaWeb(d, c)
+}
+
+func dispatchReport(d Deps, c call) int {
+	if c.web {
+		_, _ = fmt.Fprintln(d.Stderr, "nmb-cli: report: refused: export flags cannot use --web")
+		return ExitUsage
+	}
+	if !d.Root {
+		_, _ = fmt.Fprintln(d.Stderr, "nmb-cli: report: refused: root only (run it with sudo)")
+		return ExitFailure
+	}
+	if d.Socket.Report == nil {
+		_, _ = fmt.Fprintln(d.Stderr, "nmb-cli: report: refused: unavailable")
+		return ExitFailure
+	}
+	return d.Socket.Report(c.reportOptions(), d.Stdout, d.Stderr)
 }
 
 // needsWebForJSON: the settings area prints text; their JSON comes from the web API.

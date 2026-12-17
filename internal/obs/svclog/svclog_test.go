@@ -250,3 +250,24 @@ func TestLinesCarryTheBoot(t *testing.T) {
 		t.Fatalf("no hello line: %q", text)
 	}
 }
+
+func TestPurge(t *testing.T) {
+	s, _, _, _ := open(t, false)
+	s.Logf("one line")
+	pg, _ := s.Tail("", "", 0, nil)
+	if len(pg.Records) == 0 {
+		t.Fatal("expected line before purge")
+	}
+	cleared, code := s.Purge("")
+	if code != "" || len(cleared) == 0 || cleared[0].Count == 0 {
+		t.Fatalf("purge: code=%q cleared=%+v", code, cleared)
+	}
+	pg, _ = s.Tail("", "", 0, nil)
+	if len(pg.Records) != 0 {
+		t.Fatalf("records remained after purge: %+v", pg.Records)
+	}
+	var none *Svc
+	if _, code := none.Purge(""); code != "unsupported" {
+		t.Fatalf("nil purge code=%q", code)
+	}
+}

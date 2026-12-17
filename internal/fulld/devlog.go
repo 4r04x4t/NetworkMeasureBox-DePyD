@@ -37,44 +37,63 @@ func openNmbdLog(runDir string, stderr io.Writer) (*svclog.Svc, io.Writer) {
 
 func errRefused() error { return errors.New("log verb refused") }
 
+func nmbdSource(self *svclog.Svc) devlog.Source {
+	return devlog.Source{Name: "nmbd", Trace: true,
+		Get: func(context.Context) (svclog.State, error) {
+			st, code := self.Answer(svclog.VerbGet, "", 0, 0, "owner")
+			return deref(st, code)
+		},
+		Level: func(_ context.Context, l string, m, max int) (svclog.State, error) {
+			st, code := self.Answer(svclog.VerbLevel, l, m, max, "owner")
+			return deref(st, code)
+		},
+		Tail: func(_ context.Context, lv, q string, n int) (log.Page, error) {
+			pg, code := self.Tail(lv, q, n, nil)
+			if code != "" {
+				return log.Page{}, errRefused()
+			}
+			return *pg, nil
+		},
+		Purge: func(context.Context) ([]log.Cleared, error) {
+			cl, code := self.Purge(log.ScopeAll)
+			if code != "" {
+				return nil, errRefused()
+			}
+			return cl, nil
+		}}
+}
+
+func netdSource(clk clock.Clock) devlog.Source {
+	return devlog.Source{Name: "netd", Trace: true,
+		Get: func(ctx context.Context) (svclog.State, error) {
+			a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbGet})
+			return stateOf(a.Log, err)
+		},
+		Level: func(ctx context.Context, l string, m, max int) (svclog.State, error) {
+			a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbLevel, Level: l, Minutes: m, MaxMinutes: max, By: "owner"})
+			return stateOf(a.Log, err)
+		},
+		Tail: func(ctx context.Context, lv, q string, n int) (log.Page, error) {
+			a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbTail, Level: lv, Q: q, Limit: n})
+			if err != nil || a.Tail == nil {
+				return log.Page{}, errRefused()
+			}
+			return *a.Tail, nil
+		},
+		Purge: func(ctx context.Context) ([]log.Cleared, error) {
+			a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbPurge})
+			if err != nil {
+				return nil, err
+			}
+			return a.Purged, nil
+		}}
+}
+
 // devlogArea registers the developer log area over each service's control socket.
 func (p Places) devlogArea(clk clock.Clock) area {
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
 		bound := func() time.Time { return clk.Wall().Add(3 * time.Second) }
-		var sources []devlog.Source
-		self := p.log
-		sources = append(sources, devlog.Source{Name: "nmbd", Trace: true,
-			Get: func(context.Context) (svclog.State, error) {
-				st, code := self.Answer(svclog.VerbGet, "", 0, 0, "owner")
-				return deref(st, code)
-			},
-			Level: func(_ context.Context, l string, m, max int) (svclog.State, error) {
-				st, code := self.Answer(svclog.VerbLevel, l, m, max, "owner")
-				return deref(st, code)
-			},
-			Tail: func(_ context.Context, lv, q string, n int) (log.Page, error) {
-				pg, code := self.Tail(lv, q, n, nil)
-				if code != "" {
-					return log.Page{}, errRefused()
-				}
-				return *pg, nil
-			}})
-		sources = append(sources, devlog.Source{Name: "netd", Trace: true,
-			Get: func(ctx context.Context) (svclog.State, error) {
-				a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbGet})
-				return stateOf(a.Log, err)
-			},
-			Level: func(ctx context.Context, l string, m, max int) (svclog.State, error) {
-				a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbLevel, Level: l, Minutes: m, MaxMinutes: max, By: "owner"})
-				return stateOf(a.Log, err)
-			},
-			Tail: func(ctx context.Context, lv, q string, n int) (log.Page, error) {
-				a, err := netdsvc.CallLog(ctx, netdDial, clk, netdsvc.LogRequest{Op: svclog.VerbTail, Level: lv, Q: q, Limit: n})
-				if err != nil || a.Tail == nil {
-					return log.Page{}, errRefused()
-				}
-				return *a.Tail, nil
-			}})
+		sources := []devlog.Source{nmbdSource(p.log), netdSource(clk)}
 		sources = append(sources, p.moreSources(clk, bound)...)
 		a, err := devlog.New(p.devlogDeps(clk, gp, sources))
 		if err != nil {

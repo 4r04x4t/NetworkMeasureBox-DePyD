@@ -15,7 +15,15 @@
   "flood_high": "{name}: possible flood: the firewall drops {value} packets a minute, far more than usual.",
   "flood_ok": "{name}: the flood is over; the firewall drops packets at the usual rate again.",
   "wan_failover_firing": "{name}: the primary WAN ({primary}) does not answer. The traffic goes through the backup WAN ({active}).",
-  "wan_failover_resolved": "{name}: the primary WAN ({primary}) answers again. The traffic goes through it again."
+  "wan_failover_resolved": "{name}: the primary WAN ({primary}) answers again. The traffic goes through it again.",
+  "cpu_temp_high": "{name}: CPU temperature high at {value} °C (threshold {limit} °C).",
+  "cpu_temp_ok": "{name}: CPU temperature back to normal at {value} °C (threshold {limit} °C).",
+  "disk_low": "{name}: low free disk space: {value} remaining (threshold {limit}).",
+  "disk_ok": "{name}: free disk space back to normal: {value} remaining (threshold {limit}).",
+  "datacap_reached": "{name}: scheduled speed tests paused due to data cap ({value}).",
+  "datacap_reset": "{name}: speed test data cap window reset; scheduled tests may run again.",
+  "service_failed": "{name}: service {value} entered failed state.",
+  "service_recovered": "{name}: service {value} recovered and is active."
  },
  "hu": {
   "loss_high": "{name}: csomagvesztés {value} % a(z) {time} UTC-ig tartó percben (riasztás {limit} % felett).",
@@ -33,7 +41,15 @@
   "flood_high": "{name}: lehetséges elárasztás: a tűzfal percenként {value} csomagot dob el, a szokásosnál jóval többet.",
   "flood_ok": "{name}: az elárasztás véget ért; a tűzfal ismét a szokásos ütemben dob el csomagokat.",
   "wan_failover_firing": "{name}: az elsődleges WAN ({primary}) nem válaszol. A forgalom a tartalék WAN-on ({active}) megy.",
-  "wan_failover_resolved": "{name}: az elsődleges WAN ({primary}) ismét válaszol. A forgalom újra rajta megy."
+  "wan_failover_resolved": "{name}: az elsődleges WAN ({primary}) ismét válaszol. A forgalom újra rajta megy.",
+  "cpu_temp_high": "{name}: magas CPU-hőmérséklet: {value} °C (küszöb {limit} °C).",
+  "cpu_temp_ok": "{name}: a CPU-hőmérséklet újra normális: {value} °C (küszöb {limit} °C).",
+  "disk_low": "{name}: kevés szabad lemezhely: {value} maradt (küszöb {limit}).",
+  "disk_ok": "{name}: a szabad lemezhely újra normális: {value} érhető el (küszöb {limit}).",
+  "datacap_reached": "{name}: az ütemezett sebességtesztek leállítva az adatkeret elérése miatt ({value}).",
+  "datacap_reset": "{name}: az adatkeret ablaka megújult; az ütemezett sebességtesztek újra futhatnak.",
+  "service_failed": "{name}: a(z) {value} szolgáltatás hibás állapotba (failed) került.",
+  "service_recovered": "{name}: a(z) {value} szolgáltatás helyreállt és újra fut."
  },
  "de": {
   "loss_high": "{name}: Paketverlust {value} % in der Minute bis {time} UTC (Alarm über {limit} %).",
@@ -51,7 +67,15 @@
   "flood_high": "{name}: mögliche Flut: die Firewall verwirft {value} Pakete pro Minute, weit mehr als üblich.",
   "flood_ok": "{name}: die Flut ist vorbei; die Firewall verwirft Pakete wieder im üblichen Maß.",
   "wan_failover_firing": "{name}: der primäre WAN ({primary}) antwortet nicht. Der Verkehr läuft über den Backup-WAN ({active}).",
-  "wan_failover_resolved": "{name}: der primäre WAN ({primary}) antwortet wieder. Der Verkehr läuft wieder über ihn."
+  "wan_failover_resolved": "{name}: der primäre WAN ({primary}) antwortet wieder. Der Verkehr läuft wieder über ihn.",
+  "cpu_temp_high": "{name}: CPU-Temperatur hoch: {value} °C (Grenzwert {limit} °C).",
+  "cpu_temp_ok": "{name}: CPU-Temperatur wieder normal: {value} °C (Grenzwert {limit} °C).",
+  "disk_low": "{name}: wenig freier Speicherplatz: noch {value} (Grenzwert {limit}).",
+  "disk_ok": "{name}: freier Speicherplatz wieder normal: noch {value} (Grenzwert {limit}).",
+  "datacap_reached": "{name}: geplante Geschwindigkeitstests wegen Datenlimit pausiert ({value}).",
+  "datacap_reset": "{name}: Datenlimit-Zeitfenster zurückgesetzt; geplante Tests können wieder laufen.",
+  "service_failed": "{name}: Dienst {value} ist ausgefallen.",
+  "service_recovered": "{name}: Dienst {value} ist wieder aktiv."
  },
  "fr": {
   "loss_high": "{name} : perte de paquets {value} % dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} %).",
@@ -69,7 +93,15 @@
   "flood_high": "{name} : inondation possible : le pare-feu rejette {value} paquets par minute, bien plus que d'habitude.",
   "flood_ok": "{name} : l'inondation est terminée ; le pare-feu rejette de nouveau les paquets au rythme habituel.",
   "wan_failover_firing": "{name} : le WAN principal ({primary}) ne répond pas. Le trafic passe par le WAN de secours ({active}).",
-  "wan_failover_resolved": "{name} : le WAN principal ({primary}) répond de nouveau. Le trafic passe de nouveau par lui."
+  "wan_failover_resolved": "{name} : le WAN principal ({primary}) répond de nouveau. Le trafic passe de nouveau par lui.",
+  "cpu_temp_high": "{name} : température CPU élevée : {value} °C (seuil {limit} °C).",
+  "cpu_temp_ok": "{name} : température CPU revenue à la normale : {value} °C (seuil {limit} °C).",
+  "disk_low": "{name} : espace disque faible : {value} restants (seuil {limit}).",
+  "disk_ok": "{name} : espace disque revenu à la normale : {value} disponibles (seuil {limit}).",
+  "datacap_reached": "{name} : tests de débit planifiés mis en pause à cause du quota de données ({value}).",
+  "datacap_reset": "{name} : fenêtre de quota réinitialisée ; les tests planifiés peuvent reprendre.",
+  "service_failed": "{name} : le service {value} est en échec.",
+  "service_recovered": "{name} : le service {value} est rétabli et actif."
  },
  "uk": {
   "loss_high": "{name}: втрата пакетів {value} % за хвилину до {time} UTC (сповіщення понад {limit} %).",
@@ -87,7 +119,15 @@
   "flood_high": "{name}: можливий флуд: брандмауер відкидає {value} пакетів за хвилину, значно більше, ніж зазвичай.",
   "flood_ok": "{name}: флуд закінчився; брандмауер знову відкидає пакети у звичному темпі.",
   "wan_failover_firing": "{name}: основний WAN ({primary}) не відповідає. Трафік іде через резервний WAN ({active}).",
-  "wan_failover_resolved": "{name}: основний WAN ({primary}) знову відповідає. Трафік знову йде через нього."
+  "wan_failover_resolved": "{name}: основний WAN ({primary}) знову відповідає. Трафік знову йде через нього.",
+  "cpu_temp_high": "{name}: висока температура CPU: {value} °C (поріг {limit} °C).",
+  "cpu_temp_ok": "{name}: температура CPU знову в нормі: {value} °C (поріг {limit} °C).",
+  "disk_low": "{name}: мало вільного місця на диску: залишилося {value} (поріг {limit}).",
+  "disk_ok": "{name}: вільне місце на диску знову в нормі: {value} (поріг {limit}).",
+  "datacap_reached": "{name}: планові тести швидкості призупинено через ліміт трафіку ({value}).",
+  "datacap_reset": "{name}: вікно ліміту трафіку скинуто; планові тести можуть виконуватися знову.",
+  "service_failed": "{name}: служба {value} перейшла у стан збою.",
+  "service_recovered": "{name}: служба {value} відновилася та працює."
  },
  "es": {
   "loss_high": "{name}: pérdida de paquetes {value} % en el minuto hasta las {time} UTC (alerta por encima de {limit} %).",
@@ -105,7 +145,15 @@
   "flood_high": "{name}: posible inundación: el cortafuegos descarta {value} paquetes por minuto, mucho más de lo habitual.",
   "flood_ok": "{name}: la inundación ha terminado; el cortafuegos vuelve a descartar paquetes al ritmo habitual.",
   "wan_failover_firing": "{name}: la WAN principal ({primary}) no responde. El tráfico va por la WAN de respaldo ({active}).",
-  "wan_failover_resolved": "{name}: la WAN principal ({primary}) responde de nuevo. El tráfico vuelve a ir por ella."
+  "wan_failover_resolved": "{name}: la WAN principal ({primary}) responde de nuevo. El tráfico vuelve a ir por ella.",
+  "cpu_temp_high": "{name}: temperatura de CPU alta: {value} °C (umbral {limit} °C).",
+  "cpu_temp_ok": "{name}: temperatura de CPU normal de nuevo: {value} °C (umbral {limit} °C).",
+  "disk_low": "{name}: poco espacio libre en disco: quedan {value} (umbral {limit}).",
+  "disk_ok": "{name}: espacio libre en disco normal de nuevo: {value} disponibles (umbral {limit}).",
+  "datacap_reached": "{name}: pruebas de velocidad programadas en pausa por límite de datos ({value}).",
+  "datacap_reset": "{name}: ventana de límite de datos reiniciada; las pruebas programadas pueden ejecutarse de nuevo.",
+  "service_failed": "{name}: el servicio {value} falló.",
+  "service_recovered": "{name}: el servicio {value} se recuperó y está activo."
  },
  "it": {
   "loss_high": "{name}: perdita di pacchetti {value} % nel minuto fino alle {time} UTC (avviso sopra {limit} %).",
@@ -123,7 +171,15 @@
   "flood_high": "{name}: possibile flooding: il firewall scarta {value} pacchetti al minuto, molto più del solito.",
   "flood_ok": "{name}: il flooding è finito; il firewall scarta di nuovo pacchetti al ritmo abituale.",
   "wan_failover_firing": "{name}: la WAN principale ({primary}) non risponde. Il traffico passa per la WAN di riserva ({active}).",
-  "wan_failover_resolved": "{name}: la WAN principale ({primary}) risponde di nuovo. Il traffico passa di nuovo per essa."
+  "wan_failover_resolved": "{name}: la WAN principale ({primary}) risponde di nuovo. Il traffico passa di nuovo per essa.",
+  "cpu_temp_high": "{name}: temperatura CPU elevata: {value} °C (soglia {limit} °C).",
+  "cpu_temp_ok": "{name}: temperatura CPU tornata normale: {value} °C (soglia {limit} °C).",
+  "disk_low": "{name}: spazio libero su disco insufficiente: {value} rimasti (soglia {limit}).",
+  "disk_ok": "{name}: spazio libero su disco tornato normale: {value} disponibili (soglia {limit}).",
+  "datacap_reached": "{name}: test di velocità pianificati in pausa per limite dati raggiunto ({value}).",
+  "datacap_reset": "{name}: finestra del limite dati reimpostata; i test pianificati possono riprendere.",
+  "service_failed": "{name}: il servizio {value} è fallito.",
+  "service_recovered": "{name}: il servizio {value} si è ripristinato ed è attivo."
  },
  "pt": {
   "loss_high": "{name}: perda de pacotes {value} % no minuto até às {time} UTC (alerta acima de {limit} %).",
@@ -141,7 +197,15 @@
   "flood_high": "{name}: possível inundação: a firewall descarta {value} pacotes por minuto, muito mais do que o habitual.",
   "flood_ok": "{name}: a inundação terminou; a firewall voltou a descartar pacotes ao ritmo habitual.",
   "wan_failover_firing": "{name}: a WAN principal ({primary}) não responde. O tráfego passa pela WAN de reserva ({active}).",
-  "wan_failover_resolved": "{name}: a WAN principal ({primary}) responde de novo. O tráfego volta a passar por ela."
+  "wan_failover_resolved": "{name}: a WAN principal ({primary}) responde de novo. O tráfego volta a passar por ela.",
+  "cpu_temp_high": "{name}: temperatura da CPU elevada: {value} °C (limite {limit} °C).",
+  "cpu_temp_ok": "{name}: temperatura da CPU voltou ao normal: {value} °C (limite {limit} °C).",
+  "disk_low": "{name}: pouco espaço livre em disco: restam {value} (limite {limit}).",
+  "disk_ok": "{name}: espaço livre em disco voltou ao normal: {value} disponíveis (limite {limit}).",
+  "datacap_reached": "{name}: testes de velocidade agendados em pausa devido ao limite de dados ({value}).",
+  "datacap_reset": "{name}: janela do limite de dados reiniciada; os testes agendados podem voltar a correr.",
+  "service_failed": "{name}: o serviço {value} falhou.",
+  "service_recovered": "{name}: o serviço {value} recuperou e está ativo."
  },
  "pt_br": {
   "loss_high": "{name}: perda de pacotes {value} % no minuto até {time} UTC (alerta acima de {limit} %).",
@@ -159,7 +223,15 @@
   "flood_high": "{name}: possível inundação: o firewall descarta {value} pacotes por minuto, muito mais que o normal.",
   "flood_ok": "{name}: a inundação terminou; o firewall voltou a descartar pacotes no ritmo normal.",
   "wan_failover_firing": "{name}: a WAN principal ({primary}) não responde. O tráfego passa pela WAN reserva ({active}).",
-  "wan_failover_resolved": "{name}: a WAN principal ({primary}) responde de novo. O tráfego volta a passar por ela."
+  "wan_failover_resolved": "{name}: a WAN principal ({primary}) responde de novo. O tráfego volta a passar por ela.",
+  "cpu_temp_high": "{name}: temperatura da CPU alta: {value} °C (limite {limit} °C).",
+  "cpu_temp_ok": "{name}: temperatura da CPU voltou ao normal: {value} °C (limite {limit} °C).",
+  "disk_low": "{name}: pouco espaço livre em disco: restam {value} (limite {limit}).",
+  "disk_ok": "{name}: espaço livre em disco voltou ao normal: {value} disponíveis (limite {limit}).",
+  "datacap_reached": "{name}: testes de velocidade agendados pausados pelo limite de dados ({value}).",
+  "datacap_reset": "{name}: janela do limite de dados reiniciada; os testes agendados podem rodar novamente.",
+  "service_failed": "{name}: o serviço {value} falhou.",
+  "service_recovered": "{name}: o serviço {value} se recuperou e está ativo."
  },
  "ro": {
   "loss_high": "{name}: pierdere de pachete {value} % în minutul până la {time} UTC (alertă peste {limit} %).",
@@ -177,7 +249,15 @@
   "flood_high": "{name}: posibilă inundare: firewall-ul aruncă {value} pachete pe minut, mult mai multe decât de obicei.",
   "flood_ok": "{name}: inundarea s-a încheiat; firewall-ul aruncă din nou pachete în ritmul obișnuit.",
   "wan_failover_firing": "{name}: WAN-ul principal ({primary}) nu răspunde. Traficul trece prin WAN-ul de rezervă ({active}).",
-  "wan_failover_resolved": "{name}: WAN-ul principal ({primary}) răspunde din nou. Traficul trece din nou prin el."
+  "wan_failover_resolved": "{name}: WAN-ul principal ({primary}) răspunde din nou. Traficul trece din nou prin el.",
+  "cpu_temp_high": "{name}: temperatură CPU ridicată: {value} °C (prag {limit} °C).",
+  "cpu_temp_ok": "{name}: temperatura CPU a revenit la normal: {value} °C (prag {limit} °C).",
+  "disk_low": "{name}: spațiu liber scăzut pe disc: au rămas {value} (prag {limit}).",
+  "disk_ok": "{name}: spațiul liber pe disc a revenit la normal: {value} disponibili (prag {limit}).",
+  "datacap_reached": "{name}: testele de viteză programate sunt în pauză din cauza limitei de date ({value}).",
+  "datacap_reset": "{name}: fereastra limitei de date s-a resetat; testele programate pot rula din nou.",
+  "service_failed": "{name}: serviciul {value} a intrat în stare de eroare.",
+  "service_recovered": "{name}: serviciul {value} și-a revenit și este activ."
  },
  "zh": {
   "loss_high": "{name}：截至 {time} UTC 的一分钟内丢包率 {value} %（超过 {limit} % 时提醒）。",
@@ -195,6 +275,14 @@
   "flood_high": "{name}：可能遭受洪泛攻击：防火墙每分钟丢弃 {value} 个数据包，远多于平常。",
   "flood_ok": "{name}：洪泛已结束；防火墙丢弃数据包的速度已恢复正常。",
   "wan_failover_firing": "{name}：主 WAN（{primary}）无应答。流量改走备用 WAN（{active}）。",
-  "wan_failover_resolved": "{name}：主 WAN（{primary}）恢复应答。流量重新走主 WAN。"
+  "wan_failover_resolved": "{name}：主 WAN（{primary}）恢复应答。流量重新走主 WAN。",
+  "cpu_temp_high": "{name}：CPU 温度过高：{value} °C（阈值 {limit} °C）。",
+  "cpu_temp_ok": "{name}：CPU 温度已恢复正常：{value} °C（阈值 {limit} °C）。",
+  "disk_low": "{name}：磁盘可用空间不足：剩余 {value}（阈值 {limit}）。",
+  "disk_ok": "{name}：磁盘可用空间已恢复正常：可用 {value}（阈值 {limit}）。",
+  "datacap_reached": "{name}：已达到流量上限（{value}），定时测速已暂停。",
+  "datacap_reset": "{name}：流量上限周期已重置，定时测速可恢复运行。",
+  "service_failed": "{name}：服务 {value} 已进入失败状态。",
+  "service_recovered": "{name}：服务 {value} 已恢复运行。"
  }
 }

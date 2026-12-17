@@ -31,6 +31,11 @@ func (p Places) storageArea(clk clock.Clock) area {
 				res, err := st.CleanupNow(ctx, clk.Wall(), synced)
 				return storage.Cleaned{Deleted: res, Synced: synced}, err
 			}
+			d.Purge = func(ctx context.Context, days int) (storage.Cleaned, error) {
+				synced := syncedNow()
+				res, err := st.Purge(ctx, clk.Wall(), synced, days)
+				return storage.Cleaned{Deleted: res, Synced: synced}, err
+			}
 		}
 		a, err := storage.New(d)
 		if err != nil {

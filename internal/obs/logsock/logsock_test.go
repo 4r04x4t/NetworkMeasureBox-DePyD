@@ -21,7 +21,7 @@ func TestMain(m *testing.M) { host.Main(m) }
 
 func TestParseRequest(t *testing.T) {
 	good := []string{`{"verb":"log.get"}`, `{"verb":"log.level","level":"debug","minutes":5,"max_minutes":60,"by":"owner"}`,
-		`{"verb":"log.tail","level":"warn","q":"x","limit":500}`}
+		`{"verb":"log.tail","level":"warn","q":"x","limit":500}`, `{"verb":"log.purge"}`}
 	for _, g := range good {
 		if _, err := ParseRequest([]byte(g)); err != nil {
 			t.Errorf("%s refused", g)
@@ -42,7 +42,7 @@ func FuzzParseRequest(f *testing.F) {
 	f.Add([]byte(`{"verb":"log.tail","limit":3}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		r, err := ParseRequest(b)
-		if err == nil && (!svclog.IsVerb(r.Verb) || r.Limit > svclog.TailMax || len(b) > RequestMax) {
+		if err == nil && ((!svclog.IsVerb(r.Verb) && r.Verb != svclog.VerbPurge) || r.Limit > svclog.TailMax || len(b) > RequestMax) {
 			t.Fatalf("taken %q", b)
 		}
 	})
@@ -94,5 +94,9 @@ func TestServeOwnerOnly(t *testing.T) {
 		if strings.Contains(string(rep.Tail), "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawx") {
 			t.Fatalf("token in the tail: %s", rep.Tail)
 		}
+	}
+	purged := Answer(lg, Request{Verb: svclog.VerbPurge})
+	if !purged.OK || len(purged.Purged) == 0 {
+		t.Fatalf("purge answer: %+v", purged)
 	}
 }
