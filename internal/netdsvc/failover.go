@@ -48,10 +48,20 @@ type failover struct {
 	checks  uint64
 	results chan health
 	view    FailoverView
+	cfg     uplink.Config
+	cfgErr  error
+	hasCfg  bool
 }
 
 // failoverMetric is the failover route's metric (Python's 10).
 func failoverMetric() uint32 { m, _ := link.Metric(link.RoleFailover); return m }
+
+func (l *Loop) failoverConfig() (uplink.Config, error) {
+	if l.fo.hasCfg {
+		return l.fo.cfg, l.fo.cfgErr
+	}
+	return l.Uplinks()
+}
 
 // failoverTick starts a round of checks when one is due (called every ConfirmCheck).
 func (l *Loop) failoverTick(ctx context.Context, s *rtnl.Snapshot) {
@@ -59,7 +69,7 @@ func (l *Loop) failoverTick(ctx context.Context, s *rtnl.Snapshot) {
 		return
 	}
 	f := &l.fo
-	c, err := l.Uplinks()
+	c, err := l.failoverConfig()
 	if err != nil || c.Mode != uplink.ModeFailover || c.Backup == "" || c.Primary == "" {
 		l.failoverOff(ctx, s)
 		return

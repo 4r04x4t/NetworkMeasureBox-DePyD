@@ -392,17 +392,18 @@ func (m *ModeCtl) netConfirm(r NetRequest) NetReply {
 	return NetReply{Applied: true}
 }
 
-// netTick reverts a change whose confirm time ran out.
-func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) {
+// netTick reverts a change whose confirm time ran out and reports whether it reverted.
+func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) bool {
 	n := m.net
 	if n == nil || n.pending == nil || now.Before(n.deadline) {
-		return
+		return false
 	}
 	n.logf("netd net: change %s not confirmed in time: reverting", n.pending.ChangeID)
 	prev := n.pending.Previous
 	n.undoMode = n.pending.Mode
 	n.pending = nil
 	m.netUndo(ctx, prev, "")
+	return true
 }
 
 func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) NetReply {

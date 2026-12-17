@@ -203,16 +203,18 @@ func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeRe
 	return a
 }
 
-// tick reverts a change whose confirm time ran out.
-func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) {
-	m.netTick(ctx, now)
+// tick reverts a change whose confirm time ran out and reports whether state changed.
+func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) bool {
+	netChanged := m.netTick(ctx, now)
 	m.autoTick(ctx, now)
-	m.shareTick(ctx, now)
+	shareChanged := m.shareTick(ctx, now)
 	before := m.sw.Active()
 	m.sw.Tick(ctx, now)
-	if m.sw.Active() != before {
+	after := m.sw.Active()
+	if after != before {
 		m.save()
 	}
+	return netChanged || shareChanged || after != before
 }
 
 func (m *ModeCtl) do(ctx context.Context, r ModeRequest, now clock.Mono) ModeReply {

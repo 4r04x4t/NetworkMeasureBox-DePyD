@@ -316,3 +316,28 @@ func TestReportFromStore(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectHistoryProfile(t *testing.T) {
+	cases := []struct {
+		setting string
+		ram     uint64
+		want    string
+	}{
+		{"low", 4 << 30, "low"},
+		{" LOW ", 4 << 30, "low"},
+		{"standard", 256 << 20, "standard"},
+		{"performance", 256 << 20, "performance"},
+		{"auto", 256 << 20, "low"},
+		{"auto", 512 << 20, "low"},
+		{"auto", 4 << 30, "standard"},
+		{"auto", 0, "standard"},
+		{"", 512 << 20, "low"},
+		{"unknown", 4 << 30, "standard"},
+	}
+	for _, tc := range cases {
+		got := selectHistoryProfile(tc.setting, tc.ram)
+		if got.Name != tc.want {
+			t.Errorf("selectHistoryProfile(%q, %d) = %q, want %q", tc.setting, tc.ram, got.Name, tc.want)
+		}
+	}
+}

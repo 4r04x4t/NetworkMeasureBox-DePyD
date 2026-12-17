@@ -8,9 +8,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,4 +216,38 @@ func TestFailoverOffRemovesLeftRoute(t *testing.T) {
 	if len(k.deleted) != 1 || k.deleted[0].Metric != 10 || l.fo.view.State != uplink.FailoverOff {
 		t.Fatalf("deleted %+v view %+v", k.deleted, l.fo.view)
 	}
+}
+
+func TestIdleConfirmTicksSkipStep(t *testing.T) {
+	clk := clock.New(time.Unix(1700000000, 0), time.UTC)
+	k := &fakeKernel{snap: snapshot(), notices: make(chan struct{})}
+	var uplinks atomic.Int32
+	stepped := make(chan struct{}, 16)
+	l := &Loop{Kernel: k, Tuner: &fakeTuner{}, Clock: clk, Memory: tune.MemoryLow,
+		Uplinks: func() (uplink.Config, error) {
+			uplinks.Add(1)
+			stepped <- struct{}{}
+			return uplink.Config{Primary: "eth1", Mode: uplink.ModeSingle}, nil
+		},
+		Echo: func(string, netip.Addr, time.Duration) error { return nil }}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { l.Run(ctx); close(done) }()
+	<-stepped
+	if err := clk.BlockUntilPending(2, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for range 15 {
+		clk.Advance(ConfirmCheck)
+		runtime.Gosched()
+	}
+	k.notices <- struct{}{}
+	<-stepped
+	if got := uplinks.Load(); got != 2 {
+		t.Fatalf("15 idle confirm ticks triggered %d extra steps (want 2 total incl notice)", got)
+	}
+	clk.Advance(Backstop)
+	<-stepped
+	cancel()
+	<-done
 }

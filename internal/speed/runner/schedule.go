@@ -47,6 +47,8 @@ type schedState struct {
 	lastAt     clock.Mono
 	runs       uint64
 	held       sched.Hold // the hold of the newest evaluation ("" after a job)
+	holdUntil  clock.Mono // budget exhaustion backoff until settings change, UTC day rollover, or interval
+	holdDay    int        // UTC date (year*400 + yearday) when holdUntil was armed
 	skips      [sched.NHolds]uint64
 	noted      [sched.NHolds]clock.Mono // when each hold last wrote a row
 }
@@ -206,6 +208,10 @@ func (r *Runner) localWall() time.Time {
 // starts nothing; settled says whether the settings file read the same as at the evaluation
 // before.
 func (r *Runner) arm(c sched.Config, synced bool, now clock.Mono, read readKey) (due clock.Mono, armed, settled bool) {
+	var day int
+	if synced {
+		day = utcDayKey(r.o.Clock.Wall())
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := &r.sched
@@ -213,14 +219,35 @@ func (r *Runner) arm(c sched.Config, synced bool, now clock.Mono, read readKey) 
 	s.state, s.refused, s.interval, s.synced = c.State, c, c.Interval, synced
 	if c.State != sched.StateWaiting || r.closed {
 		s.dueKnown = false
+		s.holdUntil, s.holdDay = clock.Mono{}, 0
 		return clock.Mono{}, false, settled
 	}
 	r.lateFirstLocked(now, synced)
-	due = s.base.Add(r.waitLocked(c))
+	due = r.clampHoldLocked(s.base.Add(r.waitLocked(c)), now, day, settled)
 	if now.Before(due) || !s.dueKnown {
 		s.due, s.dueKnown = due, true // once it has come, the status shows the next try (hold)
 	}
 	return due, true, settled
+}
+
+func (r *Runner) clampHoldLocked(due, now clock.Mono, day int, settled bool) clock.Mono {
+	s := &r.sched
+	if s.holdUntil.IsZero() {
+		return due
+	}
+	if !settled || (day != 0 && s.holdDay != 0 && day != s.holdDay) || !now.Before(s.holdUntil) {
+		s.holdUntil, s.holdDay = clock.Mono{}, 0
+		return due
+	}
+	if due.Before(s.holdUntil) {
+		return s.holdUntil
+	}
+	return due
+}
+
+func utcDayKey(t time.Time) int {
+	u := t.UTC()
+	return u.Year()*400 + u.YearDay()
 }
 
 // waitLocked is the wait from the base to the due time: the first wait of a start, else the
@@ -241,6 +268,7 @@ func (r *Runner) waitLocked(c sched.Config) time.Duration {
 func (r *Runner) rebase(at clock.Mono) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.sched.holdUntil, r.sched.holdDay = clock.Mono{}, 0
 	if at.After(r.sched.base) {
 		r.sched.base = at
 		r.sched.n++
@@ -323,17 +351,32 @@ func (r *Runner) scheduled(c sched.Config, conf *speedconf.Settings, now clock.M
 	return jobRan
 }
 
+func isBudgetExhausted(h sched.Hold) bool {
+	return h == sched.HoldCapReached || h == sched.HoldDailyLimit || h == sched.HoldDataBudget
+}
+
 // heldJob books a scheduled job that reached no engine (round 2, F3): it is a hold with the
 // reason of its last row, not the interval's run: the base stays, and it is tried again.
+// Terminal budget holds back off for the full schedule interval (waking early on settings or UTC day change).
 func (r *Runner) heldJob(j *job, c sched.Config) {
-	reason := ""
+	reason, now, wall := "", r.o.Clock.Mono(), r.o.Clock.Wall()
 	r.mu.Lock()
 	r.sched.state = sched.StateWaiting
 	if n := len(j.rows); n > 0 {
 		reason = j.rows[n-1].ReasonCode
 	}
+	h := sched.HoldOf(reason)
+	wait := sched.Retry(c.Interval)
+	if isBudgetExhausted(h) && c.Interval > wait {
+		wait = c.Interval
+		r.sched.holdUntil = now.Add(wait)
+		r.sched.holdDay = 0
+		if r.sched.synced {
+			r.sched.holdDay = utcDayKey(wall)
+		}
+	}
 	r.mu.Unlock()
-	r.hold(sched.HoldOf(reason), r.o.Clock.Mono(), sched.Retry(c.Interval))
+	r.hold(h, now, wait)
 }
 
 // ran books a scheduled job that reached an engine: the interval's run. Its start is the base;
@@ -348,6 +391,7 @@ func (r *Runner) ran(j *job, c sched.Config, start clock.Mono, startTS int64) {
 		s.base = start
 	}
 	s.n, s.runs, s.held, s.lastRunTS = s.n+1, s.runs+1, sched.HoldNone, startTS
+	s.holdUntil, s.holdDay = clock.Mono{}, 0
 	s.state, s.last, s.lastReason, s.lastAt = sched.StateWaiting, j.outcome, "", now
 	if n := len(j.rows); n > 0 {
 		s.lastReason = j.rows[n-1].ReasonCode

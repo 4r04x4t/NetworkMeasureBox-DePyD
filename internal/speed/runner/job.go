@@ -182,8 +182,12 @@ func (r *Runner) setRunning(j *job) {
 	}
 }
 
-// addRow records one row summary of a job and the status's last result.
+// addRow records one row summary of a job, the status's last result, and logs speedtest_result.
 func (r *Runner) addRow(j *job, s RowSummary, l lastResult) {
+	r.recordRow(j, s, l, true)
+}
+
+func (r *Runner) recordRow(j *job, s RowSummary, l lastResult, emitLog bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j.rows = append(j.rows, s)
@@ -191,6 +195,9 @@ func (r *Runner) addRow(j *job, s RowSummary, l lastResult) {
 		l.ts = 0 // a wall time is shown only from a clock that is set
 	}
 	r.last = l
+	if !emitLog {
+		return
+	}
 	values := []kv{{"job_id", j.id}, {"class", classCode(j.origin)}, {"status", s.Status}, {"stored", s.Stored}}
 	if s.ReasonCode != "" {
 		values = append(values, kv{"reason", s.ReasonCode})

@@ -198,22 +198,28 @@ func (l *Loop) Run(ctx context.Context) {
 		calls = l.Mode.calls
 		l.Mode.start(ctx)
 	}
+	step := true
 	for {
-		if s := l.Kernel.Current(); s != nil {
-			l.step(ctx, s)
+		if step {
+			if s := l.Kernel.Current(); s != nil {
+				l.step(ctx, s)
+			}
+			l.modeStatus()
 		}
-		l.modeStatus()
-		if !l.wait(ctx, notices, tick, confirm, calls) {
+		var ok bool
+		step, ok = l.wait(ctx, notices, tick, confirm, calls)
+		if !ok {
 			return
 		}
 	}
 }
 
-// wait handles one event: a kernel notice, a timer, or a call; false when ctx ended.
-func (l *Loop) wait(ctx context.Context, notices <-chan struct{}, tick, confirm clock.Ticker, calls chan modeCall) bool {
+// wait handles one event: a kernel notice, a timer, or a call; step says whether the loop
+// needs a full state/firewall step, ok is false when ctx ended.
+func (l *Loop) wait(ctx context.Context, notices <-chan struct{}, tick, confirm clock.Ticker, calls chan modeCall) (step, ok bool) {
 	select {
 	case <-ctx.Done():
-		return false
+		return false, false
 	case <-notices:
 	case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
 	case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
@@ -232,12 +238,14 @@ func (l *Loop) wait(ctx context.Context, notices <-chan struct{}, tick, confirm 
 	case h := <-l.fo.results:
 		l.failoverResult(ctx, h, l.Kernel.Current())
 	case <-confirm.C():
+		changed := false
 		if calls != nil {
-			l.Mode.tick(ctx, l.Clock.Mono())
+			changed = l.Mode.tick(ctx, l.Clock.Mono())
 		}
 		l.failoverTick(ctx, l.Kernel.Current())
+		return changed, true
 	}
-	return true
+	return true, true
 }
 
 // ConfirmCheck is how often a pending mode change's deadline is checked.
@@ -311,6 +319,7 @@ func (l *Loop) uplinks(s *rtnl.Snapshot) *UplinkView {
 		return nil
 	}
 	c, err := l.Uplinks()
+	l.fo.cfg, l.fo.cfgErr, l.fo.hasCfg = c, err, true
 	if err != nil {
 		return &UplinkView{State: "config_invalid", Links: []uplink.Uplink{}}
 	}

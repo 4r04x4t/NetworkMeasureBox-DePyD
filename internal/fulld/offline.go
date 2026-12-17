@@ -24,7 +24,7 @@ func (p Places) offline(outages bool) func(io.Writer) bool {
 		clk := clock.New(nil, nil)
 		st, err := sqlite.Open(sqlite.Options{Dir: filepath.Join(p.RunRoot, historyFolder),
 			PersistDir: filepath.Join(p.StateRoot, historyFolder), Mode: sqlite.ModeReadonly,
-			Profile: sqlite.Profiles[historyProfile], Clock: clk})
+			Profile: sqlite.Profiles["low"], Clock: clk})
 		if err != nil {
 			return false
 		}

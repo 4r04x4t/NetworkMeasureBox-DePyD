@@ -123,15 +123,19 @@ func Admit(in Input) Verdict {
 	return withBudget(Verdict{Remaining: remaining, Capped: true}, in.Overshoot)
 }
 
+// MinBudgetBytes is the smallest byte budget a run is admitted with (avoids starting a test
+// with a tiny remainder such as a few hundred bytes).
+const MinBudgetBytes uint64 = 512 << 10
+
 // withBudget is the engine's byte budget: the room after the overshoot, less the header factor;
-// nothing left is data_budget_reached (M-05 3.4.6, round 2 M1).
+// nothing viable left is data_budget_reached (M-05 3.4.6, round 2 M1).
 func withBudget(v Verdict, overshoot uint64) Verdict {
 	if v.Remaining <= overshoot {
 		v.Reason = speed.ReasonDataBudget
 		return v
 	}
 	maxBytes := (v.Remaining - overshoot) / headerDen * headerNum
-	if maxBytes == 0 {
+	if maxBytes < MinBudgetBytes {
 		v.Reason = speed.ReasonDataBudget
 		return v
 	}

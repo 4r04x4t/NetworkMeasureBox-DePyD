@@ -396,3 +396,63 @@ func TestGateLogsAndState(t *testing.T) {
 		t.Fatalf("busy values %+v", v)
 	}
 }
+
+func TestBudgetExhaustedSkipsGateAndBacksOff(t *testing.T) {
+	m, _ := newAuto(t, Auto{Gate: Gate{Mode: GateFixed, Kbps: 1000}})
+	m.edit(func(c *speedconf.Settings) { c.Speedtest.DailyDataLimitMB = 1 })
+	_ = m.store.Store.AddUsage("wan0", 1_000_000)
+	m.r.Start()
+	m.pass(time.Minute, time.Minute)
+	if st := m.r.Status(); st.Sched.Last != schedHeld || st.Sched.LastReason != "daily_limit_reached" || st.Sched.NextIn != time.Hour || st.Gate.Known {
+		t.Fatalf("held=%+v gate=%+v", st.Sched, st.Gate)
+	}
+	lines, _ := m.r.TakeLog()
+	for _, l := range lines {
+		if l.Event == "gate_wait_start" || l.Event == "gate_idle" {
+			t.Fatalf("traffic gate ran while budget exhausted: %+v", lines)
+		}
+	}
+	m.pass(30*time.Minute, 5*time.Minute)
+	if extra, _ := m.r.TakeLog(); len(extra) != 0 {
+		t.Fatalf("unexpected retry spam during backoff: %+v", extra)
+	}
+	if st := m.r.Status(); st.Sched.NextIn != 30*time.Minute || st.Sched.Skips[holdIndex(sched.HoldDailyLimit)] != 1 {
+		t.Fatalf("unexpected backoff status: %+v", st.Sched)
+	}
+	m.edit(func(c *speedconf.Settings) { c.Speedtest.DailyDataLimitMB = 100; c.Sum++ })
+	m.passGate(6*time.Minute, 5*time.Minute)
+	if st := m.r.Status(); st.Sched.Runs != 1 || !st.Gate.Known {
+		t.Fatalf("did not resume after limit raise: sched=%+v gate=%+v", st.Sched, st.Gate)
+	}
+}
+
+func TestBudgetHoldWakesAtUTCMidnight(t *testing.T) {
+	clk := tclock.New(time.Date(2026, 11, 23, 23, 55, 0, 0, time.UTC), time.UTC)
+	st, err := speedstore.Open(speedstore.Options{Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{t: t, clk: clk, eng: &fakeEngine{}, links: &fakeLinks{step: 100}, store: &testStore{Store: st}, conf: defaults(t), line: "up", sync: true}
+	multiDefaults(&f.conf)
+	f.conf.Speedtest.DailyDataLimitMB = 5
+	_ = st.AddUsage("wan0", 5_000_000)
+	m := &multi{fixture: f, ls: &httpEngine{}}
+	r, err := New(Options{Clock: clk, Engine: f.eng, GeneralOptions: GeneralOptions{Engines: []EngineMaker{m.maker()}, Lookup: m.lookup},
+		EngineVersion: "m09a.1", Store: f.store, Settings: f.settings, Links: f.links, Dial: func(context.Context, string, string) (net.Conn, error) {
+			return nil, errors.New("no dial")
+		}, Line: f.lineState, Synced: f.synced, FirstDelay: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.r = r
+	t.Cleanup(r.Close)
+	r.Start()
+	f.pass(time.Minute, time.Minute)
+	if s := r.Status().Sched; s.NextIn != time.Hour || s.Runs != 0 {
+		t.Fatalf("before midnight: %+v", s)
+	}
+	f.pass(6*time.Minute, 5*time.Minute)
+	if s := r.Status().Sched; s.Runs != 1 {
+		t.Fatalf("did not wake after UTC midnight: %+v", s)
+	}
+}

@@ -36,13 +36,15 @@ func (r *Runner) executeSet(j *job, conf speedconf.Settings) bool {
 	if j.gen.label == "" {
 		j.gen.label = plan[0]
 	}
+	if t, reason, blocked := r.budgetBlocked(j, plan, conf); blocked {
+		r.capSkip(j, t, reason)
+		r.finish(j, outcomeSkipped, reason)
+		return true
+	}
 	if r.gated(j) { // package AUTO: a scheduled job waits for a quiet line
 		r.gateRow(j)
 		r.finish(j, outcomeSkipped, ReasonTrafficGated)
 		return true
-	}
-	if j.gen.label == "" {
-		j.gen.label = plan[0]
 	}
 	for i, code := range plan {
 		if j.ctx.Err() != nil {
@@ -73,6 +75,59 @@ func (r *Runner) runCode(j *job, code string, conf speedconf.Settings) bool {
 		return false
 	}
 	return r.runHTTP(j, m, conf)
+}
+
+// budgetBlocked reports whether every engine in a scheduled plan would fail budget admission
+// before running the traffic gate or DNS lookups.
+func (r *Runner) budgetBlocked(j *job, plan []string, conf speedconf.Settings) (target, speed.Reason, bool) {
+	if j.origin != budget.OriginScheduled {
+		return target{}, "", false
+	}
+	minOv, ok := r.planMinOvershoot(plan, conf)
+	if !ok {
+		return target{}, "", false
+	}
+	t, _, ok := r.defaultLink()
+	if !ok {
+		return target{}, "", false
+	}
+	usage, trust := r.o.Store.UsageView()
+	v := budget.Admit(budget.Input{Origin: j.origin, Link: t.link, Facts: t.facts, Settings: conf,
+		Usage: usage, Trust: trust, Overshoot: minOv})
+	if v.Reason == "" {
+		return target{}, "", false
+	}
+	return t, v.Reason, true
+}
+
+func (r *Runner) planMinOvershoot(plan []string, conf speedconf.Settings) (uint64, bool) {
+	var minOv uint64
+	found := false
+	for _, code := range plan {
+		ov, ok := r.codeOvershoot(code, conf)
+		if !ok {
+			continue
+		}
+		if !found || ov < minOv {
+			minOv, found = ov, true
+		}
+	}
+	return minOv, found
+}
+
+func (r *Runner) codeOvershoot(code string, conf speedconf.Settings) (uint64, bool) {
+	if code == engineCode {
+		if len(serversOf(conf.Iperf)) == 0 {
+			return 0, false
+		}
+		return overshootOf(planOf(conf.Iperf)), true
+	}
+	m, ok := r.maker(code)
+	if !ok {
+		return 0, false
+	}
+	_, ov := m.Bounds(conf)
+	return ov, true
 }
 
 func (r *Runner) rowCount(j *job) int {

@@ -7,12 +7,14 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
 	"nmb/internal/ipc"
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
@@ -20,6 +22,8 @@ import (
 	"nmb/internal/speedstore"
 	"nmb/internal/store"
 	"nmb/internal/store/sqlite"
+	"nmb/internal/web/api/boxinfo"
+	"nmb/netd/link"
 )
 
 // The history sink of the general build (package S-02x, brief C-02 2.3 and 2.5): the probe's
@@ -197,9 +201,33 @@ func (h *History) Close(d time.Duration) {
 // StateRoot (the persistent copy); the unit makes both (RuntimeDirectory=, StateDirectory=).
 const historyFolder = "nmbd-db"
 
-// historyProfile is the store's memory profile until C-08's Effective(cfg, mem) is wired
-// (brief C-02 2.2 fallback): standard fits the Pi 4 and the PC.
-const historyProfile = "standard"
+// selectHistoryProfile maps system.memory_profile and installed RAM to a sqlite.Profile.
+// Explicit low, standard, and performance names are honoured; auto (or empty/unknown) picks
+// low up to link.LowMemory (512 MiB) and standard above it.
+func selectHistoryProfile(setting string, ramBytes uint64) sqlite.Profile {
+	v := strings.ToLower(strings.TrimSpace(setting))
+	if p, ok := sqlite.Profiles[v]; ok {
+		return p
+	}
+	return sqlite.Profiles[link.MemoryProfile(v, ramBytes)]
+}
+
+// historyProfile resolves system.memory_profile from box settings (overriding nmb.conf) and
+// installed RAM (/proc/meminfo).
+func (p Places) historyProfile() sqlite.Profile {
+	var setting string
+	if v, code := speedconf.SectionValues(p.speedconfSource(), "system", []string{"memory_profile"}); code == "" {
+		setting = v["memory_profile"]
+	}
+	if m := (boxConf{p}).stored(); m["system.memory_profile"] != "" {
+		setting = m["system.memory_profile"]
+	}
+	var ram uint64
+	if total, _ := boxinfo.System().Memory(); total != nil && *total > 0 {
+		ram = uint64(*total)
+	}
+	return selectHistoryProfile(setting, ram)
+}
 
 // openHistory opens the store in its two folders and the probe's sink on it (ProbeConfig.History).
 // The run folder is made 0750 by the unit like the daemon's own; the store wants no group access,
@@ -210,7 +238,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 		return nil, err
 	}
 	st, err := sqlite.Open(sqlite.Options{Dir: run, PersistDir: filepath.Join(p.StateRoot, historyFolder),
-		Profile: sqlite.Profiles[historyProfile], Clock: clk, Synced: syncedNow, Owner: boxConf{p}.retention})
+		Profile: p.historyProfile(), Clock: clk, Synced: syncedNow, Owner: boxConf{p}.retention})
 	if err != nil {
 		return nil, err
 	}

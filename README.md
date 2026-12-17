@@ -46,7 +46,8 @@ the TP-Link TL-WR1043ND v1 image (OpenWrt, MIPS, 25 MB RAM), which carries a sli
 
 Measured on real machines (December 2026): on a PC, a Raspberry Pi 4 and a server, Cloudflare,
 fast.com, Ookla, iPerf3, LibreSpeed and RTR-Netztest all give results (iPerf3 up to 888 Mbit/s on a
-gigabit cable); about 10 MB of memory for `nmbd`. The router image (flashed 2026-12-07) measures
+gigabit cable); about 10 MB of Go heap for `nmbd` (~100–140 MB RSS with its embedded SQLite history
+store, plus the live database in `/run/nmbd-db`). The router image (flashed 2026-12-07) measures
 ping, outages and iPerf3.
 
 ## What is not there yet

@@ -137,6 +137,13 @@ func (r *Runner) noRow(j *job, reason speed.Reason, host string) {
 		lastResult{known: true, ts: ts, status: statusNotRun, reason: reason})
 }
 
+// noRowSilent records a throttled skip summary without emitting a speedtest_result log line.
+func (r *Runner) noRowSilent(j *job, reason speed.Reason, host string) {
+	ts := r.o.Clock.Wall().UnixMilli()
+	r.recordRow(j, RowSummary{Engine: r.codeOf(j), ServerHost: host, Status: statusNotRun, ReasonCode: string(reason)},
+		lastResult{known: true, ts: ts, status: statusNotRun, reason: reason}, false)
+}
+
 // baseRow is the runner's columns of a row (M-04 3.6.5, brief M-04a R7, R14).
 func (r *Runner) baseRow(j *job, b rowBase, status string, reason speed.Reason) speedstore.Row {
 	trig, _ := triggerOf(j.origin)

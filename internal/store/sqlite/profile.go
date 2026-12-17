@@ -28,7 +28,7 @@ const (
 	AppID          = 0x4E4D4231
 	SchemaVersion  = 4
 	BusyTimeout    = 5000 * time.Millisecond
-	ReadPoolSize   = 3
+	ReadPoolSize   = 2
 	ReaderCacheKiB = 2048
 	WriterQueue    = 4096
 	TxBudget       = 250 * time.Millisecond

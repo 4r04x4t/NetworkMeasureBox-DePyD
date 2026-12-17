@@ -185,13 +185,15 @@ func (m *ModeCtl) sharePort(s *rtnl.Snapshot, named, wifi string) string {
 // shareEvery is how often the mode tick looks at the share.
 const shareEvery = AutoEvery
 
-// shareTick runs shareSync every shareEvery.
-func (m *ModeCtl) shareTick(ctx context.Context, now clock.Mono) {
+// shareTick runs shareSync every shareEvery and reports whether share state changed.
+func (m *ModeCtl) shareTick(ctx context.Context, now clock.Mono) bool {
 	if m.shareTicked && now.Sub(m.shareLast) < shareEvery {
-		return
+		return false
 	}
 	m.shareTicked, m.shareLast = true, now
+	before := m.share.State
 	m.shareSync(ctx)
+	return m.share.State != before
 }
 
 // shareSync starts, keeps or ends the share (the mode tick and every settings change).

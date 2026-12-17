@@ -43,7 +43,7 @@ func (s *Store) snapshot(ctx context.Context) error {
 	}
 	defer func() { <-s.snapMu }()
 	now := s.clk.Wall()
-	size, err := s.snapshotOnce()
+	size, err := s.snapshotOnce(ctx)
 	s.life.mu.Lock()
 	s.life.snapLastTry = now
 	if err == nil {
@@ -75,7 +75,7 @@ func codeOf(err error) string {
 // snapshotOnce is one attempt: source guard, free space, temporary file made O_EXCL, backup from
 // a read-only connection, DELETE mode, quick_check, fsync, descriptor check, destination guard,
 // rename, folder fsync. On any failure the old copy stays and nmb.db.tmp is removed.
-func (s *Store) snapshotOnce() (int64, error) {
+func (s *Store) snapshotOnce(ctx context.Context) (int64, error) {
 	if err := sourceGuard(s.path); err != nil {
 		return 0, err
 	}
@@ -87,7 +87,7 @@ func (s *Store) snapshotOnce() (int64, error) {
 		return 0, err
 	}
 	tmp := filepath.Join(dir, TmpName)
-	size, err := s.copyTo(tmp)
+	size, err := s.copyTo(ctx, tmp)
 	if err != nil {
 		_ = removeStaleTmp(dir)
 		return 0, err
@@ -142,13 +142,13 @@ func (s *Store) spaceFor() error {
 // database into it with the backup API in steps of SnapshotStepPages from a read-only
 // connection, sets DELETE mode, runs quick_check and fsyncs. The kept descriptor must still name
 // the file afterwards (O-F04-225).
-func (s *Store) copyTo(tmp string) (int64, error) {
+func (s *Store) copyTo(ctx context.Context, tmp string) (int64, error) {
 	fd, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL|noFollow|syscall.O_CLOEXEC, fileMode) // #nosec G304 G302 -- fixed name in the store's 0700 folder; 0640 per F-04b 7
 	if err != nil {
 		return 0, store.Refused(codeOf(err), err)
 	}
 	defer fd.Close()
-	if err := s.backupSteps(tmp); err != nil {
+	if err := s.backupSteps(ctx, tmp); err != nil {
 		return 0, err
 	}
 	if err := finishCopy(tmp, s.prof); err != nil {
@@ -160,13 +160,27 @@ func (s *Store) copyTo(tmp string) (int64, error) {
 	return sameFile(fd, tmp)
 }
 
-func (s *Store) backupSteps(tmp string) error {
-	c, err := openConn(s.path, kindReader, s.prof)
-	if err != nil {
-		return store.Refused("io_error", err)
+func (s *Store) borrowReader(ctx context.Context) (*reader, error) {
+	select {
+	case r := <-s.pool:
+		return r, nil
+	case <-s.done:
+		return nil, store.Unavailable("closed", nil)
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-	defer c.Close()
-	b, err := c.BackupInit("main", tmp)
+}
+
+func (s *Store) backupSteps(ctx context.Context, tmp string) error {
+	r, err := s.borrowReader(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = r.s.c.Exec("PRAGMA shrink_memory")
+		s.pool <- r
+	}()
+	b, err := r.s.c.BackupInit("main", tmp)
 	if err != nil {
 		return store.Refused(codeOf(err), err)
 	}

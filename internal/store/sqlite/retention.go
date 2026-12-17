@@ -229,7 +229,13 @@ func evidenceList() string {
 }
 
 func (s *Store) checkpoint(ctx context.Context) error {
-	return s.mwriteRaw(ctx, func(w *wtx) error { return w.s.c.Exec("PRAGMA wal_checkpoint(PASSIVE)") })
+	return s.mwriteRaw(ctx, func(w *wtx) error {
+		if err := w.s.c.Exec("PRAGMA wal_checkpoint(PASSIVE)"); err != nil {
+			return err
+		}
+		_ = w.s.c.Exec("PRAGMA shrink_memory")
+		return nil
+	})
 }
 
 func (s *Store) vacuum(ctx context.Context) error {

@@ -473,17 +473,22 @@ func numeric(s string) bool {
 }
 
 // ExecStarter runs the program in the foreground (no -B), so netd owns and reaps it; its
-// output goes to netd's journal. It inherits netd's capabilities (the unit's ambient set).
+// output goes to netd's journal with quiet logging and SSID/BSSID redaction. It inherits
+// netd's capabilities (the unit's ambient set).
 func ExecStarter(_ context.Context, binary, iface, conf string) (Proc, error) {
-	cmd := exec.Command(binary, "-i", iface, "-D", "nl80211", "-c", conf) // #nosec G204 -- a fixed program; iface passed the ifname check, conf is netd's own file
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	cmd := exec.Command(binary, "-q", "-i", iface, "-D", "nl80211", "-c", conf) // #nosec G204 -- a fixed program; iface passed the ifname check, conf is netd's own file
+	w := newWPALogWriter(os.Stderr)
+	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	return execProc{cmd}, nil
+	return execProc{cmd, w}, nil
 }
 
-type execProc struct{ c *exec.Cmd }
+type execProc struct {
+	c *exec.Cmd
+	w *wpaLogWriter
+}
 
-func (p execProc) Wait() error { return p.c.Wait() }
+func (p execProc) Wait() error { err := p.c.Wait(); p.w.Flush(); return err }
 func (p execProc) Kill() error { return p.c.Process.Kill() }

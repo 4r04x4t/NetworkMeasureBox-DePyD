@@ -120,6 +120,10 @@ func (r *Runner) capSkip(j *job, t target, reason speed.Reason) {
 	}
 	r.mu.Unlock()
 	if !note {
+		if j.origin == budget.OriginScheduled {
+			r.noRowSilent(j, reason, t.s.host)
+			return
+		}
 		r.noRow(j, reason, t.s.host)
 		return
 	}

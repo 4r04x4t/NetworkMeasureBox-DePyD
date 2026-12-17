@@ -73,11 +73,12 @@ func (r *run) rmemMax() uint64 {
 // RunBound is the run's own deadline, for the runner's bounds table (M-04 D9).
 func RunBound() time.Duration { return runDeadline }
 
-// Overshoot is what may still arrive after the engine stopped at its byte budget: the receive
-// buffers of every connection a run may open (streams × (1 + reconnects) × tcp_rmem max).
+// Overshoot is what may still arrive after the engine stopped at its byte budget: the active
+// streams' receive buffers, bounded per stream by defaultRmemMax so large sysctl tcp_rmem
+// ceilings (e.g. 64 MiB from nmb-netd) do not lock out Cloudflare prematurely.
 func Overshoot(rmemMax uint64) uint64 {
-	if rmemMax == 0 {
+	if rmemMax == 0 || rmemMax > defaultRmemMax {
 		rmemMax = defaultRmemMax
 	}
-	return sat(uint64(streams*(1+reconnectsPerStr)), rmemMax)
+	return sat(uint64(streams), rmemMax)
 }

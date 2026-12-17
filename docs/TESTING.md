@@ -11,7 +11,7 @@
 
 ### S-02a status API (general build)
 
-- Ping figures cover only the minutes measured since nmbd started (up to 24 h, kept in memory); C-02's minute table replaces this (S-02x).
+- Ping figures for the 24 h window are served from the SQLite history store (`S-02y`), falling back to the in-memory minute ring (minutes measured since `nmbd` started, up to 24 h) when no history database is attached.
 - More than 64 outages in 24 h (routerd keeps the newest 64 closed rows): `uptime_pct`, `outages_count` and `total_outage_sec` are null, never an undercount.
 - `line.since_ts` after a restart of nmbd is when the restarted box first saw the state, not the real change; a state lasting under 1 s may be missed (polled once a second).
 - `system_time_ms` is the wall time of the last build (at least once a minute), up to 60 s old; making it the request's time would mean work per request.

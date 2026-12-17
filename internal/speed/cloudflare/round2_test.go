@@ -117,3 +117,18 @@ func TestCoverageSummedOverStreams(t *testing.T) {
 		t.Fatalf("two seconds of four streams: %q", r)
 	}
 }
+
+func TestOvershootBounded(t *testing.T) {
+	for _, tc := range []struct {
+		rmem uint64
+		want uint64
+	}{
+		{64 << 20, 4 * (6 << 20)},
+		{0, 4 * (6 << 20)},
+		{2 << 20, 4 * (2 << 20)},
+	} {
+		if got := Overshoot(tc.rmem); got != tc.want {
+			t.Errorf("Overshoot(%d) = %d, want %d", tc.rmem, got, tc.want)
+		}
+	}
+}

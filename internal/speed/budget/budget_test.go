@@ -67,6 +67,7 @@ func TestAdmit(t *testing.T) {
 			s.DailyDataLimitMB = 20
 		}, used("wan0", 10e6, 10e6), true, "", 10e6 - ov},
 		{"remaining below the overshoot", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(3) }, used("wan0", 1e6, 0), true, speed.ReasonDataBudget, 0},
+		{"remaining below minimum viable budget", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(3) }, used("wan0", 3_000_000-ov-220, 0), true, speed.ReasonDataBudget, 0},
 		{"usb type cap fwa", ClassUSB, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) {
 			d.DecisionUSB = "cap"
 			d.USBMB = n(100)
